@@ -171,6 +171,13 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             .AuditEvents.Where(a => a.CaseId == id).OrderBy(a => a.Id).ToListAsync();
     }
 
+    public async Task<List<AuditEvent>> AuditForUserAsync(string userName)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>().AuditEvents.AsNoTracking()
+            .Where(e => e.Target == userName || e.UserName == userName).OrderBy(e => e.Id).ToListAsync();
+    }
+
     public async Task<HttpClient> LoggedInAsync(AppUser user)
     {
         var client = CreateBrowser();
@@ -261,6 +268,26 @@ public class MailPickupAppFactory : AppFactory
         ["Smtp:Mode"] = "Pickup",
         ["Notifications:Recipients:0"] = "mmch-avizo@example.invalid; mmch-druhy@example.invalid",
         ["Notifications:PublicBaseUrl"] = "https://pcr-mmch.example.invalid/",
+    };
+}
+
+/// <summary>Ruční výmaz povolen (výchozí je vypnutý).</summary>
+public class ManualPurgeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Retention:ManualPurgeEnabled"] = "true",
+    };
+}
+
+/// <summary>Automatický výmaz povolen (worker čeká 15 minut, v testech se volá služba přímo) a jiné pravidlo kandidátů.</summary>
+public class AutoPurgeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Retention:AutoPurgeEnabled"] = "true",
+        ["Retention:EligibleFrom"] = "StartOfShredYear",
+        ["Retention:IncludeNotReceived"] = "true",
     };
 }
 
