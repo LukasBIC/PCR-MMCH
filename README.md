@@ -9,7 +9,9 @@ Hotová kostra: Identity a role (Admin/Pcr/Mmch), přihlášení s lockoutem a p
 audit chráněný triggerem, první migrace, CLI příkazy, healthchecky, layout podle prototypu, Docker a testy.
 Průvodce založením případu pro PČR (údaje → videa → kontrola) s pravidly viditelnosti a zamčením po odeslání.
 Streamovaný upload videí (průběh, SHA-256, kontrola typu podle obsahu, limity, úklid přerušených uploadů).
-Odeslání, PDF, outbox, MMCH a administrace – zatím ne (CLAUDE.md bod 7.6–7.10).
+Odeslání na MMCH: zámek řádku + unikátní index proti duplicitě, číslo předání ze sekvence, neměnný JSON snímek,
+PDF protokol (SHA-256), e-mailové avízo bez osobních údajů přes trvalou frontu s opakováním.
+MMCH a administrace – zatím ne (CLAUDE.md bod 7.7–7.10).
 
 ## Vývoj (server jako vyvojar, v /opt/pcr-mmch)
 

@@ -49,6 +49,10 @@ services:
       Smtp__Port: ${SMTP_PORT:-25}
       Smtp__Security: ${SMTP_SECURITY:-StartTls}
       Smtp__From: ${SMTP_FROM:-noreply@example.invalid}
+      Smtp__FromName: ${SMTP_FROM_NAME:-}
+      Smtp__UserName: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Notifications__Recipients__0: ${NOTIFY_RECIPIENTS:-}
       Retention__AutoPurgeEnabled: "false"
       Retention__ManualPurgeEnabled: "false"
     volumes:

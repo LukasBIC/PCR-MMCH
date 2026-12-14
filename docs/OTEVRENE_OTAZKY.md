@@ -24,3 +24,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 - **Pevná podsíť Docker sítě** `172.30.80.0/24` – ověřit, že nekoliduje s rozsahy MAN.
 - **Base image** `mcr.microsoft.com/dotnet/*:10.0` a `postgres:17` jsou plovoucí tagy; pro reprodukovatelnost
   zvážit připnutí digestu.
+- **Knihovna pro PDF:** PDFsharp/MigraDoc od verze 6.5 má licenci AGPL-3.0 s licenční kontrolou, proto se
+  nepoužívá; protokol generuje PdfPig (Apache-2.0). Případný přechod na komerčně licencovanou knihovnu je
+  rozhodnutí zadavatele.
+- **Odkaz v avízu** vede na `/Mmch/Cases/{id}` – stránka vznikne v kroku 7 (MMCH).

@@ -65,3 +65,25 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
   Přerušené uploady se označí jako selhané a dočasné soubory se uklízí při startu a každou hodinu
   (`Storage:StaleUploadHours`, výchozí 24 h).
 - Nahrávání v prohlížeči vyžaduje JavaScript (průběh a odeslání souboru jako proudu dat).
+
+## E-mailová avíza (fronta outbox)
+
+- Odeslání případu uloží avízo do tabulky `outbox_emails` ve stejné transakci jako předání. Výpadek SMTP
+  tak předání nezablokuje ani neztratí; služba na pozadí zprávu doručuje s opakováním
+  (1, 2, 4, … minut, nejvýše 60 minut mezi pokusy, nejvýše `Notifications:MaxAttempts` pokusů, výchozí 20),
+  potom ji označí jako selhanou (stav fronty bude v administraci v kroku 8).
+- Avízo obsahuje jen číslo předání, čas, počet souborů a odkaz (`APP_PUBLIC_URL`). Neobsahuje údaje
+  o přestupci, číslo jednací, název případu ani videozáznamy.
+- `SMTP_MODE`: `None` (nic se neodesílá, zprávy čekají ve frontě), `Pickup` (soubory .eml do `/data/maildrop`,
+  pro test), `Smtp` (skutečné odesílání). `SMTP_SECURITY`: `StartTls` (výchozí), `SslOnConnect`, `Auto`, `None`.
+- Ve vývoji (`docker-compose.dev.yml`) jdou avíza do Mailpitu (`http://127.0.0.1:8025`) na adresu
+  `mmch-avizo@example.invalid`, nikdy skutečným adresátům.
+
+## Předávací protokol PDF
+
+- Vzniká při odeslání ze snímku údajů, ukládá se do `/data/protocols` jen pro čtení (0440), jeho SHA-256 je
+  v tabulce `handovers`. Při stažení se otisk ověřuje; změněný soubor aplikace nevydá (HTTP 500 a chyba v logu).
+- Záznam v `handovers` je chráněn triggerem: nelze ho smazat ani změnit číslo, případ, čas, předávajícího
+  ani otisk protokolu.
+- Generování: knihovna PdfPig (Apache-2.0), font DejaVu Sans vložený v aplikaci (licence
+  `src/PcrMmch.Web/Resources/Fonts/LICENSE-DejaVu.txt`). Nepotřebuje systémové fonty ani internet.
