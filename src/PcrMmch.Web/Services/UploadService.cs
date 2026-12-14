@@ -278,13 +278,19 @@ public class UploadService(
         }
     }
 
-    /// <summary>Původní název jen jako metadata: bez cesty, řídicích znaků a s rozumnou délkou.</summary>
+    /// <summary>
+    /// Původní název jen jako metadata: bez cesty, řídicích a neviditelných formátovacích znaků
+    /// (Unicode Cf – např. U+202E obrací směr textu a umí zamaskovat skutečnou příponu; Zl/Zp oddělovače řádků)
+    /// a s rozumnou délkou.
+    /// </summary>
     public static string? SanitizeFileName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var name = raw.Replace('\\', '/');
         name = name[(name.LastIndexOf('/') + 1)..];
-        name = new string(name.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        name = new string(name.Where(ch => !char.IsControl(ch) && char.GetUnicodeCategory(ch) is not
+            (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
+             or System.Globalization.UnicodeCategory.ParagraphSeparator)).ToArray()).Trim();
         if (name.Length == 0 || name is "." or "..") return null;
         if (name.Length > 255)
         {
