@@ -14,10 +14,13 @@ namespace PcrMmch.Web.Services;
 ///   create-user --username X --role Pcr|Mmch [--name "..."] [--email a@b]
 ///                                   – založí uživatele PČR/MMCH (provizorně, než bude správa uživatelů v UI)
 ///   healthcheck                     – pro Docker HEALTHCHECK (dotaz na /health/ready), nepotřebuje DB
+///   verify-storage [--quick]        – kontrola souborů proti DB (existence, velikost, SHA-256, osiřelé soubory);
+///                                     --quick bez přepočtu SHA-256 videí. Exit 0 = v pořádku, 6 = nalezeny problémy.
+///   retention-report                – dry-run: kandidáti výmazu podle aktuálního pravidla (nic nemaže)
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
@@ -71,6 +74,32 @@ public static class CliCommands
                 }
                 return await CreateUserAsync(sp, args, match, stdout, stderr);
             }
+            case "verify-storage":
+            {
+                if (await PendingMigrationsAsync(sp, stderr)) return 3;
+                var quick = args.Contains("--quick");
+                var report = await sp.GetRequiredService<StorageVerifier>().VerifyAsync(hash: !quick);
+                await stdout.WriteLineAsync($"Zkontrolováno videí: {report.AttachmentsChecked}, protokolů: {report.ProtocolsChecked}, " +
+                                            $"přepočteno SHA-256: {report.BytesHashed / 1024 / 1024} MB{(quick ? " (rychlá kontrola bez SHA-256 videí)" : "")}");
+                foreach (var p in report.Problems)
+                    await stdout.WriteLineAsync($"PROBLÉM {p.Kind}: {p.Item} – {p.Detail}");
+                await stdout.WriteLineAsync(report.Ok ? "V pořádku." : $"Nalezeno problémů: {report.Problems.Count}");
+                return report.Ok ? 0 : 6;
+            }
+            case "retention-report":
+            {
+                if (await PendingMigrationsAsync(sp, stderr)) return 3;
+                var retention = sp.GetRequiredService<Admin.RetentionService>();
+                var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.RetentionOptions>>().Value;
+                var rows = await retention.Candidates().OrderBy(c => c.ShredYear)
+                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.CaseNumber, c.ShredYear, c.Status }).ToListAsync();
+                await stdout.WriteLineAsync($"DRY-RUN – nic se nemaže. Pravidlo: EligibleFrom={o.EligibleFrom} (rok skartace ≤ {retention.EligibleUpToYear()}), " +
+                                            $"IncludeNotReceived={o.IncludeNotReceived}, ruční výmaz={o.ManualPurgeEnabled}, automatický={o.AutoPurgeEnabled}");
+                foreach (var r in rows)
+                    await stdout.WriteLineAsync($"{r.Number}\t{r.CaseNumber}\t{r.ShredYear}\t{(r.Status == CaseStatus.Received ? "převzato" : "nepřevzato")}");
+                await stdout.WriteLineAsync($"Kandidátů výmazu: {rows.Count}");
+                return 0;
+            }
             default:
                 await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
@@ -122,6 +151,13 @@ public static class CliCommands
         await stdout.WriteLineAsync($"Uživatel '{username}' (role {role}) založen.");
         await stdout.WriteLineAsync($"Dočasné heslo (zobrazí se jen nyní, při prvním přihlášení se musí změnit): {password}");
         return 0;
+    }
+
+    private static async Task<bool> PendingMigrationsAsync(IServiceProvider sp, TextWriter stderr)
+    {
+        if (!(await sp.GetRequiredService<AppDbContext>().Database.GetPendingMigrationsAsync()).Any()) return false;
+        await stderr.WriteLineAsync("Databáze nemá aplikované všechny migrace. Nejprve spusťte příkaz 'migrate'.");
+        return true;
     }
 
     public static async Task SeedRolesAsync(IServiceProvider sp)

@@ -42,6 +42,7 @@ builder.Services.AddScoped<UploadService>();
 builder.Services.AddHostedService<UploadCleanupService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
 builder.Services.AddScoped<MmchCaseService>();
+builder.Services.AddScoped<StorageVerifier>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.UserAdminService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.RetentionService>();
 builder.Services.AddHostedService<PcrMmch.Web.Services.Admin.RetentionWorker>();
