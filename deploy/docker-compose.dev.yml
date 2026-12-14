@@ -40,8 +40,9 @@ x-app: &app
 
 services:
   db:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: unless-stopped
+    user: "999:999"
     environment:
       POSTGRES_DB: pcrmmch
       POSTGRES_USER: pcrmmch
@@ -55,6 +56,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:size=1m,uid=999,gid=999,mode=0755
+      - /tmp:size=64m,uid=999,gid=999,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   migrate:
     <<: *app
@@ -81,7 +88,7 @@ services:
       - "127.0.0.1:8081:8080"
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     restart: unless-stopped
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"

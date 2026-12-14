@@ -105,6 +105,26 @@ dc ps && curl -s http://127.0.0.1:8080/health/live        # kontrola verze
 
 Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak obnova zálohy z doby před aktualizací).
 
+### Aktualizace základních image (bezpečnostní opravy) – server jako vyvojar
+
+Image `dotnet/sdk`, `dotnet/aspnet` a `postgres` jsou připnuté na digest, takže se samy neaktualizují.
+Jednou měsíčně (a při oznámené zranitelnosti .NET nebo PostgreSQL) je třeba digesty obnovit:
+
+```bash
+for i in mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 postgres:17; do
+  docker pull -q "$i" >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' "$i"
+done
+# nové digesty zapsat do: Dockerfile (2× FROM), deploy/docker-compose.yml + .env (POSTGRES_IMAGE),
+# deploy/docker-compose.dev.yml, scripts/dotnet.sh, scripts/test.sh → testy (scripts/test.sh) → commit → nový image
+```
+
+Aktualizace PostgreSQL v rámci řady 17 (17.x → 17.y) nevyžaduje převod dat: záloha → nový `POSTGRES_IMAGE`
+v `.env` → `dc up -d db` → kontrola `dc ps`. Přechod na novou hlavní verzi (18) je samostatná akce
+s `pg_dump`/obnovou.
+
+Kontejner databáze běží jako uid 999 bez capabilities, s read-only kořenovým souborovým systémem
+(zapisovatelné jen `DB_DIR` a tmpfs `/var/run/postgresql`, `/tmp`).
+
 ## Zabezpečení provozu
 
 - `deploy/.env` (0600) obsahuje heslo DB a SMTP – nevypisovat, nekopírovat do tiketů.

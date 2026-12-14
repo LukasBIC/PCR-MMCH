@@ -28,7 +28,9 @@ builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Secti
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
 var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
-StorageInitializer.EnsureDirectories(storage);
+// Příkaz migrate úložiště nepotřebuje (služba migrate nemá /data připojené – zná jen DB).
+if (!(args.Length > 0 && args[0] == "migrate"))
+    StorageInitializer.EnsureDirectories(storage);
 
 // --- Databáze ----------------------------------------------------------------------------------
 var connectionString = cfg.GetConnectionString("Default")

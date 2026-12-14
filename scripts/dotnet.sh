@@ -16,4 +16,4 @@ exec docker run --rm $tty_flag \
   -v pcr-mmch-dev-home:/home/dev \
   -v "$repo":/src -w /src \
   ${DOTNET_DOCKER_ARGS:-} \
-  mcr.microsoft.com/dotnet/sdk:10.0 dotnet "$@"
+  mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd dotnet "$@"
