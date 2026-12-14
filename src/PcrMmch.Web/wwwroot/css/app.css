@@ -77,3 +77,9 @@ a.btn{text-decoration:none}
 .danger-zone summary{cursor:pointer;color:var(--red);font-weight:750}
 .danger-zone form{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
 .empty{margin:0}
+.fileitem form{margin:0}
+.upload-item progress{width:100%;height:8px;margin-top:8px;accent-color:var(--brand-primary-strong)}
+.upload-item.ok{border-color:#b9e2c9;background:var(--greenbg)}
+.upload-item.error{border-color:#f0c9c9;background:var(--redbg)}
+.upload-item.error small{color:var(--red)}
+.fileitem code{font-size:11px}

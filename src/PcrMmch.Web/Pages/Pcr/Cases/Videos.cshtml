@@ -3,6 +3,8 @@
 @{
     ViewData["Title"] = "Videozáznamy";
     ViewData["Breadcrumb"] = "Rozpracovaný případ";
+    var formats = string.Join(", ", Model.Extensions.Select(e => e.TrimStart('.').ToUpperInvariant()));
+    var accept = string.Join(",", Model.Extensions);
 }
 <div class="page-title">
     <div>
@@ -14,24 +16,54 @@
     <partial name="_WizardSteps" model="2" />
     <div class="card form-card">
         <h3>Videozáznamy k případu</h3>
-        <p class="form-note">Přiložte jeden nebo více videosouborů (MP4, MOV, AVI, MKV). Před odesláním bude každý soubor zkontrolován.</p>
-        <div class="dropzone disabled" aria-disabled="true">
-            @Icons.Get("upload")
-            <b>Nahrávání videí se připravuje</b>
-            <span>Streamované nahrávání s průběhem, kontrolou typu a SHA-256 bude doplněno v dalším kroku vývoje.</span>
+        <p class="form-note">Přiložte jeden nebo více videosouborů. Každý soubor se při nahrání zkontroluje (typ, úplnost, SHA-256).</p>
+
+        <div id="uploader" class="uploader"
+             data-upload-url="@AttachmentEndpoints.UploadUrl(Model.Case.Id)"
+             data-max-file="@Model.MaxFileBytes" data-max-case="@Model.MaxCaseBytes" data-used="@Model.UsedBytes"
+             data-extensions="@accept">
+            @Html.AntiForgeryToken()
+            <label class="dropzone" for="filesInput" id="dropzone">
+                @Icons.Get("upload")
+                <b>Klikněte pro výběr souborů nebo je sem přetáhněte</b>
+                <span>Formáty @formats · nejvýše @AppTime.FormatSize(Model.MaxFileBytes) na soubor a @AppTime.FormatSize(Model.MaxCaseBytes) na případ · obsazeno @AppTime.FormatSize(Model.UsedBytes)</span>
+            </label>
+            <input type="file" id="filesInput" multiple accept="@accept" class="hidden" />
+            <div id="uploadQueue" aria-live="polite"></div>
+            <noscript><div class="hint warn mt-18"><strong>Nahrávání vyžaduje JavaScript</strong>Povolte JavaScript pro tuto aplikaci – soubory se nahrávají po částech s průběhem.</div></noscript>
         </div>
+
+        <h4 class="review-section-title">Přiložené soubory (@Model.Attachments.Count)</h4>
         @if (Model.Attachments.Count == 0)
         {
             <p class="empty">K případu zatím nejsou přiloženy žádné videozáznamy.</p>
         }
-        else
+        @foreach (var a in Model.Attachments)
         {
-            <partial name="_FileList" model="Model.Attachments" />
+            <div class="fileitem">
+                <div class="fileicon">@Icons.Get("video")</div>
+                <div class="meta">
+                    <b>@a.OriginalFileName</b>
+                    <small>
+                        @AppTime.FormatSize(a.Status == AttachmentStatus.Complete ? a.SizeBytes : a.DeclaredSize)
+                        @if (a.Sha256 is not null) { <text> · SHA-256 <code title="@a.Sha256">@a.Sha256[..12]…</code></text> }
+                        @if (a.FailureReason is not null) { <text> · @a.FailureReason</text> }
+                    </small>
+                </div>
+                @CaseDisplay.AttachmentTag(a)
+                <form method="post" asp-page-handler="Remove" asp-route-attachmentId="@a.Id">
+                    <button type="submit" class="btn btn-sm btn-secondary">@(a.Status == AttachmentStatus.Uploading ? "Zrušit" : "Odebrat")</button>
+                </form>
+            </div>
         }
-        <div class="hint mt-18"><strong>Integrita přenášených souborů</strong>Systém před odesláním ověří skutečný typ souboru, dokončení nahrávání a kontrolní součet SHA-256. Antivirová kontrola zatím není k dispozici.</div>
+
+        <div class="hint mt-18"><strong>Integrita přenášených souborů</strong>Server ověřuje skutečný typ souboru podle obsahu, dokončení nahrávání a počítá kontrolní součet SHA-256, který bude uveden v předávacím protokolu. Antivirová kontrola zatím není k dispozici.</div>
         <div class="form-footer">
             <a class="btn btn-secondary" asp-page="/Pcr/Cases/Edit" asp-route-id="@Model.Case.Id">@Icons.Get("back") Zpět na údaje</a>
             <a class="btn btn-primary" asp-page="/Pcr/Cases/Review" asp-route-id="@Model.Case.Id">Pokračovat na rekapitulaci @Icons.Get("arrow")</a>
         </div>
     </div>
 </div>
+@section Scripts {
+    <script src="~/js/upload.js" asp-append-version="true"></script>
+}
