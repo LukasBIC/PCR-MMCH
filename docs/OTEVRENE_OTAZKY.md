@@ -27,4 +27,10 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 - **Knihovna pro PDF:** PDFsharp/MigraDoc od verze 6.5 má licenci AGPL-3.0 s licenční kontrolou, proto se
   nepoužívá; protokol generuje PdfPig (Apache-2.0). Případný přechod na komerčně licencovanou knihovnu je
   rozhodnutí zadavatele.
-- **Odkaz v avízu** vede na `/Mmch/Cases/{id}` – stránka vznikne v kroku 7 (MMCH).
+- **Přehrávání v prohlížeči:** nabízí se jen pro MP4 a MOV; AVI a MKV jsou jen ke stažení (prohlížeče je
+  obecně nepřehrají). Převod do jiného formátu se nedělá, aby se neměnil originál.
+- **Integrita videa při stažení:** SHA-256 se počítá při nahrání a je v protokolu; při každém stažení se
+  znovu nepřepočítává (u 4 GB souborů by to výrazně zdrželo odpověď). Pravidelnou kontrolu úložiště lze doplnit
+  jako provozní úlohu.
+- **Audit zobrazení:** `case.viewed` se zapisuje při každém otevření detailu (i přepnutí záložky);
+  přehrání (`attachment.played`) jen při začátku přehrávání, ne u každého Range požadavku.

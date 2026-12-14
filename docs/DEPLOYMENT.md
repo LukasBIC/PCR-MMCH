@@ -87,3 +87,12 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
   ani otisk protokolu.
 - Generování: knihovna PdfPig (Apache-2.0), font DejaVu Sans vložený v aplikaci (licence
   `src/PcrMmch.Web/Resources/Fonts/LICENSE-DejaVu.txt`). Nepotřebuje systémové fonty ani internet.
+
+## Přehrávání a stažení videí (MMCH)
+
+- Videa se vydávají jen přes `/Mmch/Cases/{případ}/Videos/{příloha}` (role Mmch, odeslaný a neskartovaný
+  případ); endpoint podporuje HTTP Range, takže přehrávač může přeskakovat. Reverzní proxy musí hlavičky
+  `Range`/`Content-Range` propouštět beze změny (Apache mod_proxy to dělá ve výchozím stavu) a nesmí odpovědi
+  ukládat do cache (aplikace posílá `Cache-Control: no-store`).
+- `ProxyTimeout` omezuje dobu čekání na data od aplikace (nečinnost), ne celkovou délku přenosu, takže dlouhé
+  stahování velkého souboru nepřeruší.

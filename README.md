@@ -11,7 +11,9 @@ Průvodce založením případu pro PČR (údaje → videa → kontrola) s pravi
 Streamovaný upload videí (průběh, SHA-256, kontrola typu podle obsahu, limity, úklid přerušených uploadů).
 Odeslání na MMCH: zámek řádku + unikátní index proti duplicitě, číslo předání ze sekvence, neměnný JSON snímek,
 PDF protokol (SHA-256), e-mailové avízo bez osobních údajů přes trvalou frontu s opakováním.
-MMCH a administrace – zatím ne (CLAUDE.md bod 7.7–7.10).
+Část MMCH: přehled, přijaté případy s vyhledáváním (ČJ, číslo předání, eSPIS…), detail, přehrání (Range)
+a stažení originálu přes kontrolovaný endpoint s auditem, potvrzení převzetí, interní evidence (eSPIS, poznámka).
+Administrace – zatím ne (CLAUDE.md bod 7.8–7.10).
 
 ## Vývoj (server jako vyvojar, v /opt/pcr-mmch)
 
