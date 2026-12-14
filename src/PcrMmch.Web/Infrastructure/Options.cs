@@ -77,6 +77,8 @@ public class NotificationOptions
     /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
     public string? PublicBaseUrl { get; set; }
     public int MaxAttempts { get; set; } = 20;
+    /// <summary>Doručování fronty avíz na pozadí (vypíná se jen v testech, kde se fronta volá explicitně).</summary>
+    public bool BackgroundDelivery { get; set; } = true;
 }
 
 public class SmtpOptions
