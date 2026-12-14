@@ -64,10 +64,6 @@
             </div>
             <div class="page-actions"><a class="btn btn-primary" href="@Navigation.PcrNewCase">@Icons.Get("plus") Nové předání</a></div>
         </div>
-        <div class="pcr-banner">
-            <div><b>Nové předání videozáznamu</b><small>Vyplňte údaje o případu, připojte video a potvrďte odeslání.<br>Po odeslání již nelze předané údaje ani soubory měnit.</small></div>
-            <a class="btn btn-secondary" href="@Navigation.PcrNewCase">@Icons.Get("plus") Založit případ</a>
-        </div>
         <div class="grid stats stats-4">
             <div class="card stat"><div class="stat-top"><span>Rozpracované</span><div class="iconbox">@Icons.Get("file")</div></div><b>@Model.Drafts</b><small>Dosud neodeslané případy</small></div>
             <div class="card stat"><div class="stat-top"><span>Celkem odesláno</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@(Model.Submitted + Model.Received)</b><small>Přehled všech předání</small></div>
@@ -98,7 +94,7 @@
             <div class="card stat"><div class="stat-top"><span>Rok skartace dosažen</span><div class="iconbox">@Icons.Get("calendar")</div></div><b>@Model.ShredSoon</b><small>K posouzení (pravidlo zatím neschváleno)</small></div>
             <div class="card stat"><div class="stat-top"><span>Obsazené úložiště</span><div class="iconbox">@Icons.Get("harddrive")</div></div><b>@AppTime.FormatSize(Model.StorageBytes)</b><small>Videozáznamy přijatých případů</small></div>
         </div>
-        <div class="grid split">
+        <div class="grid split split-dash">
             <div class="card">
                 <div class="section-head">
                     <div><h3>Poslední předané případy</h3><small>Seřazeno od posledního předání</small></div>

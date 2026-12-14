@@ -39,6 +39,22 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
     }
 
     [Fact]
+    public async Task Prehled_PCR_bez_duplicitniho_pruhu_a_upozorneni_v_kroku_3()
+    {
+        var pcr = await app.CreateUserAsync("layout.banner.pcr", Roles.Pcr);
+        var client = await app.LoggedInAsync(pcr);
+        var home = await client.GetStringAsync("/");
+        Assert.DoesNotContain("pcr-banner", home);
+        Assert.DoesNotContain("Založit případ", home);
+        Assert.Contains("Nové předání", home);
+
+        Assert.Contains("<h2>Nové předání</h2>", await client.GetStringAsync("/Pcr/Cases/New"));
+
+        var c = await app.SeedCaseAsync(pcr, CaseStatus.Draft, AttachmentStatus.Complete);
+        Assert.Contains("Po odeslání již nelze předané údaje ani soubory měnit", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review"));
+    }
+
+    [Fact]
     public async Task Styly_pouzivaji_rem_a_zakladni_velikost_prohlizece()
     {
         var html = await app.CreateBrowser().GetStringAsync("/Account/Login");
@@ -46,9 +62,9 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         var css = await app.CreateBrowser().GetStringAsync(href);
         Assert.Contains("html{font-size:100%}", css);
         Assert.DoesNotMatch(@"font-size:\s*\d+(\.\d+)?px", css);
-        // Žádná velikost písma pod 13 px (0,8125 rem), kromě záměrného font-size:0.
+        // Žádná velikost písma pod 14 px (0,875 rem), kromě záměrného font-size:0.
         foreach (Match m in Regex.Matches(css, @"font-size:\s*(\d*\.?\d+)rem"))
-            Assert.True(double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 0.8125, m.Value);
+            Assert.True(double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) >= 0.875, m.Value);
     }
 
     [Theory]
