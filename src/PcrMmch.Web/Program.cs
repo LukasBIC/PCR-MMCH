@@ -1,22 +1,165 @@
-var builder = WebApplication.CreateBuilder(args);
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+using PcrMmch.Web.Data;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
+using PcrMmch.Web.Services;
 
-// Add services to the container.
-builder.Services.AddRazorPages();
+// Healthcheck pro Docker se vyhodnocuje dřív, než se sestaví aplikace (nepotřebuje DB ani konfiguraci).
+if (args.Length > 0 && args[0] == "healthcheck")
+    return await CliCommands.HealthcheckAsync();
+
+var builder = WebApplication.CreateBuilder(args);
+var cfg = builder.Configuration;
+
+// --- Konfigurace -------------------------------------------------------------------------------
+builder.Services.Configure<BrandingOptions>(cfg.GetSection(BrandingOptions.Section));
+builder.Services.Configure<StorageOptions>(cfg.GetSection(StorageOptions.Section));
+builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section));
+builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
+builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
+builder.Services.Configure<RetentionOptions>(cfg.GetSection(RetentionOptions.Section));
+builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
+
+var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
+var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
+StorageInitializer.EnsureDirectories(storage);
+
+// --- Databáze ----------------------------------------------------------------------------------
+var connectionString = cfg.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("Chybí ConnectionStrings:Default (proměnná ConnectionStrings__Default).");
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AuditService>();
+
+// --- Identity ----------------------------------------------------------------------------------
+builder.Services
+    .AddIdentity<AppUser, AppRole>(o =>
+    {
+        o.User.RequireUniqueEmail = false;
+        o.SignIn.RequireConfirmedAccount = false;
+        o.Password.RequiredLength = 12;
+        o.Password.RequireNonAlphanumeric = false;
+        o.Password.RequiredUniqueChars = 4;
+        o.Lockout.AllowedForNewUsers = true;
+        o.Lockout.MaxFailedAccessAttempts = security.MaxFailedLogins;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(security.LockoutMinutes);
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
+    .AddSignInManager<ActiveUserSignInManager>()
+    .AddDefaultTokenProviders();
+
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+
+var cookieSecure = security.RequireHttpsCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+builder.Services.ConfigureApplicationCookie(o =>
+{
+    o.Cookie.Name = "pcrmmch.auth";
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SecurePolicy = cookieSecure;
+    o.ExpireTimeSpan = TimeSpan.FromMinutes(security.SessionIdleMinutes);
+    o.SlidingExpiration = true;
+    o.LoginPath = "/Account/Login";
+    o.LogoutPath = "/Account/Logout";
+    o.AccessDeniedPath = "/Account/AccessDenied";
+});
+builder.Services.AddAntiforgery(o =>
+{
+    o.Cookie.Name = "pcrmmch.af";
+    o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SecurePolicy = cookieSecure;
+});
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("PcrMmch")
+    .PersistKeysToFileSystem(new DirectoryInfo(storage.KeysDir));
+
+// Výchozí stav: každá stránka vyžaduje přihlášení; výjimky jsou explicitně [AllowAnonymous].
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+    .AddPolicy(Roles.Admin, p => p.RequireRole(Roles.Admin))
+    .AddPolicy(Roles.Pcr, p => p.RequireRole(Roles.Pcr))
+    .AddPolicy(Roles.Mmch, p => p.RequireRole(Roles.Mmch));
+
+builder.Services.AddRazorPages(o =>
+{
+    o.Conventions.AllowAnonymousToPage("/Account/Login");
+    o.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
+    o.Conventions.AllowAnonymousToPage("/Error");
+});
+
+// --- Reverzní proxy ----------------------------------------------------------------------------
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    o.ForwardLimit = 1;
+    o.KnownProxies.Clear();
+    o.KnownIPNetworks.Clear();
+    foreach (var cidr in security.TrustedProxyNetworks)
+        o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
+});
+
+// --- Healthchecky ------------------------------------------------------------------------------
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>("database", tags: ["ready"])
+    .AddCheck<MigrationsHealthCheck>("migrations", tags: ["ready"])
+    .AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Jednorázové příkazy (migrate, create-admin, create-user) – webový server se nespouští.
+if (CliCommands.IsCliCommand(args))
+    return await CliCommands.RunAsync(app.Services, args);
+
+// --- Pipeline ----------------------------------------------------------------------------------
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
-{
     app.UseExceptionHandler("/Error");
-}
+app.UseSecurityHeaders();
+app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 
 app.UseRouting();
-
+app.UseAuthentication();
+app.UseForcePasswordChange();
 app.UseAuthorization();
 
-app.MapStaticAssets();
-app.MapRazorPages()
-   .WithStaticAssets();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = c => c.Tags.Contains("ready"),
+    ResultStatusCodes =
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status200OK,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
+    },
+}).AllowAnonymous();
+
+app.MapStaticAssets().AllowAnonymous();
+app.MapBranding();
+app.MapRazorPages().WithStaticAssets();
 
 app.Run();
+return 0;
+
+/// <summary>Připravenost vyžaduje aplikované migrace – aplikace je při startu sama nespouští.</summary>
+public class MigrationsHealthCheck(AppDbContext db) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
+    {
+        var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
+        return pending.Count == 0
+            ? HealthCheckResult.Healthy()
+            : HealthCheckResult.Unhealthy($"Neaplikované migrace: {pending.Count}. Spusťte příkaz 'migrate'.");
+    }
+}
+
+public partial class Program;
