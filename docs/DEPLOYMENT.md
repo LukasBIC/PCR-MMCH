@@ -1,0 +1,53 @@
+# Nasazení na server (návrh)
+
+> Rozpracováno – úplná verze vznikne v kroku 9. Apache (HTTPS, reverzní proxy) zatím není nastaven.
+
+## 1. Jednorázová příprava – server jako root
+
+Ověřeno 14. 12. 2026: `vyvojar` je ve skupině `docker`, `/opt/pcr-mmch` patří vyvojar (0750),
+`/srv/pcr-mmch` patří root (0750). Datové podadresáře zatím neexistují:
+
+```bash
+install -d -o 999  -g 999  -m 0700 /srv/pcr-mmch/postgres   # PostgreSQL v kontejneru (uid 999)
+install -d -o 1654 -g 1654 -m 0750 /srv/pcr-mmch/data       # aplikace v kontejneru (uživatel app, uid 1654)
+ls -ld /srv/pcr-mmch /srv/pcr-mmch/*                         # kontrola
+```
+
+## 2. Sestavení image – server jako vyvojar
+
+```bash
+cd /opt/pcr-mmch
+git status                       # musí být čistý strom
+deploy/build-image.sh            # vytvoří pcr-mmch:git-<revize> a vypíše hodnotu pro APP_IMAGE
+```
+
+## 3. Konfigurace – server jako vyvojar
+
+```bash
+cd /opt/pcr-mmch/deploy
+cp .env.example .env && chmod 600 .env
+# v .env nastavit APP_IMAGE, POSTGRES_PASSWORD (openssl rand -hex 32), APP_ALLOWED_HOSTS, APP_PUBLIC_URL
+docker compose config -q && echo OK
+```
+
+## 4. První spuštění – server jako vyvojar
+
+```bash
+cd /opt/pcr-mmch/deploy
+docker compose run --rm app migrate
+docker compose run --rm app create-admin --username <jmeno>   # dočasné heslo se zobrazí jen jednou
+docker compose up -d
+docker compose ps                                             # app i db „healthy“
+curl -s http://127.0.0.1:8080/health/ready                    # Healthy
+```
+
+## Důležité vlastnosti
+
+- Aplikace naslouchá jen na `127.0.0.1:${APP_HTTP_PORT}`; PostgreSQL se nepublikuje vůbec.
+- V produkci jsou cookies `Secure`. Přímý HTTP požadavek na přihlášení proto skončí chybou 500
+  („request is not an SSL request“) – to je záměr. Klienti přistupují přes Apache s HTTPS, který posílá
+  `X-Forwarded-Proto: https`. Tyto hlavičky aplikace přijímá jen od brány Docker sítě (`DOCKER_GATEWAY`).
+- Migrace se při startu nespouští; bez nich hlásí `/health/ready` 503 a kontejner je `unhealthy`.
+- Aktualizace: nový tag → `APP_IMAGE` v `.env` → záloha → `docker compose run --rm app migrate` → `docker compose up -d`.
+  Návrat na starší image nevrací schéma databáze.
+- Nikdy `docker compose down -v` (smazalo by to data).
