@@ -40,6 +40,11 @@ builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<CaseAccessService>();
 builder.Services.AddScoped<UploadService>();
 builder.Services.AddHostedService<UploadCleanupService>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Mail.OutboxService>();
+builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.Web.Services.Mail.ConfiguredMailTransport>();
+builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.OutboxSignal>();
+builder.Services.AddHostedService<PcrMmch.Web.Services.Mail.OutboxWorker>();
 
 // --- Identity ----------------------------------------------------------------------------------
 builder.Services

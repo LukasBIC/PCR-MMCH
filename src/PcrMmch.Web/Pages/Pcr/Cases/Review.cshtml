@@ -6,6 +6,7 @@
     ViewData["Title"] = "Kontrola a odeslání";
     ViewData["Breadcrumb"] = "Rozpracovaný případ";
     var c = Model.Case;
+    var ready = Model.Problems.Count == 0;
     var rows = new (string Label, string Value)[]
     {
         ("Číslo jednací", c.CaseNumber), ("Rok skartace", c.ShredYear.ToString()),
@@ -41,7 +42,7 @@
             <partial name="_FileList" model="Model.Attachments" />
         }
 
-        @if (Model.Problems.Count > 0)
+        @if (!ready)
         {
             <div class="alert alert-error mt-18" role="alert">
                 <strong>Případ zatím nelze odeslat:</strong>
@@ -52,11 +53,13 @@
             @Icons.Get("lock")
             <div><strong>Co se stane při odeslání:</strong> metadata i soubory se uzamknou pro @b.SenderShort, aplikace vytvoří neměnný předávací protokol PDF, zaeviduje předání a odešle e-mailové avízo @b.RecipientShort bez osobních údajů přestupce. @b.RecipientShort případ následně samostatně převezme.</div>
         </div>
-        <div class="hint warn mt-18">@Icons.Get("info")<strong>Odeslání se připravuje</strong>Zápis předání, protokol PDF a avízo budou doplněny v dalším kroku vývoje. Případ zůstává rozpracovaný.</div>
-        <label class="check-row"><input type="checkbox" disabled /> <span>Potvrzuji správnost údajů a souhlasím s uzamčením předávaného případu.</span></label>
-        <div class="form-footer">
-            <a class="btn btn-secondary" asp-page="/Pcr/Cases/Videos" asp-route-id="@c.Id">@Icons.Get("back") Zpět k přílohám</a>
-            <button type="button" class="btn btn-success" disabled>@Icons.Get("lock") Odeslat na @b.RecipientShort</button>
-        </div>
+        <form method="post">
+            <div asp-validation-summary="All" class="alert alert-error mt-18"></div>
+            <label class="check-row"><input type="checkbox" asp-for="Confirm" disabled="@(!ready)" /> <span>Potvrzuji správnost údajů a souhlasím s uzamčením předávaného případu.</span></label>
+            <div class="form-footer">
+                <a class="btn btn-secondary" asp-page="/Pcr/Cases/Videos" asp-route-id="@c.Id">@Icons.Get("back") Zpět k přílohám</a>
+                <button type="submit" class="btn btn-success" disabled="@(!ready)">@Icons.Get("lock") Odeslat na @b.RecipientShort</button>
+            </div>
+        </form>
     </div>
 </div>

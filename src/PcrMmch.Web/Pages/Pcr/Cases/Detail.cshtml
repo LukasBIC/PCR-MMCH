@@ -38,7 +38,12 @@
             <h4>Videozáznamy (@Model.Attachments.Count)</h4>
             <div class="hint warn"><strong>@Icons.Get("lock") Videozáznamy po odeslání nepřístupné</strong>Uživatel @b.SenderShort může prohlížet historii předání a protokol, nikoliv přehrát či stáhnout videozáznamy.</div>
             <partial name="_FileList" model="Model.Attachments" />
-            <p class="alertline">@Icons.Get("info") Předávací protokol PDF bude dostupný po zprovoznění odeslání.</p>
+            @if (Model.Handover is not null && c.PurgedAt is null)
+            {
+                <div class="action-stack mt-18">
+                    <a class="btn btn-secondary" asp-page="/Pcr/Cases/Detail" asp-page-handler="Protocol" asp-route-id="@c.Id">@Icons.Get("download") Stáhnout předávací protokol (PDF)</a>
+                </div>
+            }
         </div>
     </div>
 </div>
