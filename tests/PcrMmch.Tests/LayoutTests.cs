@@ -16,8 +16,12 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         using var json = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
         Assert.Equal("Healthy", json.RootElement.GetProperty("status").GetString());
-        Assert.Equal("0.1.0", json.RootElement.GetProperty("version").GetString());
-        Assert.StartsWith("verze 0.1.0", json.RootElement.GetProperty("display").GetString());
+        // Verze z csproj (<Version>), ne natvrdo – při vydání se mění jen csproj.
+        var csproj = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../../src/PcrMmch.Web/PcrMmch.Web.csproj"));
+        var expected = Regex.Match(csproj, "<Version>([^<]+)</Version>").Groups[1].Value;
+        Assert.Matches(@"^\d+\.\d+\.\d+$", expected);
+        Assert.Equal(expected, json.RootElement.GetProperty("version").GetString());
+        Assert.StartsWith("verze " + expected, json.RootElement.GetProperty("display").GetString());
     }
 
     [Fact]

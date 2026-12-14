@@ -104,7 +104,7 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 
 ## Verzování
 
-- Sémantické verzování (MAJOR.MINOR.PATCH): `Version` v `src/PcrMmch.Web/PcrMmch.Web.csproj` (výchozí 0.1.0).
+- Sémantické verzování (MAJOR.MINOR.PATCH): `Version` v `src/PcrMmch.Web/PcrMmch.Web.csproj`.
   PATCH = opravy bez změny chování, MINOR = nové funkce zpětně kompatibilní (včetně migrací, které nevyžadují
   zásah obsluhy), MAJOR = nekompatibilní změna (konfigurace, ruční kroky při nasazení, změna rozhraní).
 - Sestavení image (`deploy/build-image.sh`) předá git revizi; aplikace zobrazuje „verze 0.1.0 (&lt;12 znaků sha&gt;)“
