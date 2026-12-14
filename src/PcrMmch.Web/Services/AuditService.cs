@@ -19,6 +19,7 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string UserCreated = "user.created";
         public const string UserUpdated = "user.updated";
         public const string PasswordReset = "user.password_reset";
+        public const string UserUnlocked = "user.unlocked";
         public const string AdminBootstrapped = "admin.bootstrapped";
         public const string CaseCreated = "case.created";
         public const string CaseUpdated = "case.updated";
@@ -37,6 +38,7 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AccessDenied = "access.denied";
         public const string RetentionHoldChanged = "retention.hold_changed";
         public const string RetentionPurged = "retention.purged";
+        public const string OutboxRetried = "outbox.retried";
     }
 
     /// <summary>Přidá událost do kontextu; uloží se spolu s ostatními změnami (stejná transakce).</summary>

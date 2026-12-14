@@ -13,8 +13,39 @@ namespace PcrMmch.Web.Services.Mail;
 /// doručuje ji <see cref="OutboxWorker"/> s opakováním. Výpadek SMTP tak předání neblokuje ani neztratí.
 /// </summary>
 public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<NotificationOptions> notifications,
-    IOptions<SmtpOptions> smtp, IOptions<BrandingOptions> branding, TimeProvider time, ILogger<OutboxService> log)
+    IOptions<SmtpOptions> smtp, IOptions<BrandingOptions> branding, TimeProvider time, ILogger<OutboxService> log,
+    AuditService audit, OutboxSignal signal)
 {
+    public bool DeliveryEnabled => transport.Enabled;
+
+    /// <summary>
+    /// Ruční nové zařazení selhaného avíza (administrace). Avízo bez příjemců dostane aktuálně nastavené příjemce.
+    /// </summary>
+    public async Task<bool> RetryAsync(Guid id)
+    {
+        var mail = await db.OutboxEmails.FirstOrDefaultAsync(m => m.Id == id && m.Status == OutboxStatus.Failed);
+        if (mail is null) return false;
+        if (string.IsNullOrWhiteSpace(mail.To))
+        {
+            var recipients = Recipients();
+            if (recipients.Length == 0) return false;
+            mail.To = string.Join(", ", recipients);
+        }
+        mail.Status = OutboxStatus.Pending;
+        mail.Attempts = 0;
+        mail.NextAttemptAt = time.GetUtcNow();
+        mail.LastError = null;
+        audit.Add(AuditService.Actions.OutboxRetried, caseId: mail.CaseId, target: $"outbox:{mail.Id}");
+        await db.SaveChangesAsync();
+        signal.Notify();
+        return true;
+    }
+
+    /// <summary>Jedna položka může obsahovat víc adres oddělených čárkou nebo středníkem (pohodlné v .env).</summary>
+    public string[] Recipients() => notifications.Value.Recipients
+        .SelectMany(r => (r ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
     public const int MaxErrorLength = 1000;
 
     /// <summary>
@@ -41,10 +72,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
 
             Zpráva neobsahuje osobní údaje ani videozáznamy. Byla vygenerována automaticky, neodpovídejte na ni.
             """;
-        // Jedna položka může obsahovat víc adres oddělených čárkou nebo středníkem (pohodlné v .env).
-        var recipients = n.Recipients
-            .SelectMany(r => (r ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var recipients = Recipients();
         var now = time.GetUtcNow();
         var mail = new OutboxEmail
         {

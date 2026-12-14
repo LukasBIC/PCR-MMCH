@@ -1,0 +1,116 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using PcrMmch.Web.Data;
+using PcrMmch.Web.Domain;
+
+namespace PcrMmch.Web.Services.Admin;
+
+public record UserAdminResult(bool Ok, string? Error = null, string? TemporaryPassword = null, Guid? UserId = null)
+{
+    public static UserAdminResult Fail(string error) => new(false, error);
+}
+
+/// <summary>
+/// Správa uživatelů administrátorem. Dočasná hesla jsou náhodná, zobrazí se jednou a uživatel je musí změnit.
+/// Pojistky: administrátor nemůže deaktivovat sám sebe ani si odebrat roli Admin a vždy musí zůstat
+/// aspoň jeden aktivní administrátor. Změna role nebo deaktivace odhlásí uživatele (security stamp, do 1 minuty).
+/// </summary>
+public class UserAdminService(AppDbContext db, UserManager<AppUser> users, AuditService audit, TimeProvider time)
+{
+    public const int FullNameMax = 200;
+
+    public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role)
+    {
+        if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
+        userName = userName.Trim();
+        if (await users.FindByNameAsync(userName) is not null)
+            return UserAdminResult.Fail("Uživatel s tímto přihlašovacím jménem už existuje.");
+
+        var password = CliCommands.GeneratePassword();
+        var user = new AppUser
+        {
+            UserName = userName,
+            FullName = fullName.Trim(),
+            Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
+            IsActive = true,
+            MustChangePassword = true,
+            CreatedAt = time.GetUtcNow(),
+            LockoutEnabled = true,
+        };
+        var res = await users.CreateAsync(user, password);
+        if (!res.Succeeded)
+            return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
+        await users.AddToRoleAsync(user, role);
+        await audit.WriteAsync(AuditService.Actions.UserCreated, target: userName, detail: $"role={role}; zdroj=web");
+        return new(true, TemporaryPassword: password, UserId: user.Id);
+    }
+
+    public async Task<UserAdminResult> UpdateAsync(ClaimsPrincipal actor, Guid id, string fullName, string? email, string role, bool isActive)
+    {
+        if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        var currentRole = (await users.GetRolesAsync(user)).FirstOrDefault();
+        var self = CaseAccessService.UserId(actor) == id;
+
+        if (self && (!isActive || role != Roles.Admin))
+            return UserAdminResult.Fail("Vlastní účet nelze deaktivovat ani mu odebrat roli administrátora.");
+        if (currentRole == Roles.Admin && user.IsActive && (!isActive || role != Roles.Admin) && await ActiveAdminCountAsync() <= 1)
+            return UserAdminResult.Fail("V systému musí zůstat aspoň jeden aktivní administrátor.");
+
+        email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        var changed = new List<string>();
+        if (user.FullName != fullName.Trim()) { user.FullName = fullName.Trim(); changed.Add("jméno"); }
+        if (user.Email != email) { user.Email = email; changed.Add("e-mail"); }
+        var signOut = false;
+        if (user.IsActive != isActive) { user.IsActive = isActive; changed.Add(isActive ? "aktivován" : "deaktivován"); signOut = !isActive; }
+        if (currentRole != role) { changed.Add($"role {currentRole}→{role}"); signOut = true; }
+        if (changed.Count == 0) return new(true);
+
+        var res = await users.UpdateAsync(user);
+        if (!res.Succeeded) return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
+        if (currentRole != role)
+        {
+            if (currentRole is not null) await users.RemoveFromRoleAsync(user, currentRole);
+            await users.AddToRoleAsync(user, role);
+        }
+        if (signOut) await users.UpdateSecurityStampAsync(user);
+        await audit.WriteAsync(AuditService.Actions.UserUpdated, target: user.UserName, detail: "změněno: " + string.Join(", ", changed));
+        return new(true);
+    }
+
+    public async Task<UserAdminResult> ResetPasswordAsync(Guid id)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        var password = CliCommands.GeneratePassword();
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var res = await users.ResetPasswordAsync(user, token, password);
+        if (!res.Succeeded) return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
+        user.MustChangePassword = true;
+        await users.UpdateAsync(user);
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        await users.UpdateSecurityStampAsync(user); // odhlásí existující relace
+        await audit.WriteAsync(AuditService.Actions.PasswordReset, target: user.UserName);
+        return new(true, TemporaryPassword: password);
+    }
+
+    public async Task<UserAdminResult> UnlockAsync(Guid id)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        await audit.WriteAsync(AuditService.Actions.UserUnlocked, target: user.UserName);
+        return new(true);
+    }
+
+    public Task<int> ActiveAdminCountAsync() =>
+        (from u in db.Users
+         join ur in db.UserRoles on u.Id equals ur.UserId
+         join r in db.Roles on ur.RoleId equals r.Id
+         where r.Name == Roles.Admin && u.IsActive
+         select u.Id).CountAsync();
+}
