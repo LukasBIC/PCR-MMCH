@@ -74,6 +74,19 @@ public class AuthTests(AppFactory app) : IClassFixture<AppFactory>
     }
 
     [Fact]
+    public async Task Zadane_jmeno_neexistujiciho_uctu_se_do_auditu_neulozi()
+    {
+        // Typický omyl: heslo vepsané do pole se jménem. Audit je neměnný, takže se tam nesmí dostat.
+        var typed = "Moje-Tajne-Heslo-" + Guid.NewGuid().ToString("N")[..8];
+        await app.CreateBrowser().LoginAsync(typed, "cokoli-dalsiho-123");
+
+        var events = await app.WithScopeAsync(sp => sp.GetRequiredService<AppDbContext>().AuditEvents.AsNoTracking()
+            .Where(a => a.Action == AuditService.Actions.LoginFailed).ToListAsync());
+        Assert.DoesNotContain(events, e => (e.Target ?? "").Contains(typed) || (e.Detail ?? "").Contains(typed) || e.UserName.Contains(typed));
+        Assert.Contains(events, e => e.Target == LoginModel.UnknownAccountTarget && e.UserName == "anonymous");
+    }
+
+    [Fact]
     public async Task Po_peti_neuspesnych_pokusech_je_ucet_zablokovan_i_pro_spravne_heslo()
     {
         var name = Unique("mmch");

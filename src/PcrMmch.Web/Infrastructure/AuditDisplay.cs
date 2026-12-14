@@ -9,6 +9,7 @@ public static class AuditDisplay
     {
         [A.LoginSuccess] = "Přihlášení",
         [A.LoginFailed] = "Neúspěšné přihlášení",
+        [A.LoginRateLimited] = "Překročen limit pokusů o přihlášení",
         [A.Logout] = "Odhlášení",
         [A.PasswordChanged] = "Změna hesla",
         [A.UserCreated] = "Založení uživatele",
@@ -31,6 +32,7 @@ public static class AuditDisplay
         [A.CaseReceived] = "Převzetí případu",
         [A.MmchInfoUpdated] = "Změna interní evidence",
         [A.AccessDenied] = "Odepřený přístup",
+        [A.AccessDeniedThrottled] = "Odepřené přístupy – další nezapisovány",
         [A.RetentionHoldChanged] = "Pozastavení skartace",
         [A.RetentionPurged] = "Skartace (výmaz)",
         [A.OutboxRetried] = "Opakování avíza",

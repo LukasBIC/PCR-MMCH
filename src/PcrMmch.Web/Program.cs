@@ -35,6 +35,8 @@ var connectionString = cfg.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Chybí ConnectionStrings:Default (proměnná ConnectionStrings__Default).");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AuditThrottle>();
+builder.Services.AddLoginRateLimiting(security);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<CaseAccessService>();
@@ -118,6 +120,8 @@ builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AllowAnonymousToPage("/Account/Login");
+    o.Conventions.AddPageApplicationModelConvention("/Account/Login",
+        m => m.EndpointMetadata.Add(new Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute(LoginRateLimiting.Policy)));
     o.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     o.Conventions.AllowAnonymousToPage("/Error");
     // Role na úrovni složek; jemnější pravidla (viditelnost, zamčení) řeší CaseAccessService.
@@ -157,6 +161,7 @@ app.UseSecurityHeaders();
 app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseForcePasswordChange();
 app.UseAuthorization();

@@ -59,6 +59,8 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Storage:Root", StorageRoot);
         builder.UseSetting("Security:RequireHttpsCookies", "false");
         builder.UseSetting("Notifications:BackgroundDelivery", "false");
+        // Testy se přihlašují mnohokrát ze stejné „adresy“; limit pokusů ověřuje vlastní továrna.
+        builder.UseSetting("Security:LoginAttemptsPerWindow", "0");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "None");
         foreach (var (k, v) in ExtraSettings)
             builder.UseSetting(k, v);
@@ -315,4 +317,23 @@ public class SecureCookieAppFactory : AppFactory
 {
     protected override IDictionary<string, string?> ExtraSettings =>
         new Dictionary<string, string?> { ["Security:RequireHttpsCookies"] = "true" };
+}
+
+/// <summary>Nízký limit pokusů o přihlášení (S2).</summary>
+public class LoginLimitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Security:LoginAttemptsPerWindow"] = "3",
+        ["Security:LoginWindowSeconds"] = "60",
+    };
+}
+
+/// <summary>Nízký limit zápisů odepřených přístupů do auditu (N7).</summary>
+public class DeniedAuditLimitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Security:AccessDeniedAuditPerMinute"] = "3",
+    };
 }

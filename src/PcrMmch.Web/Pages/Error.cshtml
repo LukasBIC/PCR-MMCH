@@ -2,13 +2,18 @@
 @model ErrorModel
 @{
     Layout = "_PlainLayout";
-    ViewData["Title"] = Model.Code == 404 ? "Stránka nenalezena" : "Chyba";
+    ViewData["Title"] = Model.Code switch { 404 => "Stránka nenalezena", 429 => "Příliš mnoho pokusů", _ => "Chyba" };
 }
 <div class="card form-card single">
     @if (Model.Code == 404)
     {
         <h3>Stránka nenalezena</h3>
         <p class="form-note">Požadovaná stránka neexistuje nebo k ní nemáte přístup.</p>
+    }
+    else if (Model.Code == 429)
+    {
+        <h3>Příliš mnoho pokusů o přihlášení</h3>
+        <p class="form-note">Z této adresy přišlo v krátké době příliš mnoho pokusů. Počkejte minutu a zkuste to znovu.</p>
     }
     else
     {

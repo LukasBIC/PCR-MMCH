@@ -8,12 +8,14 @@ namespace PcrMmch.Web.Services;
 /// Zápis auditních událostí. Do detailu nikdy nepatří hesla, tokeny ani údaje o přestupci.
 /// Tabulka je v databázi chráněna triggerem proti UPDATE/DELETE.
 /// </summary>
-public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvider time)
+public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvider time,
+    Infrastructure.AuditThrottle throttle, Microsoft.Extensions.Options.IOptions<Infrastructure.SecurityOptions> security)
 {
     public static class Actions
     {
         public const string LoginSuccess = "login.success";
         public const string LoginFailed = "login.failed";
+        public const string LoginRateLimited = "login.rate_limited";
         public const string Logout = "logout";
         public const string PasswordChanged = "user.password_changed";
         public const string UserCreated = "user.created";
@@ -36,13 +38,18 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string CaseReceived = "case.received";
         public const string MmchInfoUpdated = "case.mmch_info_updated";
         public const string AccessDenied = "access.denied";
+        public const string AccessDeniedThrottled = "access.denied_throttled";
         public const string RetentionHoldChanged = "retention.hold_changed";
         public const string RetentionPurged = "retention.purged";
         public const string OutboxRetried = "outbox.retried";
     }
 
-    /// <summary>Přidá událost do kontextu; uloží se spolu s ostatními změnami (stejná transakce).</summary>
-    public AuditEvent Add(string action, Guid? caseId = null, string? target = null, string? detail = null, bool success = true,
+    /// <summary>
+    /// Přidá událost do kontextu; uloží se spolu s ostatními změnami (stejná transakce).
+    /// Odepřené přístupy se zapisují nejvýše Security:AccessDeniedAuditPerMinute za uživatele (či adresu) a minutu;
+    /// při překročení se jednou zapíše access.denied_throttled a další odepření v té minutě se nezapisují (vrací null).
+    /// </summary>
+    public AuditEvent? Add(string action, Guid? caseId = null, string? target = null, string? detail = null, bool success = true,
         Guid? userId = null, string? userName = null)
     {
         var ctx = http.HttpContext;
@@ -50,6 +57,22 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         Guid? uid = userId;
         if (uid is null && Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed))
             uid = parsed;
+
+        if (action == Actions.AccessDenied)
+        {
+            var key = "denied:" + (uid?.ToString() ?? ctx?.Connection.RemoteIpAddress?.ToString() ?? "system");
+            switch (throttle.Check(key, security.Value.AccessDeniedAuditPerMinute, TimeSpan.FromMinutes(1)))
+            {
+                case Infrastructure.ThrottleDecision.Suppressed:
+                    return null;
+                case Infrastructure.ThrottleDecision.FirstSuppressed:
+                    action = Actions.AccessDeniedThrottled;
+                    caseId = null;
+                    target = null;
+                    detail = $"více než {security.Value.AccessDeniedAuditPerMinute} odepřených přístupů za minutu; další v této minutě se nezapisují";
+                    break;
+            }
+        }
 
         var ev = new AuditEvent
         {

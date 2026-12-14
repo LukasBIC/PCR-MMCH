@@ -121,6 +121,12 @@ public class SecurityOptions
     public int SessionIdleMinutes { get; set; } = 30;
     public int MaxFailedLogins { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
+    /// <summary>Nejvýše tolik pokusů o přihlášení (POST) z jedné IP adresy za okno; 0 = bez omezení.
+    /// Pozor na NAT: všichni uživatelé za jednou adresou sdílejí limit.</summary>
+    public int LoginAttemptsPerWindow { get; set; } = 20;
+    public int LoginWindowSeconds { get; set; } = 60;
+    /// <summary>Kolik událostí „přístup odepřen“ za minutu se zapíše do auditu za jednoho uživatele/adresu; 0 = vše.</summary>
+    public int AccessDeniedAuditPerMinute { get; set; } = 30;
     /// <summary>Sítě/proxy, ze kterých se přijímají X-Forwarded-* hlavičky (CIDR).</summary>
     public string[] TrustedProxyNetworks { get; set; } = ["127.0.0.1/32", "::1/128"];
     /// <summary>Vyžadovat Secure cookie (za HTTPS proxy true).</summary>

@@ -7,8 +7,13 @@ using PcrMmch.Web.Services;
 
 namespace PcrMmch.Web.Pages.Account;
 
-public class LoginModel(SignInManager<AppUser> signIn, UserManager<AppUser> users, AuditService audit, TimeProvider time) : PageModel
+public class LoginModel(SignInManager<AppUser> signIn, UserManager<AppUser> users, AuditService audit, TimeProvider time,
+    IPasswordHasher<AppUser> hasher) : PageModel
 {
+    /// <summary>Cíl auditu u neexistujícího účtu: zadané jméno se neukládá (může jít o omylem vepsané heslo).</summary>
+    public const string UnknownAccountTarget = "neznámý účet";
+
+    private static string? _dummyHash;
     /// <summary>Jedna hláška pro všechny neúspěchy – neprozrazuje, zda účet existuje, je zablokovaný nebo neaktivní.</summary>
     public const string FailedMessage = "Přihlášení se nezdařilo. Zkontrolujte jméno a heslo; po opakovaných neúspěšných pokusech je účet dočasně zablokován.";
 
@@ -39,9 +44,21 @@ public class LoginModel(SignInManager<AppUser> signIn, UserManager<AppUser> user
             return Page();
 
         var userName = Input.UserName.Trim();
-        var result = await signIn.PasswordSignInAsync(userName, Input.Password, isPersistent: false, lockoutOnFailure: true);
         var user = await users.FindByNameAsync(userName);
-        var target = userName.Length > 100 ? userName[..100] : userName;
+        Microsoft.AspNetCore.Identity.SignInResult result;
+        if (user is null)
+        {
+            // Stejně náročné ověření hesla jako u existujícího účtu – doba odpovědi neprozradí, zda účet existuje.
+            _dummyHash ??= hasher.HashPassword(new AppUser(), Guid.NewGuid().ToString("N"));
+            hasher.VerifyHashedPassword(new AppUser(), _dummyHash, Input.Password);
+            result = Microsoft.AspNetCore.Identity.SignInResult.Failed;
+        }
+        else
+        {
+            result = await signIn.PasswordSignInAsync(user, Input.Password, isPersistent: false, lockoutOnFailure: true);
+        }
+        // Do auditu jen jméno existujícího účtu (z databáze), nikdy text zadaný do pole.
+        var target = user?.UserName ?? UnknownAccountTarget;
 
         if (result.Succeeded && user is not null)
         {
