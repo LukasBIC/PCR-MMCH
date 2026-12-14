@@ -1,0 +1,69 @@
+using System.ComponentModel.DataAnnotations;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Services;
+
+namespace PcrMmch.Web.Pages.Pcr.Cases;
+
+/// <summary>Údaje případu z kroku 1 průvodce (založení i úprava).</summary>
+public class CaseInput
+{
+    [Required(ErrorMessage = "Zadejte číslo jednací.")]
+    [StringLength(CaseRules.CaseNumberMax, ErrorMessage = "Číslo jednací může mít nejvýše {1} znaků.")]
+    [Display(Name = "Číslo jednací (ČJ)")]
+    public string CaseNumber { get; set; } = "";
+
+    [Required(ErrorMessage = "Zadejte rok skartace.")]
+    [Display(Name = "Rok skartace")]
+    public int? ShredYear { get; set; }
+
+    [Required(ErrorMessage = "Zadejte název případu.")]
+    [StringLength(CaseRules.TitleMax, ErrorMessage = "Název může mít nejvýše {1} znaků.")]
+    [Display(Name = "Název případu")]
+    public string Title { get; set; } = "";
+
+    [Required(ErrorMessage = "Zadejte identifikaci přestupce.")]
+    [StringLength(CaseRules.OffenderMax, ErrorMessage = "Údaje o přestupci mohou mít nejvýše {1} znaků.")]
+    [Display(Name = "Přestupce")]
+    public string OffenderInfo { get; set; } = "";
+
+    [StringLength(CaseRules.DescriptionMax, ErrorMessage = "Popis může mít nejvýše {1} znaků.")]
+    [Display(Name = "Popis případu")]
+    public string? Description { get; set; }
+
+    /// <summary>Verze řádku (xmin) z okamžiku načtení formuláře – ochrana proti přepsání cizí změny.</summary>
+    public uint Version { get; set; }
+
+    public static CaseInput From(Case c, uint version) => new()
+    {
+        CaseNumber = c.CaseNumber,
+        ShredYear = c.ShredYear,
+        Title = c.Title,
+        OffenderInfo = c.OffenderInfo,
+        Description = c.Description,
+        Version = version,
+    };
+
+    /// <summary>Zapíše oříznuté hodnoty do případu a vrátí názvy změněných polí (bez hodnot – ty nepatří do auditu).</summary>
+    public List<string> ApplyTo(Case c)
+    {
+        var changed = new List<string>();
+        void Set(string name, string? current, string? value, Action<string?> assign)
+        {
+            if (!string.Equals(current ?? "", value ?? "", StringComparison.Ordinal))
+            {
+                assign(value);
+                changed.Add(name);
+            }
+        }
+        Set(nameof(Case.CaseNumber), c.CaseNumber, CaseNumber.Trim(), v => c.CaseNumber = v!);
+        Set(nameof(Case.Title), c.Title, Title.Trim(), v => c.Title = v!);
+        Set(nameof(Case.OffenderInfo), c.OffenderInfo, OffenderInfo.Trim(), v => c.OffenderInfo = v!);
+        Set(nameof(Case.Description), c.Description, string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(), v => c.Description = v);
+        if (c.ShredYear != ShredYear)
+        {
+            c.ShredYear = ShredYear!.Value;
+            changed.Add(nameof(Case.ShredYear));
+        }
+        return changed;
+    }
+}

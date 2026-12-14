@@ -1,0 +1,65 @@
+@page "/Pcr/Cases/{id:guid}/Review"
+@model PcrMmch.Web.Pages.Pcr.Cases.ReviewModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = "Kontrola a odeslání";
+    ViewData["Breadcrumb"] = "Rozpracovaný případ";
+    var c = Model.Case;
+    var ready = Model.Problems.Count == 0;
+    var rows = new (string Label, string Value)[]
+    {
+        ("Číslo jednací", c.CaseNumber), ("Rok skartace", c.ShredYear.ToString()),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
+        ("Předává", $"{b.SenderName} · {Model.SubmitterName}"),
+    };
+}
+<div class="page-title">
+    <div>
+        <h2>Rozpracovaný případ @c.CaseNumber</h2>
+        <p class="subtitle">Krok 3 ze 3 · zkontrolujte údaje před odesláním na @b.RecipientShort.</p>
+    </div>
+</div>
+<div class="wizard">
+    <partial name="_WizardSteps" model="3" />
+    <div class="card form-card">
+        <h3>Rekapitulace před odesláním</h3>
+        <p class="form-note">Zkontrolujte údaje a přílohy. <strong>Po odeslání již nelze předané údaje ani soubory měnit</strong> – případ se pro @b.SenderShort uzamkne.</p>
+        <div class="review-grid">
+            @foreach (var r in rows)
+            {
+                <div class="review-row"><label>@r.Label</label><b>@r.Value</b></div>
+            }
+        </div>
+        <h4 class="review-section-title">Přiložené videozáznamy (@Model.Attachments.Count)</h4>
+        @if (Model.Attachments.Count == 0)
+        {
+            <p class="empty">Žádné videozáznamy.</p>
+        }
+        else
+        {
+            <partial name="_FileList" model="Model.Attachments" />
+        }
+
+        @if (!ready)
+        {
+            <div class="alert alert-error mt-18" role="alert">
+                <strong>Případ zatím nelze odeslat:</strong>
+                <ul>@foreach (var p in Model.Problems) { <li>@p</li> }</ul>
+            </div>
+        }
+        <div class="callout">
+            @Icons.Get("lock")
+            <div><strong>Co se stane při odeslání:</strong> metadata i soubory se uzamknou pro @b.SenderShort, aplikace vytvoří neměnný předávací protokol PDF, zaeviduje předání a odešle e-mailové avízo @b.RecipientShort bez osobních údajů přestupce. @b.RecipientShort případ následně samostatně převezme.</div>
+        </div>
+        <form method="post">
+            <div asp-validation-summary="All" class="alert alert-error mt-18"></div>
+            <label class="check-row"><input type="checkbox" asp-for="Confirm" disabled="@(!ready)" /> <span>Potvrzuji správnost údajů a souhlasím s uzamčením předávaného případu.</span></label>
+            <div class="form-footer">
+                <a class="btn btn-secondary" asp-page="/Pcr/Cases/Videos" asp-route-id="@c.Id">@Icons.Get("back") Zpět k přílohám</a>
+                <button type="submit" class="btn btn-success" disabled="@(!ready)">@Icons.Get("lock") Odeslat na @b.RecipientShort</button>
+            </div>
+        </form>
+    </div>
+</div>

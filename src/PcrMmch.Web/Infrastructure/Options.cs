@@ -13,6 +13,11 @@ public class BrandingOptions
     /// <summary>Cesta k logu (SVG/PNG) na disku. Prázdné = neutrální piktogram.</summary>
     public string? LogoPath { get; set; }
     public string NetworkLabel { get; set; } = "Privátní síť MAN";
+    public string AppTitle { get; set; } = "Předávání videozáznamů";
+    /// <summary>Volitelný pruh nad aplikací, např. „VÝVOJOVÉ PROSTŘEDÍ · SYNTETICKÁ DATA“. Prázdné = nezobrazit.</summary>
+    public string? EnvironmentLabel { get; set; }
+    /// <summary>Text v patičce postranního panelu (a přihlášení) vedle verze aplikace.</summary>
+    public string Copyright { get; set; } = "© OIT MMCH 2026";
     public BrandColors Colors { get; set; } = new();
 }
 
@@ -24,6 +29,10 @@ public class BrandColors
     public string Light { get; set; } = "#B6D5E9";
     public string Lime { get; set; } = "#C8D200";
     public string Orange { get; set; } = "#F29400";
+
+    /// <summary>Jen #RRGGBB – hodnota jde do CSS, nic jiného se nepropustí.</summary>
+    public static bool IsValid(string? color) =>
+        color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
 }
 
 public class StorageOptions
@@ -70,6 +79,8 @@ public class NotificationOptions
     /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
     public string? PublicBaseUrl { get; set; }
     public int MaxAttempts { get; set; } = 20;
+    /// <summary>Doručování fronty avíz na pozadí (vypíná se jen v testech, kde se fronta volá explicitně).</summary>
+    public bool BackgroundDelivery { get; set; } = true;
 }
 
 public class SmtpOptions

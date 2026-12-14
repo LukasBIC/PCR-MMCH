@@ -1,0 +1,118 @@
+# Provoz
+
+Příkazy se spouští **na serveru jako vyvojar** v adresáři `/opt/pcr-mmch/deploy`, pokud není uvedeno jinak.
+Zkratka `dc` = `docker compose`.
+
+## Denní přehled
+
+| Co | Kde |
+|---|---|
+| Stav kontejnerů | `dc ps` – `app` i `db` musí být `healthy` |
+| Zdraví aplikace | `curl -s http://127.0.0.1:8080/health/ready` |
+| Verze | `curl -s http://127.0.0.1:8080/health/live` (`{"status","version","revision","display"}`), patička aplikace |
+| Provozní stav, volné místo, fronta avíz | administrace → Správa systému (dashboard) |
+| Selhaná avíza | administrace → Fronta avíz, filtr „Selhalo“ |
+| Kandidáti skartace | administrace → Skartační přehled; nebo `dc run --rm app retention-report` |
+
+## Healthchecky
+
+- `GET /health/live` – proces běží (bez DB). Pro restart kontejneru.
+- `GET /health/ready` – databáze dostupná, migrace aplikované, úložiště zapisovatelné, volné místo.
+  `Healthy`/`Degraded` = 200 (Degraded = volné místo pod `Storage:MinFreeSpaceMb`, uploady se odmítají),
+  `Unhealthy` = 503.
+- Docker HEALTHCHECK volá `dotnet PcrMmch.Web.dll healthcheck` (runtime image nemá curl).
+- Monitoring (Zabbix): web scenario nebo `curl` na `/health/ready` z hostitele (port je jen na loopbacku);
+  doporučené položky: HTTP kód, obsazenost `/srv`, počet selhaných avíz (dashboard nebo SQL níže).
+
+## Logy
+
+```bash
+dc logs --since 1h app          # aplikace
+dc logs --since 1h db           # PostgreSQL
+```
+
+Rotace: 10 × 20 MB na kontejner (`x-logging` v docker-compose.yml). Logy neobsahují hesla, tokeny, údaje
+o přestupcích ani původní názvy souborů; obsahují uživatelská jména, ID případů a čísla předání. Kdo co dělal,
+se dohledává v **auditním logu** (administrace → Auditní log), ne v lozích.
+
+## Pravidelné úlohy v aplikaci
+
+| Úloha | Interval | Co dělá |
+|---|---|---|
+| Úklid uploadů | při startu a každou hodinu | uploady starší než `Storage:StaleUploadHours` (24 h) → Failed, mazání dočasných souborů |
+| Fronta avíz | každých 30 s a hned po odeslání případu | doručení s opakováním 1, 2, 4 … 60 min, max. `Notifications:MaxAttempts` (20) |
+| Skartace | 15 min po startu, pak denně | jen pokud `Retention:AutoPurgeEnabled=true` (v produkci napevno vypnuto) |
+
+## Uživatelé
+
+- Zakládání, role, deaktivace, reset hesla a odblokování: administrace → Uživatelé a role. Nové a resetované
+  heslo je dočasné, zobrazí se jednou a při prvním přihlášení se musí změnit.
+- Lockout: po 5 neúspěšných pokusech na 15 minut (odblokovat lze ručně).
+- První administrátor: `dc run --rm app create-admin --username <jmeno>`. Aplikace nedovolí deaktivovat
+  posledního aktivního administrátora ani odebrat roli sám sobě.
+- Odchod pracovníka: účet **deaktivovat** (nemazat) – zůstane vazba v auditu a v předáních.
+
+## Fronta avíz
+
+- Stav v administraci → Fronta avíz. Selhané avízo (např. dlouhý výpadek SMTP nebo chybějící příjemci) lze po
+  odstranění příčiny znovu zařadit tlačítkem „Zkusit znovu“ (doplní aktuální příjemce z konfigurace).
+- Předání nezávisí na doručení avíza – MMCH vidí nové případy v přehledu i bez e-mailu.
+- Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
+
+## Kontrola úložiště
+
+```bash
+dc run --rm app verify-storage          # existence, velikost a SHA-256 všech videí a protokolů, osiřelé soubory
+dc run --rm app verify-storage --quick  # bez přepočtu SHA-256 videí (rychlé)
+```
+
+Exit 0 = v pořádku, 6 = nalezeny problémy (výpis bez osobních údajů). Doporučeno: `--quick` denně, plná kontrola
+týdně a vždy po obnově ze zálohy. Hlášení `missing`/`sha256` je bezpečnostní událost (ztráta nebo změna
+důkazního materiálu) – obnovit soubor ze zálohy a prošetřit audit.
+
+## Skartace
+
+Pravidlo **není schválené** (otázka 3). Ruční i automatický výmaz jsou v produkci vypnuté.
+
+- Skartační přehled (administrace) a `dc run --rm app retention-report` ukazují kandidáty bez mazání (dry-run).
+- Pozastavení skartace u případu (s povinným důvodem) a jeho zrušení jsou auditované.
+- Výmaz smaže videa, protokol a osobní údaje; ponechá ČJ, číslo předání, otisky, interní číslo eSPIS a audit.
+- Výmaz nemaže zálohy – viz docs/BACKUP_RESTORE.md.
+
+## Aktualizace aplikace
+
+```bash
+cd /opt/pcr-mmch && git fetch && git checkout vX.Y.Z      # server jako vyvojar
+deploy/build-image.sh                                     # vypíše APP_IMAGE=pcr-mmch:git-<revize>
+cd deploy && nano .env                                    # nastavit APP_IMAGE
+# server jako root: cd /opt/pcr-mmch/deploy && STOP_APP=1 ./backup.sh /srv/pcr-mmch/backups
+dc run --rm app migrate
+dc up -d
+dc ps && curl -s http://127.0.0.1:8080/health/live        # kontrola verze
+```
+
+Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak obnova zálohy z doby před aktualizací).
+
+## Zabezpečení provozu
+
+- `deploy/.env` (0600) obsahuje heslo DB a SMTP – nevypisovat, nekopírovat do tiketů.
+- `/srv/pcr-mmch/data/keys` – klíče Data Protection (cookies, antiforgery); jejich ztráta jen odhlásí uživatele.
+- Členství ve skupině `docker` = práva roota; přidělovat jen správcům.
+- PostgreSQL není publikovaný; přístup pro diagnostiku jen přes `dc exec db psql -U pcrmmch pcrmmch`
+  (pouze čtení, žádné ruční změny dat – audit a předání jsou chráněné triggery).
+
+Užitečné dotazy (jen čtení; stavy se ukládají jako čísla podle výčtů v `src/PcrMmch.Web/Domain/Entities.cs`):
+
+```sql
+select status, count(*) from outbox_emails group by status;                -- fronta avíz
+select status, count(*) from cases group by status;                         -- případy podle stavu
+select action, count(*) from audit_events where at > now() - interval '1 day' group by action order by 2 desc;
+```
+
+## Otevřené provozní body
+
+- **Antivirová kontrola nahraných souborů není k dispozici** (otázka 8). SHA-256 ani kontrola přípony a
+  magických bajtů ji nenahrazují. MMCH by měla stažená videa otevírat jen na stanicích s aktuálním antivirem.
+- Cíl záloh mimo server a RTO/RPO (otázka 7), HTTPS certifikát a jeho obnova (otázka 5), SMTP (otázka 4),
+  firewall a síťový přístup klientů (otázka 9).
+- Oddělení DB rolí (aplikace vs. vlastník schématu) – viz docs/OTEVRENE_OTAZKY.md.

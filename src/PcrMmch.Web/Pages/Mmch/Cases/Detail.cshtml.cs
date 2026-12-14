@@ -1,0 +1,118 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using PcrMmch.Web.Data;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Services;
+using PcrMmch.Web.Services.Handovers;
+
+namespace PcrMmch.Web.Pages.Mmch.Cases;
+
+/// <summary>
+/// Detail přijatého případu pro MMCH: údaje PČR (jen ke čtení), videozáznamy, historie,
+/// potvrzení převzetí a interní evidence MMCH. Sem vede odkaz z e-mailového avíza.
+/// </summary>
+public class DetailModel(AppDbContext db, CaseAccessService access, AuditService audit, MmchCaseService mmch,
+    SubmissionService submission) : PageModel
+{
+    public Case Case { get; private set; } = null!;
+    public IReadOnlyList<Attachment> Attachments { get; private set; } = [];
+    public string? ReceivedByName { get; private set; }
+    public string? InfoUpdatedByName { get; private set; }
+    public string? CreatedByName { get; private set; }
+    public bool FilesAvailable => CaseAccessService.MmchCanAccessFiles(Case);
+
+    [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
+    [BindProperty(SupportsGet = true)] public Guid? Prehrat { get; set; }
+
+    [BindProperty, StringLength(MmchCaseService.EspisMaxLength, ErrorMessage = "Číslo eSPIS může mít nejvýše {1} znaků.")]
+    [Display(Name = "Číslo spisu / ID v eSPIS")]
+    public string? EspisNumber { get; set; }
+
+    [BindProperty, StringLength(MmchCaseService.NoteMaxLength, ErrorMessage = "Poznámka může mít nejvýše {1} znaků.")]
+    [Display(Name = "Interní poznámka")]
+    public string? Note { get; set; }
+
+    [BindProperty] public long InfoVersion { get; set; }
+
+    public Attachment? Playing => Prehrat is { } p ? Attachments.FirstOrDefault(a => a.Id == p) : null;
+
+    public async Task<IActionResult> OnGetAsync(Guid id)
+    {
+        if (await LoadAsync(id) is { } stop) return stop;
+        EspisNumber = Case.MmchInfo?.EspisNumber;
+        Note = Case.MmchInfo?.Note;
+        await audit.WriteAsync(AuditService.Actions.CaseViewed, caseId: id, target: Case.Handover?.Number);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostReceiveAsync(Guid id)
+    {
+        var r = await mmch.ReceiveAsync(User, id);
+        if (r == MmchResult.NotFound) return NotFound();
+        TempData["Message"] = r == MmchResult.Ok ? "Převzetí případu bylo potvrzeno." : "Případ už byl převzat.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostInfoAsync(Guid id)
+    {
+        if (ModelState.IsValid)
+        {
+            var r = await mmch.SaveInfoAsync(User, id, EspisNumber, Note, InfoVersion);
+            switch (r)
+            {
+                case MmchResult.NotFound:
+                    return NotFound();
+                case MmchResult.Ok or MmchResult.AlreadyDone:
+                    TempData["Message"] = r == MmchResult.Ok ? "Interní údaje byly uloženy." : "Interní údaje se nezměnily.";
+                    return RedirectToPage(new { id });
+                case MmchResult.Conflict:
+                    ModelState.AddModelError("", "Interní údaje mezitím změnil jiný pracovník. Zkontrolujte aktuální stav a změnu zopakujte.");
+                    break;
+                default:
+                    ModelState.AddModelError("", "Interní údaje nelze uložit (neplatné hodnoty nebo skartovaný případ).");
+                    break;
+            }
+        }
+        if (await LoadAsync(id) is { } stop) return stop;
+        if (ModelState.ErrorCount > 0 && !ModelState.ContainsKey(nameof(EspisNumber)))
+        {
+            // Konflikt: zobrazit aktuální verzi, kterou uživatel přepíše až vědomě.
+            InfoVersion = Case.MmchInfo?.UpdatedAt.UtcTicks ?? 0;
+        }
+        return Page();
+    }
+
+    /// <summary>Stažení PDF protokolu (kontrolovaný endpoint, ověření SHA-256, audit).</summary>
+    public async Task<IActionResult> OnGetProtocolAsync(Guid id)
+    {
+        if (await LoadAsync(id) is { } stop) return stop;
+        if (Case.Handover is not { } h || Case.PurgedAt is not null)
+            return NotFound();
+        var path = await submission.VerifiedProtocolPathAsync(h);
+        if (path is null)
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        await audit.WriteAsync(AuditService.Actions.ProtocolDownloaded, caseId: id, target: h.Number);
+        return PhysicalFile(path, "application/pdf", $"Predavaci-protokol-{h.Number}.pdf");
+    }
+
+    private async Task<IActionResult?> LoadAsync(Guid id)
+    {
+        var c = await access.FindForMmchAsync(User, id, includeDetails: true);
+        if (c is null)
+        {
+            await audit.WriteAsync(AuditService.Actions.AccessDenied, caseId: id, target: Request.Path.Value, success: false);
+            return NotFound();
+        }
+        Case = c;
+        Attachments = c.Attachments.Where(a => a.Status == AttachmentStatus.Complete).OrderBy(a => a.CreatedAt).ToList();
+        InfoVersion = c.MmchInfo?.UpdatedAt.UtcTicks ?? 0;
+        var ids = new[] { c.ReceivedById, c.MmchInfo?.UpdatedById, c.CreatedById }.Where(x => x is not null).Select(x => x!.Value).ToList();
+        var names = await db.Users.Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
+        ReceivedByName = c.ReceivedById is { } r ? names.GetValueOrDefault(r) : null;
+        InfoUpdatedByName = c.MmchInfo is { } i ? names.GetValueOrDefault(i.UpdatedById) : null;
+        CreatedByName = names.GetValueOrDefault(c.CreatedById);
+        return null;
+    }
+}

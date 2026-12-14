@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using PcrMmch.Web.Infrastructure;
 
@@ -6,10 +7,35 @@ namespace PcrMmch.Web.Services;
 /// <summary>Při startu založí podadresáře úložiště a ověří, že je zapisovatelné.</summary>
 public static class StorageInitializer
 {
+    private const UnixFileMode Mode0750 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                                          | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+    private const UnixFileMode Mode0700 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    /// <summary>
+    /// Podadresáře 0750, klíče Data Protection 0700. U existujících podadresářů se práva zúží;
+    /// kořen (připojený zvenku) se nemění – jeho práva nastavuje správce hostitele.
+    /// </summary>
     public static void EnsureDirectories(StorageOptions o)
     {
-        foreach (var dir in new[] { o.Root, o.FilesDir, o.ProtocolsDir, o.TempDir, o.KeysDir, o.MailDropDir })
+        Directory.CreateDirectory(o.Root);
+        foreach (var dir in new[] { o.FilesDir, o.ProtocolsDir, o.TempDir, o.MailDropDir })
+            Ensure(dir, Mode0750);
+        Ensure(o.KeysDir, Mode0700);
+    }
+
+    private static void Ensure(string dir, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsWindows())
+        {
             Directory.CreateDirectory(dir);
+            return;
+        }
+        var info = Directory.CreateDirectory(dir, mode);
+        if (info.UnixFileMode != mode)
+        {
+            try { File.SetUnixFileMode(dir, mode); }
+            catch (UnauthorizedAccessException) { /* cizí vlastník – ponecháme, healthcheck ověří zápis */ }
+        }
     }
 
     public static bool IsWritable(StorageOptions o)
@@ -28,18 +54,17 @@ public static class StorageInitializer
     }
 }
 
-public class StorageHealthCheck(IOptions<StorageOptions> options) : Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck
+public class StorageHealthCheck(IOptions<StorageOptions> options) : IHealthCheck
 {
-    public Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult> CheckHealthAsync(
-        Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext context, CancellationToken cancellationToken = default)
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         var o = options.Value;
         if (!StorageInitializer.IsWritable(o))
-            return Task.FromResult(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("Úložiště není zapisovatelné."));
+            return Task.FromResult(HealthCheckResult.Unhealthy("Úložiště není zapisovatelné."));
 
         var free = new DriveInfo(Path.GetFullPath(o.Root)).AvailableFreeSpace / 1024 / 1024;
         return Task.FromResult(free < o.MinFreeSpaceMb
-            ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded($"Málo volného místa: {free} MB.")
-            : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy());
+            ? HealthCheckResult.Degraded($"Málo volného místa: {free} MB.")
+            : HealthCheckResult.Healthy());
     }
 }

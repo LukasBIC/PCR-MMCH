@@ -1,0 +1,14 @@
+@model int
+@{
+    var steps = new[] { "Údaje o případu", "Videozáznamy", "Kontrola a odeslání" };
+}
+<div class="wizard-steps" aria-label="Kroky průvodce">
+    @for (var i = 0; i < steps.Length; i++)
+    {
+        var n = i + 1;
+        var css = n == Model ? "current" : n < Model ? "done" : "";
+        <div class="wizard-step @css" aria-current="@(n == Model ? "step" : null)">
+            <span class="bubble">@if (n < Model) { @Icons.Get("check") } else { @n }</span>@steps[i]
+        </div>
+    }
+</div>

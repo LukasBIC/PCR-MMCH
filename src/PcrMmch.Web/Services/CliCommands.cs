@@ -8,20 +8,25 @@ namespace PcrMmch.Web.Services;
 
 /// <summary>
 /// Jednorázové příkazy spouštěné místo webového serveru:
-///   migrate                         – aplikuje databázové migrace
+///   migrate                         – aplikuje databázové migrace a založí role
 ///   create-admin --username X [--name "..."] [--email a@b]
 ///                                   – založí administrátora s náhodným dočasným heslem (vypíše jej jednou)
-///   healthcheck                     – pro Docker HEALTHCHECK (dotaz na /health/ready)
+///   create-user --username X --role Pcr|Mmch [--name "..."] [--email a@b]
+///                                   – založí uživatele PČR/MMCH (provizorně, než bude správa uživatelů v UI)
+///   healthcheck                     – pro Docker HEALTHCHECK (dotaz na /health/ready), nepotřebuje DB
+///   verify-storage [--quick]        – kontrola souborů proti DB (existence, velikost, SHA-256, osiřelé soubory);
+///                                     --quick bez přepočtu SHA-256 videí. Exit 0 = v pořádku, 6 = nalezeny problémy.
+///   retention-report                – dry-run: kandidáti výmazu podle aktuálního pravidla (nic nemaže)
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "healthcheck"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
     public static async Task<int> HealthcheckAsync()
     {
-        var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';', ',')[0] ?? "8080";
+        var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';', ',')[0].Trim() ?? "8080";
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
@@ -34,11 +39,12 @@ public static class CliCommands
         }
     }
 
-    public static async Task<int> RunAsync(WebApplication app, string[] args)
+    public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter? stdout = null, TextWriter? stderr = null)
     {
-        using var scope = app.Services.CreateScope();
+        stdout ??= Console.Out;
+        stderr ??= Console.Error;
+        using var scope = services.CreateScope();
         var sp = scope.ServiceProvider;
-        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("cli");
 
         switch (args[0])
         {
@@ -46,63 +52,112 @@ public static class CliCommands
             {
                 var db = sp.GetRequiredService<AppDbContext>();
                 var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-                Console.WriteLine(pending.Count == 0
+                await stdout.WriteLineAsync(pending.Count == 0
                     ? "Databáze je aktuální, žádné migrace k aplikaci."
                     : $"Aplikuji migrace: {string.Join(", ", pending)}");
                 await db.Database.MigrateAsync();
                 await SeedRolesAsync(sp);
-                Console.WriteLine("Hotovo.");
+                await stdout.WriteLineAsync("Hotovo.");
                 return 0;
             }
             case "create-admin":
+                return await CreateUserAsync(sp, args, Roles.Admin, stdout, stderr);
+            case "create-user":
             {
-                var username = GetArg(args, "--username");
-                if (string.IsNullOrWhiteSpace(username))
+                var role = GetArg(args, "--role");
+                var match = Roles.All.FirstOrDefault(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+                if (match is null || match == Roles.Admin)
                 {
-                    Console.Error.WriteLine("Použití: create-admin --username <jmeno> [--name \"Celé jméno\"] [--email adresa]");
+                    await stderr.WriteLineAsync("Použití: create-user --username <jmeno> --role Pcr|Mmch [--name \"Celé jméno\"] [--email adresa]");
+                    await stderr.WriteLineAsync("Administrátora zakládejte příkazem create-admin.");
                     return 2;
                 }
-                var db = sp.GetRequiredService<AppDbContext>();
-                if ((await db.Database.GetPendingMigrationsAsync()).Any())
-                {
-                    Console.Error.WriteLine("Databáze nemá aplikované všechny migrace. Nejprve spusťte příkaz 'migrate'.");
-                    return 3;
-                }
-                await SeedRolesAsync(sp);
-                var users = sp.GetRequiredService<UserManager<AppUser>>();
-                if (await users.FindByNameAsync(username) is not null)
-                {
-                    Console.Error.WriteLine($"Uživatel '{username}' již existuje. Heslo se nemění.");
-                    return 4;
-                }
-                var password = GeneratePassword();
-                var user = new AppUser
-                {
-                    UserName = username,
-                    FullName = GetArg(args, "--name") ?? "Administrátor",
-                    Email = GetArg(args, "--email"),
-                    IsActive = true,
-                    MustChangePassword = true,
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    LockoutEnabled = true,
-                };
-                var res = await users.CreateAsync(user, password);
-                if (!res.Succeeded)
-                {
-                    Console.Error.WriteLine("Nepodařilo se založit uživatele: " + string.Join("; ", res.Errors.Select(e => e.Description)));
-                    return 5;
-                }
-                await users.AddToRoleAsync(user, Roles.Admin);
-                await sp.GetRequiredService<AuditService>().WriteAsync(AuditService.Actions.AdminBootstrapped,
-                    target: username, userName: "cli");
-                Console.WriteLine($"Administrátor '{username}' založen.");
-                Console.WriteLine($"Dočasné heslo (zobrazí se jen nyní, při prvním přihlášení se musí změnit): {password}");
+                return await CreateUserAsync(sp, args, match, stdout, stderr);
+            }
+            case "verify-storage":
+            {
+                if (await PendingMigrationsAsync(sp, stderr)) return 3;
+                var quick = args.Contains("--quick");
+                var report = await sp.GetRequiredService<StorageVerifier>().VerifyAsync(hash: !quick);
+                await stdout.WriteLineAsync($"Zkontrolováno videí: {report.AttachmentsChecked}, protokolů: {report.ProtocolsChecked}, " +
+                                            $"přepočteno SHA-256: {report.BytesHashed / 1024 / 1024} MB{(quick ? " (rychlá kontrola bez SHA-256 videí)" : "")}");
+                foreach (var p in report.Problems)
+                    await stdout.WriteLineAsync($"PROBLÉM {p.Kind}: {p.Item} – {p.Detail}");
+                await stdout.WriteLineAsync(report.Ok ? "V pořádku." : $"Nalezeno problémů: {report.Problems.Count}");
+                return report.Ok ? 0 : 6;
+            }
+            case "retention-report":
+            {
+                if (await PendingMigrationsAsync(sp, stderr)) return 3;
+                var retention = sp.GetRequiredService<Admin.RetentionService>();
+                var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.RetentionOptions>>().Value;
+                var rows = await retention.Candidates().OrderBy(c => c.ShredYear)
+                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.CaseNumber, c.ShredYear, c.Status }).ToListAsync();
+                await stdout.WriteLineAsync($"DRY-RUN – nic se nemaže. Pravidlo: EligibleFrom={o.EligibleFrom} (rok skartace ≤ {retention.EligibleUpToYear()}), " +
+                                            $"IncludeNotReceived={o.IncludeNotReceived}, ruční výmaz={o.ManualPurgeEnabled}, automatický={o.AutoPurgeEnabled}");
+                foreach (var r in rows)
+                    await stdout.WriteLineAsync($"{r.Number}\t{r.CaseNumber}\t{r.ShredYear}\t{(r.Status == CaseStatus.Received ? "převzato" : "nepřevzato")}");
+                await stdout.WriteLineAsync($"Kandidátů výmazu: {rows.Count}");
                 return 0;
             }
             default:
-                log.LogError("Neznámý příkaz {Command}", args[0]);
+                await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
         }
+    }
+
+    private static async Task<int> CreateUserAsync(IServiceProvider sp, string[] args, string role, TextWriter stdout, TextWriter stderr)
+    {
+        var username = GetArg(args, "--username");
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            await stderr.WriteLineAsync($"Použití: {args[0]} --username <jmeno> [--name \"Celé jméno\"] [--email adresa]");
+            return 2;
+        }
+        var db = sp.GetRequiredService<AppDbContext>();
+        if ((await db.Database.GetPendingMigrationsAsync()).Any())
+        {
+            await stderr.WriteLineAsync("Databáze nemá aplikované všechny migrace. Nejprve spusťte příkaz 'migrate'.");
+            return 3;
+        }
+        await SeedRolesAsync(sp);
+        var users = sp.GetRequiredService<UserManager<AppUser>>();
+        if (await users.FindByNameAsync(username) is not null)
+        {
+            await stderr.WriteLineAsync($"Uživatel '{username}' již existuje. Heslo se nemění.");
+            return 4;
+        }
+        var password = GeneratePassword();
+        var user = new AppUser
+        {
+            UserName = username,
+            FullName = GetArg(args, "--name") ?? (role == Roles.Admin ? "Administrátor" : username),
+            Email = GetArg(args, "--email"),
+            IsActive = true,
+            MustChangePassword = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+            LockoutEnabled = true,
+        };
+        var res = await users.CreateAsync(user, password);
+        if (!res.Succeeded)
+        {
+            await stderr.WriteLineAsync("Nepodařilo se založit uživatele: " + string.Join("; ", res.Errors.Select(e => e.Description)));
+            return 5;
+        }
+        await users.AddToRoleAsync(user, role);
+        await sp.GetRequiredService<AuditService>().WriteAsync(
+            role == Roles.Admin ? AuditService.Actions.AdminBootstrapped : AuditService.Actions.UserCreated,
+            target: username, detail: $"role={role}; zdroj=cli", userName: "cli");
+        await stdout.WriteLineAsync($"Uživatel '{username}' (role {role}) založen.");
+        await stdout.WriteLineAsync($"Dočasné heslo (zobrazí se jen nyní, při prvním přihlášení se musí změnit): {password}");
+        return 0;
+    }
+
+    private static async Task<bool> PendingMigrationsAsync(IServiceProvider sp, TextWriter stderr)
+    {
+        if (!(await sp.GetRequiredService<AppDbContext>().Database.GetPendingMigrationsAsync()).Any()) return false;
+        await stderr.WriteLineAsync("Databáze nemá aplikované všechny migrace. Nejprve spusťte příkaz 'migrate'.");
+        return true;
     }
 
     public static async Task SeedRolesAsync(IServiceProvider sp)
@@ -128,9 +183,12 @@ public static class CliCommands
         return new string(chars);
     }
 
+    /// <summary>Hodnota parametru; hodnota začínající "--" se bere jako chybějící.</summary>
     private static string? GetArg(string[] args, string name)
     {
         var i = Array.IndexOf(args, name);
-        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (i < 0 || i + 1 >= args.Length) return null;
+        var v = args[i + 1];
+        return v.StartsWith("--", StringComparison.Ordinal) ? null : v;
     }
 }

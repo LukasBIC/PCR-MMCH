@@ -1,0 +1,42 @@
+@page "/Pcr/Cases/{id:guid}/Edit"
+@model PcrMmch.Web.Pages.Pcr.Cases.EditModel
+@{
+    ViewData["Title"] = "Údaje o případu";
+    ViewData["Breadcrumb"] = "Rozpracovaný případ";
+}
+<div class="page-title">
+    <div>
+        <h2>Rozpracovaný případ @Model.Case.CaseNumber</h2>
+        <p class="subtitle">Krok 1 ze 3 · údaje lze měnit až do odeslání.</p>
+    </div>
+</div>
+<div class="wizard">
+    <partial name="_WizardSteps" model="1" />
+    @if (Model.Error is not null)
+    {
+        <div class="alert alert-error" role="alert">@Model.Error</div>
+    }
+    <div class="card form-card">
+        <h3>Údaje o případu</h3>
+        <p class="form-note">Pole označená hvězdičkou jsou povinná.</p>
+        <form method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+            <partial name="_CaseFields" for="Input" />
+            <div class="form-footer">
+                <small>Vytvořeno @AppTime.Format(Model.Case.CreatedAt) · upraveno @AppTime.Format(Model.Case.UpdatedAt)</small>
+                <button type="submit" class="btn btn-primary">Uložit a pokračovat na videozáznamy @Icons.Get("arrow")</button>
+            </div>
+        </form>
+    </div>
+    @if (Model.Case.Attachments.Count == 0)
+    {
+        <details class="danger-zone">
+            <summary>Smazat rozpracovaný případ</summary>
+            <form method="post" asp-page-handler="Delete">
+                <input type="hidden" name="Input.Version" value="@Model.Input.Version" />
+                <span>Případ zatím nemá přílohy a nebyl odeslán. Smazání nelze vrátit (záznam zůstane v auditu).</span>
+                <button type="submit" class="btn btn-danger btn-sm">Ano, smazat případ</button>
+            </form>
+        </details>
+    }
+</div>

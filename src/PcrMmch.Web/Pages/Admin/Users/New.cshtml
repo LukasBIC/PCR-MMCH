@@ -1,0 +1,44 @@
+@page
+@model PcrMmch.Web.Pages.Admin.Users.NewModel
+@{
+    ViewData["Title"] = "Nový uživatel";
+    ViewData["Breadcrumb"] = "Uživatelé a role";
+}
+<div class="page-title">
+    <div>
+        <h2>Nový uživatel</h2>
+        <p class="subtitle">Aplikace vygeneruje náhodné dočasné heslo, které uživatel při prvním přihlášení změní.</p>
+    </div>
+</div>
+<div class="card form-card">
+    @if (Model.TemporaryPassword is not null)
+    {
+        <div class="alert alert-success" role="status">
+            <strong>Uživatel @Model.UserName byl založen.</strong>
+            Dočasné heslo (zobrazí se jen nyní, předejte ho uživateli bezpečnou cestou):
+            <div class="secret mono">@Model.TemporaryPassword</div>
+        </div>
+        <div class="form-footer">
+            <a class="btn btn-secondary" href="/Admin/Users">@Icons.Get("back") Zpět na uživatele</a>
+            <a class="btn btn-primary" href="/Admin/Users/@Model.CreatedId">Detail uživatele @Icons.Get("arrow")</a>
+        </div>
+    }
+    else
+    {
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+            <div class="form-grid">
+                <div class="field full">
+                    <label asp-for="UserName"></label>
+                    <input asp-for="UserName" autocomplete="off" maxlength="64" />
+                    <span asp-validation-for="UserName" class="field-validation-error"></span>
+                </div>
+                <partial name="_UserFields" for="Input" />
+            </div>
+            <div class="form-footer">
+                <a class="btn btn-secondary" href="/Admin/Users">@Icons.Get("back") Zpět</a>
+                <button type="submit" class="btn btn-primary">@Icons.Get("plus") Založit uživatele</button>
+            </div>
+        </form>
+    }
+</div>

@@ -19,20 +19,26 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string UserCreated = "user.created";
         public const string UserUpdated = "user.updated";
         public const string PasswordReset = "user.password_reset";
+        public const string UserUnlocked = "user.unlocked";
         public const string AdminBootstrapped = "admin.bootstrapped";
         public const string CaseCreated = "case.created";
         public const string CaseUpdated = "case.updated";
+        public const string CaseDeleted = "case.deleted";
         public const string AttachmentUploaded = "attachment.uploaded";
         public const string AttachmentRemoved = "attachment.removed";
+        public const string AttachmentUploadFailed = "attachment.upload_failed";
+        public const string AttachmentCleanup = "attachment.cleanup";
         public const string CaseSubmitted = "case.submitted";
         public const string CaseViewed = "case.viewed";
         public const string AttachmentDownloaded = "attachment.downloaded";
+        public const string AttachmentPlayed = "attachment.played";
         public const string ProtocolDownloaded = "protocol.downloaded";
         public const string CaseReceived = "case.received";
         public const string MmchInfoUpdated = "case.mmch_info_updated";
         public const string AccessDenied = "access.denied";
         public const string RetentionHoldChanged = "retention.hold_changed";
         public const string RetentionPurged = "retention.purged";
+        public const string OutboxRetried = "outbox.retried";
     }
 
     /// <summary>Přidá událost do kontextu; uloží se spolu s ostatními změnami (stejná transakce).</summary>

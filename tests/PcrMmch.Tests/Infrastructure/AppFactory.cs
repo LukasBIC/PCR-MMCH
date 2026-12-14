@@ -1,0 +1,318 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Services;
+
+namespace PcrMmch.Tests.Infrastructure;
+
+/// <summary>
+/// Dočasná databáze na skutečném PostgreSQL. Připojení k serveru (s právem CREATE DATABASE) dává
+/// proměnná TEST_PG_ADMIN – nastavuje ji scripts/test.sh. Bez ní testy selžou, nepředstírají úspěch.
+/// </summary>
+public sealed class TestDatabase
+{
+    private readonly string _name = "t_" + Guid.NewGuid().ToString("N");
+    private string AdminConnection =>
+        Environment.GetEnvironmentVariable("TEST_PG_ADMIN")
+        ?? throw new InvalidOperationException("Proměnná TEST_PG_ADMIN není nastavena – testy vyžadují PostgreSQL (spusťte scripts/test.sh).");
+
+    public string ConnectionString { get; private set; } = "";
+
+    public async Task CreateAsync()
+    {
+        await using var c = new NpgsqlConnection(AdminConnection);
+        await c.OpenAsync();
+        await using (var cmd = new NpgsqlCommand($"CREATE DATABASE \"{_name}\"", c))
+            await cmd.ExecuteNonQueryAsync();
+        ConnectionString = new NpgsqlConnectionStringBuilder(AdminConnection) { Database = _name }.ToString();
+    }
+
+    public async Task DropAsync()
+    {
+        NpgsqlConnection.ClearAllPools();
+        await using var c = new NpgsqlConnection(AdminConnection);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)", c);
+        await cmd.ExecuteNonQueryAsync();
+    }
+}
+
+/// <summary>Aplikace nad vlastní dočasnou databází a dočasným úložištěm.</summary>
+public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    public const string TestPassword = "Synteticke-Heslo-2026";
+
+    public TestDatabase Db { get; } = new();
+    public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "pcrmmch-test-" + Guid.NewGuid().ToString("N"));
+    protected virtual bool ApplyMigrations => true;
+    protected virtual IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:Default", Db.ConnectionString);
+        builder.UseSetting("Storage:Root", StorageRoot);
+        builder.UseSetting("Security:RequireHttpsCookies", "false");
+        builder.UseSetting("Notifications:BackgroundDelivery", "false");
+        builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "None");
+        foreach (var (k, v) in ExtraSettings)
+            builder.UseSetting(k, v);
+    }
+
+    public async Task InitializeAsync()
+    {
+        await Db.CreateAsync();
+        if (ApplyMigrations)
+        {
+            var code = await CliCommands.RunAsync(Services, ["migrate"], TextWriter.Null, TextWriter.Null);
+            if (code != 0) throw new InvalidOperationException($"migrate skončil kódem {code}");
+        }
+    }
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await Db.DropAsync();
+        if (Directory.Exists(StorageRoot))
+            Directory.Delete(StorageRoot, recursive: true);
+    }
+
+    public HttpClient CreateBrowser(string baseAddress = "http://localhost") =>
+        CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+            BaseAddress = new Uri(baseAddress),
+        });
+
+    public async Task<AppUser> CreateUserAsync(string userName, string role, bool mustChangePassword = false, bool active = true)
+    {
+        using var scope = Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser
+        {
+            UserName = userName,
+            FullName = "Syntetický " + userName,
+            IsActive = active,
+            MustChangePassword = mustChangePassword,
+            CreatedAt = DateTimeOffset.UtcNow,
+            LockoutEnabled = true,
+        };
+        var res = await users.CreateAsync(user, TestPassword);
+        Assert.True(res.Succeeded, string.Join("; ", res.Errors.Select(e => e.Description)));
+        await users.AddToRoleAsync(user, role);
+        return user;
+    }
+
+    /// <summary>Založí případ přímo v DB (syntetická data) – pro testy stavů, které UI zatím neumí vytvořit.</summary>
+    public async Task<Case> SeedCaseAsync(AppUser owner, CaseStatus status = CaseStatus.Draft, params AttachmentStatus[] attachments)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var c = new Case
+        {
+            Id = Guid.NewGuid(),
+            CaseNumber = "KRPU-" + Random.Shared.Next(100000, 999999) + "/TČ-2026",
+            Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
+            OffenderInfo = "Modelová osoba " + Guid.NewGuid().ToString("N")[..4],
+            ShredYear = now.Year + 5,
+            Status = status,
+            CreatedById = owner.Id,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        foreach (var st in attachments)
+            c.Attachments.Add(new Attachment
+            {
+                Id = Guid.NewGuid(),
+                OriginalFileName = $"kamera_{c.Attachments.Count + 1}.mp4",
+                StorageKey = "files/" + Guid.NewGuid().ToString("N"),
+                ContentType = "video/mp4",
+                DeclaredSize = 1_000_000,
+                SizeBytes = st == AttachmentStatus.Complete ? 1_000_000 : 0,
+                Sha256 = st == AttachmentStatus.Complete ? new string('a', 64) : null,
+                Status = st,
+                UploadedById = owner.Id,
+                CreatedAt = now,
+            });
+        if (status != CaseStatus.Draft)
+            c.Handover = new Handover
+            {
+                Id = Guid.NewGuid(),
+                SequenceNumber = Random.Shared.Next(1, int.MaxValue),
+                Number = "PRE-TEST-" + Guid.NewGuid().ToString("N")[..8],
+                SubmittedAt = now,
+                SubmittedById = owner.Id,
+                SubmittedByName = owner.FullName,
+                SnapshotJson = "{}",
+            };
+        db.Cases.Add(c);
+        await db.SaveChangesAsync();
+        return c;
+    }
+
+    public async Task<Case?> GetCaseAsync(Guid id)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>()
+            .Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+    }
+
+    public async Task<List<AuditEvent>> AuditForCaseAsync(Guid id)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>()
+            .AuditEvents.Where(a => a.CaseId == id).OrderBy(a => a.Id).ToListAsync();
+    }
+
+    public async Task<List<AuditEvent>> AuditForUserAsync(string userName)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>().AuditEvents.AsNoTracking()
+            .Where(e => e.Target == userName || e.UserName == userName).OrderBy(e => e.Id).ToListAsync();
+    }
+
+    public async Task<HttpClient> LoggedInAsync(AppUser user)
+    {
+        var client = CreateBrowser();
+        var res = await client.LoginAsync(user.UserName!);
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, res.StatusCode);
+        return client;
+    }
+
+    public T WithScope<T>(Func<IServiceProvider, T> f)
+    {
+        using var scope = Services.CreateScope();
+        return f(scope.ServiceProvider);
+    }
+
+    /// <summary>Scope zůstane platný, dokud se asynchronní operace nedokončí.</summary>
+    public async Task<T> WithScopeAsync<T>(Func<IServiceProvider, Task<T>> f)
+    {
+        using var scope = Services.CreateScope();
+        return await f(scope.ServiceProvider);
+    }
+}
+
+public static class BrowserExtensions
+{
+    private static readonly Regex TokenRx = new("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"");
+
+    public static async Task<string> GetTokenAsync(this HttpClient client, string url)
+    {
+        var html = await client.GetStringAsync(url);
+        var m = TokenRx.Match(html);
+        Assert.True(m.Success, $"Stránka {url} neobsahuje antiforgery token.");
+        return m.Groups[1].Value;
+    }
+
+    public static async Task<HttpResponseMessage> PostFormAsync(this HttpClient client, string url, Dictionary<string, string> fields, string? tokenFrom = null)
+    {
+        fields["__RequestVerificationToken"] = await client.GetTokenAsync(tokenFrom ?? url);
+        return await client.PostAsync(url, new FormUrlEncodedContent(fields));
+    }
+
+    public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string userName, string password = AppFactory.TestPassword) =>
+        client.PostFormAsync("/Account/Login", new() { ["Input.UserName"] = userName, ["Input.Password"] = password });
+}
+
+/// <summary>Aplikace nad prázdnou databází bez migrací (kontrola, že se migrace nespouští automaticky).</summary>
+public class UnmigratedAppFactory : AppFactory
+{
+    protected override bool ApplyMigrations => false;
+}
+
+/// <summary>Access:PcrVisibility=Organization – PČR vidí případy celé organizace.</summary>
+public class OrganizationVisibilityAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings =>
+        new Dictionary<string, string?> { ["Access:PcrVisibility"] = "Organization" };
+}
+
+/// <summary>Access:PcrCanViewAfterSubmit=false – PČR po odeslání případ nevidí.</summary>
+public class NoViewAfterSubmitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings =>
+        new Dictionary<string, string?> { ["Access:PcrCanViewAfterSubmit"] = "false" };
+}
+
+/// <summary>Malé limity uploadu (1 MB na soubor, 2 MB na případ) pro testy limitů.</summary>
+public class SmallLimitsAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Storage:MaxFileSizeMb"] = "1", ["Storage:MaxCaseSizeMb"] = "2",
+    };
+}
+
+/// <summary>Požadavek na volné místo, který nelze splnit – simulace plného disku.</summary>
+public class NoFreeSpaceAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Storage:MinFreeSpaceMb"] = "1000000000",
+    };
+}
+
+/// <summary>Avíza do adresáře .eml (Pickup) s nastaveným příjemcem a veřejnou adresou.</summary>
+public class MailPickupAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Smtp:Mode"] = "Pickup",
+        ["Notifications:Recipients:0"] = "mmch-avizo@example.invalid; mmch-druhy@example.invalid",
+        ["Notifications:PublicBaseUrl"] = "https://pcr-mmch.example.invalid/",
+    };
+}
+
+/// <summary>Copyright jiného města (konfigurovatelnost patičky).</summary>
+public class OtherCityAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Branding:Copyright"] = "© Syntetické město 2027",
+    };
+}
+
+/// <summary>Ruční výmaz povolen (výchozí je vypnutý).</summary>
+public class ManualPurgeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Retention:ManualPurgeEnabled"] = "true",
+    };
+}
+
+/// <summary>Automatický výmaz povolen (worker čeká 15 minut, v testech se volá služba přímo) a jiné pravidlo kandidátů.</summary>
+public class AutoPurgeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Retention:AutoPurgeEnabled"] = "true",
+        ["Retention:EligibleFrom"] = "StartOfShredYear",
+        ["Retention:IncludeNotReceived"] = "true",
+    };
+}
+
+/// <summary>SMTP server nedostupný (port 1 na loopbacku – spojení odmítnuto).</summary>
+public class SmtpDownAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Smtp:Mode"] = "Smtp", ["Smtp:Host"] = "127.0.0.1", ["Smtp:Port"] = "1", ["Smtp:Security"] = "None",
+        ["Notifications:Recipients:0"] = "mmch-avizo@example.invalid",
+    };
+}
+
+/// <summary>Produkční nastavení cookies (Secure) – klient komunikuje přes https.</summary>
+public class SecureCookieAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings =>
+        new Dictionary<string, string?> { ["Security:RequireHttpsCookies"] = "true" };
+}

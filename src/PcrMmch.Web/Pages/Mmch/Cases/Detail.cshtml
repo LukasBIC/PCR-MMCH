@@ -1,0 +1,156 @@
+@page "/Mmch/Cases/{id:guid}"
+@model PcrMmch.Web.Pages.Mmch.Cases.DetailModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    var c = Model.Case;
+    var h = c.Handover;
+    ViewData["Title"] = "Detail přijatého případu";
+    ViewData["Breadcrumb"] = "Přijaté případy";
+    var tab = Model.Tab is "videa" or "historie" ? Model.Tab : "udaje";
+    var meta = new (string Label, string Value)[]
+    {
+        ("Číslo jednací", c.CaseNumber), ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
+        ("Rok skartace", c.ShredYear.ToString()), ("Předávající organizace", b.SenderName),
+        ("Číslo předání", h?.Number ?? "—"), ("Datum a čas předání", AppTime.Format(h?.SubmittedAt)),
+        ("Identifikace předávajícího", h?.SubmittedByName ?? "—"),
+    };
+    string TabUrl(string t) => t == "udaje" ? $"/Mmch/Cases/{c.Id}" : $"/Mmch/Cases/{c.Id}?tab={t}";
+}
+<div class="detail-head">
+    <a class="btn btn-secondary btn-sm" href="@Navigation.MmchCases">@Icons.Get("back") Přijaté případy</a>
+    @CaseDisplay.StatusTag(c, b)
+</div>
+<div class="page-title">
+    <div>
+        <h2>@c.CaseNumber</h2>
+        <p class="subtitle">@c.Title · předáno @AppTime.Format(h?.SubmittedAt) · @h?.Number</p>
+    </div>
+    @if (h is not null && c.PurgedAt is null)
+    {
+        <div class="page-actions"><a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol PDF</a></div>
+    }
+</div>
+<div class="detail-layout">
+    <div class="card">
+        <nav class="tabs" aria-label="Části detailu">
+            <a class="@(tab == "udaje" ? "selected" : "")" href="@TabUrl("udaje")">Údaje o případu</a>
+            <a class="@(tab == "videa" ? "selected" : "")" href="@TabUrl("videa")">Videozáznamy (@Model.Attachments.Count)</a>
+            <a class="@(tab == "historie" ? "selected" : "")" href="@TabUrl("historie")">Historie</a>
+        </nav>
+        @if (tab == "udaje")
+        {
+            <div class="detail-fields">
+                @foreach (var m in meta)
+                {
+                    <div class="definition"><span>@m.Label</span><span>@m.Value</span></div>
+                }
+            </div>
+        }
+        else if (tab == "videa")
+        {
+            <div class="body-pad">
+                @if (!Model.FilesAvailable)
+                {
+                    <div class="hint warn">@Icons.Get("lock")<strong>Videozáznamy nejsou k dispozici</strong>Soubory případu byly skartovány.</div>
+                }
+                else
+                {
+                    @if (Model.Playing is { } p)
+                    {
+                        <div class="video-player">
+                            <video controls preload="none" src="@MmchFileEndpoints.VideoUrl(c.Id, p.Id)"><a href="@MmchFileEndpoints.VideoUrl(c.Id, p.Id, download: true)">Stáhnout video</a></video>
+                            <small>@p.OriginalFileName · přehrávání se zaznamenává do auditu. Pokud se video nepřehraje (nepodporovaný kodek), stáhněte originál.</small>
+                        </div>
+                    }
+                    @foreach (var a in Model.Attachments)
+                    {
+                        <div class="fileitem">
+                            <div class="fileicon">@Icons.Get("video")</div>
+                            <div class="meta">
+                                <b>@a.OriginalFileName</b>
+                                <small>@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
+                            </div>
+                            <div class="file-actions">
+                                @if (MmchFileEndpoints.IsPlayable(a))
+                                {
+                                    <a class="btn btn-secondary btn-sm" href="/Mmch/Cases/@c.Id?tab=videa&amp;prehrat=@a.Id">@Icons.Get("play") Přehrát</a>
+                                }
+                                <a class="btn btn-secondary btn-sm" href="@MmchFileEndpoints.VideoUrl(c.Id, a.Id, download: true)">@Icons.Get("download") Stáhnout</a>
+                            </div>
+                        </div>
+                    }
+                    <div class="alertline">@Icons.Get("info") Přehrát v prohlížeči lze MP4 a MOV; AVI a MKV stáhněte. Integritu originálu ověříte porovnáním SHA-256 s předávacím protokolem.</div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="body-pad">
+                <div class="audit-timeline">
+                    @if (c.MmchInfo is { } info)
+                    {
+                        <div class="audit-item"><b>Interní evidence @b.RecipientShort naposledy upravena</b><small>@AppTime.Format(info.UpdatedAt) · @Model.InfoUpdatedByName</small></div>
+                    }
+                    <div class="audit-item"><b>@(c.ReceivedAt is null ? "Čeká na převzetí" : $"Převzato pracovníkem {b.RecipientShort}")</b><small>@(c.ReceivedAt is null ? "Čeká na potvrzení převzetí" : $"{AppTime.Format(c.ReceivedAt)} · {Model.ReceivedByName}")</small></div>
+                    <div class="audit-item"><b>Elektronické předání a vytvoření protokolu @h?.Number</b><small>@AppTime.Format(h?.SubmittedAt) · @h?.SubmittedByName</small></div>
+                    <div class="audit-item"><b>Založení případu na @b.SenderShort</b><small>@AppTime.Format(c.CreatedAt)</small></div>
+                </div>
+            </div>
+        }
+    </div>
+    <div class="detail-side">
+        <div class="card">
+            <div class="section-head"><h3>Zpracování @b.RecipientShort</h3></div>
+            <div class="body-pad">
+                @if (c.Status == CaseStatus.Submitted)
+                {
+                    <div class="hint warn"><strong>Čeká na potvrzení převzetí</strong>Technické předání bylo dokončeno. Formální potvrzení převzetí @b.RecipientShort se provádí samostatně.</div>
+                    <form method="post" asp-page-handler="Receive" asp-route-id="@c.Id" class="mt-18">
+                        <button type="submit" class="btn btn-success">@Icons.Get("check") Potvrdit převzetí @b.RecipientShort</button>
+                    </form>
+                }
+                else
+                {
+                    <span class="tag green">@Icons.Get("check") Převzato @AppTime.Format(c.ReceivedAt)@(Model.ReceivedByName is null ? "" : " · " + Model.ReceivedByName)</span>
+                }
+                <div class="mini-section">
+                    <h4>Interní evidence @b.RecipientShort</h4>
+                    @if (c.PurgedAt is not null)
+                    {
+                        <p class="form-note">Případ byl skartován, interní evidenci nelze měnit.</p>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Info" asp-route-id="@c.Id">
+                            <div asp-validation-summary="All" class="alert alert-error"></div>
+                            <input type="hidden" asp-for="InfoVersion" />
+                            <div class="field">
+                                <label asp-for="EspisNumber"></label>
+                                <input asp-for="EspisNumber" placeholder="Volitelné číslo v eSPIS" maxlength="@PcrMmch.Web.Services.MmchCaseService.EspisMaxLength" />
+                            </div>
+                            <div class="field mt-13">
+                                <label asp-for="Note"></label>
+                                <textarea asp-for="Note" placeholder="Volitelné údaje @b.RecipientShort…" maxlength="@PcrMmch.Web.Services.MmchCaseService.NoteMaxLength"></textarea>
+                                <small>Viditelné jen pro @b.RecipientShort, @b.SenderShort tyto údaje nevidí.</small>
+                            </div>
+                            <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("check") Uložit interní údaje</button>
+                        </form>
+                    }
+                </div>
+                @if (h is not null && c.PurgedAt is null)
+                {
+                    <div class="mini-section">
+                        <h4>Dokumenty a soubory</h4>
+                        <div class="action-stack">
+                            <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol (PDF)</a>
+                            <a class="btn btn-secondary" href="@TabUrl("videa")">@Icons.Get("video") Videozáznamy (@Model.Attachments.Count)</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu, převzetí i změny interní evidence se zaznamenávají do auditu.</div>
+    </div>
+</div>

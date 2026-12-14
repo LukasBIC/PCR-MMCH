@@ -1,0 +1,96 @@
+# Vývojové prostředí – samostatný Compose projekt s vlastními daty (named volumes), POUZE syntetická data.
+# Spouští se: server jako vyvojar, v adresáři /opt/pcr-mmch/deploy:
+#   docker compose -f docker-compose.dev.yml up -d --build
+# Migrace proběhnou jednorázovou službou `migrate` před startem aplikace (stejný příkaz jako v produkci).
+# Aplikace: http://127.0.0.1:8081   Mailpit (zachycená avíza): http://127.0.0.1:8025
+# Přístup z notebooku přes SSH tunel: ssh -L 8081:127.0.0.1:8081 -L 8025:127.0.0.1:8025 vyvojar@server
+name: pcr-mmch-dev
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: Dockerfile
+    args:
+      GIT_REVISION: dev
+  image: pcr-mmch:dev
+  environment:
+    ASPNETCORE_ENVIRONMENT: Development
+    # Vývojové heslo k nepublikované DB se syntetickými daty – není to tajemství.
+    ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=dev-only-synthetic;Gss Encryption Mode=Disable"
+    AllowedHosts: "localhost;127.0.0.1"
+    Security__TrustedProxyNetworks__0: 172.30.81.1/32
+    Security__RequireHttpsCookies: "false"
+    Notifications__PublicBaseUrl: http://127.0.0.1:8081
+    Notifications__Recipients__0: mmch-avizo@example.invalid
+    Smtp__Mode: Smtp
+    Smtp__Host: mailpit
+    Smtp__Port: "1025"
+    Smtp__Security: None
+    Smtp__From: pcr-mmch-dev@example.invalid
+  volumes:
+    - app-data:/data
+  networks: [backend]
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pcrmmch
+      POSTGRES_USER: pcrmmch
+      POSTGRES_PASSWORD: dev-only-synthetic
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pcrmmch -d pcrmmch"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks: [backend]
+
+volumes:
+  db-data:
+  app-data:
+
+networks:
+  backend:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.81.0/24
+          gateway: 172.30.81.1

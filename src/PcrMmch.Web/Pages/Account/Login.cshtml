@@ -1,0 +1,45 @@
+@page
+@model PcrMmch.Web.Pages.Account.LoginModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    Layout = "_PlainLayout";
+    ViewData["FooterInPanel"] = true;
+    ViewData["Title"] = "Přihlášení";
+    var b = BrandingOpts.Value;
+}
+<div class="login-demo card">
+    <div class="login-hero">
+        <div>
+            <div class="login-visual">@Icons.Get("video")</div>
+            <h2>Bezpečné předávání<br>videozáznamů</h2>
+            <p>Jednotný a dohledatelný proces předání mezi organizacemi @b.SenderName a @b.RecipientName.</p>
+        </div>
+        <div>
+            <span class="login-brand">@b.SenderShort ↔ @b.RecipientShort · @b.NetworkLabel</span>
+            <partial name="_AppFooter" />
+        </div>
+    </div>
+    <div class="login-panel">
+        <h3>Přihlášení do aplikace</h3>
+        <p>Přístup mají pouze oprávněné osoby z povolené sítě.</p>
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-error" role="alert">@Model.Error</div>
+        }
+        <form method="post" novalidate>
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div class="field">
+                <label asp-for="Input.UserName"></label>
+                <input asp-for="Input.UserName" autocomplete="username" autofocus />
+                <span asp-validation-for="Input.UserName" class="field-validation-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.Password"></label>
+                <input asp-for="Input.Password" autocomplete="current-password" />
+                <span asp-validation-for="Input.Password" class="field-validation-error"></span>
+            </div>
+            <button type="submit" class="btn btn-primary">@Icons.Get("lock") Přihlásit se</button>
+        </form>
+        <p class="login-footer">Ověření probíhá proti interní databázi aplikace. Každé přihlášení se zaznamenává do auditu.</p>
+    </div>
+</div>
