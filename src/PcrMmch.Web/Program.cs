@@ -41,6 +41,7 @@ builder.Services.AddScoped<CaseAccessService>();
 builder.Services.AddScoped<UploadService>();
 builder.Services.AddHostedService<UploadCleanupService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
+builder.Services.AddScoped<MmchCaseService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Mail.OutboxService>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.Web.Services.Mail.ConfiguredMailTransport>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.OutboxSignal>();
@@ -171,6 +172,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.MapStaticAssets().AllowAnonymous();
 app.MapBranding();
 app.MapAttachmentEndpoints();
+app.MapMmchFileEndpoints();
 app.MapRazorPages().WithStaticAssets();
 
 app.Run();
