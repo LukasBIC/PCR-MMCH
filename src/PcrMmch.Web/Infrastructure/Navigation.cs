@@ -46,7 +46,18 @@ public static class Navigation
         _ => [],
     };
 
-    /// <summary>Aktivní je položka s nejdelší odpovídající cestou (Nové předání vs. Historie předání).</summary>
-    public static NavItem? Active(IEnumerable<NavItem> items, string path) =>
-        items.Where(i => i.Matches(path)).MaxBy(i => i.Href.Length);
+    /// <summary>
+    /// Aktivní je položka s nejdelší odpovídající cestou (Nové předání vs. Historie předání).
+    /// Kroky průvodce rozpracovaného případu (/Pcr/Cases/{id}/Edit|Videos|Review) patří k „Nové předání“,
+    /// detail odeslaného případu (/Pcr/Cases/{id}) k „Historie předání“.
+    /// </summary>
+    public static NavItem? Active(IEnumerable<NavItem> items, string path)
+    {
+        if (WizardStep.IsMatch(path)) path = PcrNewCase;
+        return items.Where(i => i.Matches(path)).MaxBy(i => i.Href.Length);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex WizardStep = new(
+        @"^/Pcr/Cases/[0-9a-fA-F-]{36}/(Edit|Videos|Review)/?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }

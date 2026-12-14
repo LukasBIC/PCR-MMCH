@@ -51,7 +51,14 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains("<h2>Nové předání</h2>", await client.GetStringAsync("/Pcr/Cases/New"));
 
         var c = await app.SeedCaseAsync(pcr, CaseStatus.Draft, AttachmentStatus.Complete);
-        Assert.Contains("Po odeslání již nelze předané údaje ani soubory měnit", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review"));
+        var review = await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review");
+        Assert.Contains("Po odeslání již nelze předané údaje ani soubory měnit", review);
+        // V průvodci je v menu zvýrazněné „Nové předání“.
+        foreach (var step in new[] { "Edit", "Videos", "Review" })
+        {
+            var html = step == "Review" ? review : await client.GetStringAsync($"/Pcr/Cases/{c.Id}/{step}");
+            Assert.Contains("<a href=\"/Pcr/Cases/New\" class=\"active\" aria-current=\"page\">", html);
+        }
     }
 
     [Fact]

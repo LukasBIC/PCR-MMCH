@@ -253,7 +253,10 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
     [Theory]
     [InlineData("/Pcr/Cases/New", "/Pcr/Cases/New")]
     [InlineData("/Pcr/Cases", "/Pcr/Cases")]
-    [InlineData("/Pcr/Cases/0b6f6f8e-0000-0000-0000-000000000000/Edit", "/Pcr/Cases")]
+    [InlineData("/Pcr/Cases/0b6f6f8e-0000-0000-0000-000000000000/Edit", "/Pcr/Cases/New")]
+    [InlineData("/Pcr/Cases/0b6f6f8e-0000-0000-0000-000000000000/Videos", "/Pcr/Cases/New")]
+    [InlineData("/Pcr/Cases/0b6f6f8e-0000-0000-0000-000000000000/Review", "/Pcr/Cases/New")]
+    [InlineData("/Pcr/Cases/0b6f6f8e-0000-0000-0000-000000000000", "/Pcr/Cases")]
     [InlineData("/", "/")]
     public void Navigace_zvyrazni_nejpresnejsi_polozku(string path, string expected) =>
         Assert.Equal(expected, Navigation.Active(Navigation.For(Roles.Pcr, new BrandingOptions()), path)?.Href);
