@@ -22,6 +22,7 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AdminBootstrapped = "admin.bootstrapped";
         public const string CaseCreated = "case.created";
         public const string CaseUpdated = "case.updated";
+        public const string CaseDeleted = "case.deleted";
         public const string AttachmentUploaded = "attachment.uploaded";
         public const string AttachmentRemoved = "attachment.removed";
         public const string CaseSubmitted = "case.submitted";

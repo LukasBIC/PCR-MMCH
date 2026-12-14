@@ -37,6 +37,7 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<CaseAccessService>();
 
 // --- Identity ----------------------------------------------------------------------------------
 builder.Services
@@ -78,6 +79,15 @@ builder.Services.AddAntiforgery(o =>
     o.Cookie.SecurePolicy = cookieSecure;
 });
 
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.CookieTempDataProviderOptions>(o =>
+{
+    o.Cookie.Name = "pcrmmch.msg";
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SecurePolicy = cookieSecure;
+    o.Cookie.IsEssential = true;
+});
+
 builder.Services.AddDataProtection()
     .SetApplicationName("PcrMmch")
     .PersistKeysToFileSystem(new DirectoryInfo(storage.KeysDir));
@@ -98,6 +108,10 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AllowAnonymousToPage("/Account/Login");
     o.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     o.Conventions.AllowAnonymousToPage("/Error");
+    // Role na úrovni složek; jemnější pravidla (viditelnost, zamčení) řeší CaseAccessService.
+    o.Conventions.AuthorizeFolder("/Pcr", Roles.Pcr);
+    o.Conventions.AuthorizeFolder("/Mmch", Roles.Mmch);
+    o.Conventions.AuthorizeFolder("/Admin", Roles.Admin);
 });
 
 // --- Reverzní proxy ----------------------------------------------------------------------------
