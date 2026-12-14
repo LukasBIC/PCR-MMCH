@@ -90,6 +90,8 @@ public class Attachment
     public long SizeBytes { get; set; }
     public string? Sha256 { get; set; }
     public AttachmentStatus Status { get; set; }
+    /// <summary>Důvod selhání nahrávání (pro uživatele, bez osobních údajů).</summary>
+    public string? FailureReason { get; set; }
     public Guid UploadedById { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

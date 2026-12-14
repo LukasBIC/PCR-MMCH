@@ -58,6 +58,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.StorageKey).HasMaxLength(200).IsRequired();
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.FailureReason).HasMaxLength(300);
             e.HasIndex(x => x.StorageKey).IsUnique();
             e.HasOne(x => x.Case).WithMany(x => x.Attachments).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);

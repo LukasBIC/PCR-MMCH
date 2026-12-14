@@ -25,6 +25,8 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string CaseDeleted = "case.deleted";
         public const string AttachmentUploaded = "attachment.uploaded";
         public const string AttachmentRemoved = "attachment.removed";
+        public const string AttachmentUploadFailed = "attachment.upload_failed";
+        public const string AttachmentCleanup = "attachment.cleanup";
         public const string CaseSubmitted = "case.submitted";
         public const string CaseViewed = "case.viewed";
         public const string AttachmentDownloaded = "attachment.downloaded";

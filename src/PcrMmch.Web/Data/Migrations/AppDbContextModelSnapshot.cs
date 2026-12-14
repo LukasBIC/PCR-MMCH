@@ -318,6 +318,11 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("declared_size");
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("failure_reason");
+
                     b.Property<string>("OriginalFileName")
                         .IsRequired()
                         .HasMaxLength(255)
