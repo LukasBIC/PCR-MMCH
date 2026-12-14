@@ -8,7 +8,8 @@ na Magistrát města Chomutova přes síť MAN. Zadání a pravidla: [CLAUDE.md]
 Hotová kostra: Identity a role (Admin/Pcr/Mmch), přihlášení s lockoutem a povinnou změnou dočasného hesla,
 audit chráněný triggerem, první migrace, CLI příkazy, healthchecky, layout podle prototypu, Docker a testy.
 Průvodce založením případu pro PČR (údaje → videa → kontrola) s pravidly viditelnosti a zamčením po odeslání.
-Upload, odeslání, PDF, outbox, MMCH a administrace – zatím ne (CLAUDE.md bod 7.5–7.10).
+Streamovaný upload videí (průběh, SHA-256, kontrola typu podle obsahu, limity, úklid přerušených uploadů).
+Odeslání, PDF, outbox, MMCH a administrace – zatím ne (CLAUDE.md bod 7.6–7.10).
 
 ## Vývoj (server jako vyvojar, v /opt/pcr-mmch)
 

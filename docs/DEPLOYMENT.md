@@ -51,3 +51,17 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
 - Aktualizace: nový tag → `APP_IMAGE` v `.env` → záloha → `docker compose run --rm app migrate` → `docker compose up -d`.
   Návrat na starší image nevrací schéma databáze.
 - Nikdy `docker compose down -v` (smazalo by to data).
+
+## Nahrávání videí – limity a proxy
+
+- Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB
+  na případ), `Storage:MinFreeSpaceMb` (5120 – rezerva volného místa, pod ní se upload odmítne s chybou 507).
+- Upload: `POST /Pcr/Cases/{id}/Attachments?name=…`, tělo = obsah souboru (`application/octet-stream`), token
+  antiforgery v hlavičce. Aplikace zvedá limit těla jen pro tento endpoint; ostatní požadavky mají 30 MB.
+- Apache (krok 10) musí mít `LimitRequestBody` alespoň na limitu souboru (pozor: maximum Apache je 2 GB,
+  `0` = bez limitu) a `ProxyTimeout` dost dlouhý pro nejpomalejšího klienta (4 GB při 50 Mbit/s ≈ 11 min).
+  Vyžaduje to i vypnuté bufferování požadavku na straně proxy (Apache mod_proxy tělo streamuje).
+- Soubory: `/data/files/<guid>` (0640), dočasné `/data/tmp/<guid>.part` na stejném oddílu → atomický přesun.
+  Přerušené uploady se označí jako selhané a dočasné soubory se uklízí při startu a každou hodinu
+  (`Storage:StaleUploadHours`, výchozí 24 h).
+- Nahrávání v prohlížeči vyžaduje JavaScript (průběh a odeslání souboru jako proudu dat).
