@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PcrMmch.Web.Domain;
@@ -107,6 +108,76 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return user;
     }
 
+    /// <summary>Založí případ přímo v DB (syntetická data) – pro testy stavů, které UI zatím neumí vytvořit.</summary>
+    public async Task<Case> SeedCaseAsync(AppUser owner, CaseStatus status = CaseStatus.Draft, params AttachmentStatus[] attachments)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var c = new Case
+        {
+            Id = Guid.NewGuid(),
+            CaseNumber = "KRPU-" + Random.Shared.Next(100000, 999999) + "/TČ-2026",
+            Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
+            OffenderInfo = "Modelová osoba " + Guid.NewGuid().ToString("N")[..4],
+            ShredYear = now.Year + 5,
+            Status = status,
+            CreatedById = owner.Id,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        foreach (var st in attachments)
+            c.Attachments.Add(new Attachment
+            {
+                Id = Guid.NewGuid(),
+                OriginalFileName = $"kamera_{c.Attachments.Count + 1}.mp4",
+                StorageKey = "files/" + Guid.NewGuid().ToString("N"),
+                ContentType = "video/mp4",
+                DeclaredSize = 1_000_000,
+                SizeBytes = st == AttachmentStatus.Complete ? 1_000_000 : 0,
+                Sha256 = st == AttachmentStatus.Complete ? new string('a', 64) : null,
+                Status = st,
+                UploadedById = owner.Id,
+                CreatedAt = now,
+            });
+        if (status != CaseStatus.Draft)
+            c.Handover = new Handover
+            {
+                Id = Guid.NewGuid(),
+                SequenceNumber = Random.Shared.Next(1, int.MaxValue),
+                Number = "PRE-TEST-" + Guid.NewGuid().ToString("N")[..8],
+                SubmittedAt = now,
+                SubmittedById = owner.Id,
+                SubmittedByName = owner.FullName,
+                SnapshotJson = "{}",
+            };
+        db.Cases.Add(c);
+        await db.SaveChangesAsync();
+        return c;
+    }
+
+    public async Task<Case?> GetCaseAsync(Guid id)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>()
+            .Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+    }
+
+    public async Task<List<AuditEvent>> AuditForCaseAsync(Guid id)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>()
+            .AuditEvents.Where(a => a.CaseId == id).OrderBy(a => a.Id).ToListAsync();
+    }
+
+    public async Task<HttpClient> LoggedInAsync(AppUser user)
+    {
+        var client = CreateBrowser();
+        var res = await client.LoginAsync(user.UserName!);
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, res.StatusCode);
+        return client;
+    }
+
     public T WithScope<T>(Func<IServiceProvider, T> f)
     {
         using var scope = Services.CreateScope();
@@ -147,6 +218,20 @@ public static class BrowserExtensions
 public class UnmigratedAppFactory : AppFactory
 {
     protected override bool ApplyMigrations => false;
+}
+
+/// <summary>Access:PcrVisibility=Organization – PČR vidí případy celé organizace.</summary>
+public class OrganizationVisibilityAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings =>
+        new Dictionary<string, string?> { ["Access:PcrVisibility"] = "Organization" };
+}
+
+/// <summary>Access:PcrCanViewAfterSubmit=false – PČR po odeslání případ nevidí.</summary>
+public class NoViewAfterSubmitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings =>
+        new Dictionary<string, string?> { ["Access:PcrCanViewAfterSubmit"] = "false" };
 }
 
 /// <summary>Produkční nastavení cookies (Secure) – klient komunikuje přes https.</summary>
