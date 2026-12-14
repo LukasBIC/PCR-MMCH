@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Domain;
@@ -20,10 +21,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         b.HasSequence<long>("handover_number_seq");
 
+        // Identity tabulky bez prefixu AspNet; názvy sloupců převede na snake_case ApplySnakeCaseNames().
         b.Entity<AppUser>(e =>
         {
+            e.ToTable("users");
             e.Property(x => x.FullName).HasMaxLength(200);
         });
+        b.Entity<AppRole>().ToTable("roles");
+        b.Entity<IdentityUserRole<Guid>>().ToTable("user_roles");
+        b.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
+        b.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
+        b.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+        b.Entity<IdentityRoleClaim<Guid>>().ToTable("role_claims");
 
         b.Entity<Case>(e =>
         {
@@ -51,6 +60,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Sha256).HasMaxLength(64);
             e.HasIndex(x => x.StorageKey).IsUnique();
             e.HasOne(x => x.Case).WithMany(x => x.Attachments).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.CaseId, x.Status });
         });
 
         b.Entity<Handover>(e =>
@@ -65,6 +76,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.ProtocolStorageKey).HasMaxLength(200);
             e.Property(x => x.ProtocolSha256).HasMaxLength(64);
             e.HasOne(x => x.Case).WithOne(x => x.Handover).HasForeignKey<Handover>(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.SubmittedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<MmchCaseInfo>(e =>
@@ -74,6 +86,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.EspisNumber).HasMaxLength(100);
             e.Property(x => x.Note).HasMaxLength(4000);
             e.HasOne<Case>().WithOne(x => x.MmchInfo).HasForeignKey<MmchCaseInfo>(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AuditEvent>(e =>
@@ -96,5 +109,44 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.LastError).HasMaxLength(2000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
         });
+
+        ApplySnakeCaseNames(b);
+    }
+
+    /// <summary>Převede názvy tabulek, sloupců, klíčů a indexů na snake_case (konvence PostgreSQL).</summary>
+    private static void ApplySnakeCaseNames(ModelBuilder b)
+    {
+        foreach (var entity in b.Model.GetEntityTypes())
+        {
+            if (entity.GetTableName() is { } table)
+                entity.SetTableName(ToSnakeCase(table));
+            foreach (var p in entity.GetProperties())
+                p.SetColumnName(ToSnakeCase(p.GetColumnName()));
+            foreach (var k in entity.GetKeys())
+                if (k.GetName() is { } kn) k.SetName(ToSnakeCase(kn));
+            foreach (var fk in entity.GetForeignKeys())
+                if (fk.GetConstraintName() is { } fn) fk.SetConstraintName(ToSnakeCase(fn));
+            foreach (var ix in entity.GetIndexes())
+                if (ix.GetDatabaseName() is { } ixn) ix.SetDatabaseName(ToSnakeCase(ixn));
+        }
+    }
+
+    public static string ToSnakeCase(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length + 8);
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (char.IsUpper(c))
+            {
+                var prev = i > 0 ? name[i - 1] : '_';
+                var nextIsLower = i + 1 < name.Length && char.IsLower(name[i + 1]);
+                if (prev != '_' && (char.IsLower(prev) || char.IsDigit(prev) || (char.IsUpper(prev) && nextIsLower)))
+                    sb.Append('_');
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            else sb.Append(c);
+        }
+        return sb.ToString();
     }
 }
