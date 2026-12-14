@@ -46,4 +46,21 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
             q = q.Include(c => c.Attachments);
         return q.FirstOrDefaultAsync(c => c.Id == id, ct);
     }
+
+    /// <summary>Případy viditelné pro MMCH: všechny odeslané (i převzaté), nikdy rozpracované.</summary>
+    public IQueryable<Case> VisibleToMmch(ClaimsPrincipal user) =>
+        user.IsInRole(Roles.Mmch)
+            ? db.Cases.Where(c => c.Status != CaseStatus.Draft)
+            : db.Cases.Where(_ => false);
+
+    public Task<Case?> FindForMmchAsync(ClaimsPrincipal user, Guid id, bool includeDetails = false, CancellationToken ct = default)
+    {
+        var q = VisibleToMmch(user);
+        if (includeDetails)
+            q = q.Include(c => c.Attachments).Include(c => c.Handover).Include(c => c.MmchInfo);
+        return q.FirstOrDefaultAsync(c => c.Id == id, ct);
+    }
+
+    /// <summary>Videa jsou pro MMCH dostupná jen u odeslaného a dosud neskartovaného případu.</summary>
+    public static bool MmchCanAccessFiles(Case c) => c.Status != CaseStatus.Draft && c.PurgedAt is null;
 }
