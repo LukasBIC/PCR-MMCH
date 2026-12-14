@@ -15,12 +15,45 @@
             </div>
         </div>
         <div class="grid stats">
-            <div class="card stat"><div class="stat-top"><span>Aktivní uživatelé</span><div class="iconbox">@Icons.Get("users")</div></div><b>@Model.ActiveUsers</b><small>Všechny role</small></div>
-            <div class="card stat"><div class="stat-top"><span>Uživatelé @b.SenderShort</span><div class="iconbox">@Icons.Get("shield")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Pcr)</b><small>Role Pcr</small></div>
-            <div class="card stat"><div class="stat-top"><span>Uživatelé @b.RecipientShort</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Mmch)</b><small>Role Mmch</small></div>
-            <div class="card stat"><div class="stat-top"><span>Administrátoři</span><div class="iconbox">@Icons.Get("gear")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Admin)</b><small>Role Admin</small></div>
+            <div class="card stat"><div class="stat-top"><span>Aktivní uživatelé</span><div class="iconbox">@Icons.Get("users")</div></div><b>@Model.ActiveUsers</b><small>@b.SenderShort @Model.UsersByRole.GetValueOrDefault(Roles.Pcr) · @b.RecipientShort @Model.UsersByRole.GetValueOrDefault(Roles.Mmch) · admin @Model.UsersByRole.GetValueOrDefault(Roles.Admin)</small></div>
+            <div class="card stat"><div class="stat-top"><span>Předané případy</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.CaseCount</b><small>Jen počet, bez obsahu</small></div>
+            <div class="card stat"><div class="stat-top"><span>Auditní události</span><div class="iconbox">@Icons.Get("audit")</div></div><b>@Model.AuditLast24h</b><small>Za posledních 24 hodin</small></div>
+            <div class="card stat"><div class="stat-top"><span>Fronta avíz</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@Model.OutboxPending</b><small>Čeká · selhalo @Model.OutboxFailed</small></div>
+            <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.RetentionCandidates</b><small>Náhled podle neschváleného pravidla</small></div>
         </div>
-        <div class="hint">@Icons.Get("info")<strong>Kostra aplikace</strong>Správa uživatelů, auditní log, skartační přehled a stav fronty avíz se doplní v dalších krocích. Do té doby se uživatelé zakládají příkazem <code>create-user</code>.</div>
+        <div class="grid split">
+            <div class="card">
+                <div class="section-head"><h3>Poslední auditní události</h3><a class="btn btn-secondary btn-sm" href="/Admin/Audit">Auditní log @Icons.Get("arrow")</a></div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Datum a čas</th><th>Uživatel</th><th>Operace</th><th>Objekt</th></tr></thead>
+                        <tbody>
+                        @foreach (var e in Model.RecentAudit)
+                        {
+                            <tr><td>@AppTime.Format(e.At)</td><td>@e.UserName</td><td><strong>@AuditDisplay.Label(e.Action)</strong>@(e.Success ? "" : " (neúspěch)")</td><td>@e.Target</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <div class="section-head"><h3>Provozní stav</h3></div>
+                <div class="body-pad">
+                    <div class="kv">
+                        <span>Databáze</span><b><span class="tag green">@Icons.Get("check") OK</span></b>
+                        <span>Úložiště – zápis</span><b>@if (Model.StorageWritable) {<span class="tag green">@Icons.Get("check") OK</span>} else {<span class="tag red">@Icons.Get("warning") Chyba</span>}</b>
+                        <span>Volné místo</span><b>@if (Model.FreeBytes >= Model.MinFreeBytes) {<span class="tag green">@AppTime.FormatSize(Model.FreeBytes)</span>} else {<span class="tag red">@AppTime.FormatSize(Model.FreeBytes) – pod limitem</span>}</b>
+                        <span>Selhaná avíza</span><b>@if (Model.OutboxFailed == 0) {<span class="tag green">0</span>} else {<a class="tag red" href="/Admin/Outbox?stav=selhalo">@Model.OutboxFailed</a>}</b>
+                        <span>Antivirová kontrola</span><b><span class="tag amber">@Icons.Get("warning") Není k dispozici</span></b>
+                    </div>
+                    <div class="quick-list mt-18">
+                        <a class="quick" href="@Navigation.AdminUsers"><div class="iconbox">@Icons.Get("users")</div><div><b>Uživatelé a role</b><span>Založení, role, reset hesla, odblokování</span></div><span class="chevron">›</span></a>
+                        <a class="quick" href="/Admin/Retention"><div class="iconbox">@Icons.Get("archive")</div><div><b>Skartační přehled</b><span>Kandidáti výmazu a pozastavení</span></div><span class="chevron">›</span></a>
+                        <a class="quick" href="/Admin/Outbox"><div class="iconbox">@Icons.Get("mail")</div><div><b>Fronta avíz</b><span>Stav doručování e-mailů</span></div><span class="chevron">›</span></a>
+                    </div>
+                </div>
+            </div>
+        </div>
         break;
 
     case Roles.Pcr:

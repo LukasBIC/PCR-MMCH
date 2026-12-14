@@ -20,10 +20,18 @@ public static class Navigation
     public const string PcrNewCase = "/Pcr/Cases/New";
     public const string PcrCases = "/Pcr/Cases";
     public const string MmchCases = "/Mmch/Cases";
+    public const string AdminUsers = "/Admin/Users";
 
     public static IReadOnlyList<NavItem> For(string? role, BrandingOptions b) => role switch
     {
-        Roles.Admin => [new("/", "Správa systému", "dashboard")],
+        Roles.Admin =>
+        [
+            new("/", "Správa systému", "dashboard"),
+            new(AdminUsers, "Uživatelé a role", "users"),
+            new("/Admin/Audit", "Auditní log", "audit"),
+            new("/Admin/Retention", "Skartační přehled", "archive"),
+            new("/Admin/Outbox", "Fronta avíz", "mail"),
+        ],
         Roles.Pcr =>
         [
             new("/", "Přehled případů", "dashboard"),

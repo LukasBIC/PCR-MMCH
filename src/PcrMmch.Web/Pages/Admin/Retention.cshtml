@@ -1,0 +1,90 @@
+@page
+@model PcrMmch.Web.Pages.Admin.RetentionModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    var o = Model.Options;
+    ViewData["Title"] = "Skartační přehled";
+    var filters = new (string? Value, string Label)[] { (null, "Všechny nevymazané"), ("kandidati", "Kandidáti výmazu"), ("pozastavene", "Pozastavené"), ("vymazane", "Vymazané") };
+}
+<div class="page-title">
+    <div>
+        <h2>Skartační přehled</h2>
+        <p class="subtitle">Kontrola případů podle roku skartace. Výpis kandidátů je jen náhled (dry-run) – nic nemaže.</p>
+    </div>
+</div>
+<div class="hint warn">@Icons.Get("warning")<strong>Pravidlo výmazu zatím není schválené</strong>Rok skartace je plánovací údaj, ne automatický pokyn k odstranění. Kandidáti se počítají podle konfigurace
+    (<code>Retention:EligibleFrom=@o.EligibleFrom</code>, tj. rok skartace nejvýše @Model.EligibleUpTo@(o.IncludeNotReceived ? ", včetně nepřevzatých" : ", jen převzaté případy")).
+    Výmaz v aplikaci nemaže okamžitě zálohy – viz dokumentace záloh.</div>
+<div class="grid stats stats-4 mt-18">
+    <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.Candidates</b><small>Rok skartace nejvýše @Model.EligibleUpTo</small></div>
+    <div class="card stat"><div class="stat-top"><span>Pozastavené skartace</span><div class="iconbox">@Icons.Get("lock")</div></div><b>@Model.Held</b><small>Evidované výjimky</small></div>
+    <div class="card stat"><div class="stat-top"><span>Vymazané případy</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Purged</b><small>Zůstává technický záznam a audit</small></div>
+    <div class="card stat"><div class="stat-top"><span>Výmaz</span><div class="iconbox">@Icons.Get("gear")</div></div><b>@(o.ManualPurgeEnabled || o.AutoPurgeEnabled ? "Zapnut" : "Vypnut")</b><small>Ruční @(o.ManualPurgeEnabled ? "ano" : "ne") · automatický @(o.AutoPurgeEnabled ? "ano" : "ne")</small></div>
+</div>
+<div class="card">
+    <div class="body-pad">
+        <form method="get" class="toolbar">
+            <label class="sr-only" for="stav">Výběr</label>
+            <select id="stav" name="stav" class="filter">
+                @foreach (var f in filters)
+                {
+                    <option value="@f.Value" selected="@(f.Value == Model.Stav)">@f.Label</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-secondary">Zobrazit</button>
+        </form>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Číslo předání</th><th>Číslo jednací</th><th>Rok skartace</th><th>Soubory</th><th>Stav</th><th>Postup</th></tr></thead>
+                <tbody>
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="6"><div class="empty">Žádné případy.</div></td></tr>
+                }
+                @foreach (var r in Model.Rows)
+                {
+                    var tag = PcrMmch.Web.Pages.Admin.RetentionModel.StateTag(r.State);
+                    <tr>
+                        <td><strong>@(r.HandoverNumber ?? "—")</strong></td>
+                        <td>@r.CaseNumber</td>
+                        <td>@r.ShredYear</td>
+                        <td>@r.Files<small>@AppTime.FormatSize(r.Bytes)</small></td>
+                        <td><span class="tag @tag.Css">@tag.Text</span>@if (r.PurgedAt is { } p) {<small>@AppTime.Format(p)</small>}@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}<small>@(r.Status == CaseStatus.Received ? $"Převzato {b.RecipientShort}" : "Nepřevzato")</small></td>
+                        <td>
+                            @if (r.PurgedAt is null)
+                            {
+                                @if (r.Hold)
+                                {
+                                    <form method="post" asp-page-handler="Release" asp-route-id="@r.Id" asp-route-stav="@Model.Stav"><button type="submit" class="btn btn-secondary btn-sm">Zrušit pozastavení</button></form>
+                                }
+                                else
+                                {
+                                    <details>
+                                        <summary class="btn btn-secondary btn-sm">Pozastavit</summary>
+                                        <form method="post" asp-page-handler="Hold" asp-route-id="@r.Id" asp-route-stav="@Model.Stav" class="inline-form mt-13">
+                                            <input name="Reason" maxlength="1000" required placeholder="Důvod (např. probíhající řízení)" aria-label="Důvod pozastavení" />
+                                            <button type="submit" class="btn btn-secondary btn-sm">Uložit</button>
+                                        </form>
+                                    </details>
+                                }
+                                @if (r.State == PcrMmch.Web.Services.Admin.RetentionState.Candidate && o.ManualPurgeEnabled)
+                                {
+                                    <details class="mt-13">
+                                        <summary class="btn btn-danger btn-sm">Vymazat</summary>
+                                        <form method="post" asp-page-handler="Purge" asp-route-id="@r.Id" asp-route-stav="@Model.Stav" class="mt-13">
+                                            <label class="check-row"><input type="checkbox" name="Confirm" value="true" /> <span>Potvrzuji nevratný výmaz souborů a osobních údajů.</span></label>
+                                            <button type="submit" class="btn btn-danger btn-sm">Vymazat</button>
+                                        </form>
+                                    </details>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="alertline">@Icons.Get("info") Výmaz odstraní videozáznamy, předávací protokol PDF, název případu, údaje o přestupci, popis, interní poznámku @b.RecipientShort a původní názvy souborů. Zůstane technický záznam o předání (číslo, čas, počty, velikosti, SHA-256) a audit. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.RetentionModel.Limit případů.</div>
+    </div>
+</div>

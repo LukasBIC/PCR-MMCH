@@ -8,11 +8,22 @@ using PcrMmch.Web.Services;
 namespace PcrMmch.Web.Pages;
 
 /// <summary>Rozcestník podle role. Funkce případů přibudou v dalších krocích (CLAUDE.md bod 7.4–7.8).</summary>
-public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider time) : PageModel
+public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider time, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, PcrMmch.Web.Services.Admin.RetentionService retention) : PageModel
 {
     public string? Role { get; private set; }
     public Dictionary<string, int> UsersByRole { get; private set; } = [];
     public int ActiveUsers { get; private set; }
+
+    // Admin – provozní přehled (bez obsahu případů).
+    public int CaseCount { get; private set; }
+    public int AuditLast24h { get; private set; }
+    public int OutboxPending { get; private set; }
+    public int OutboxFailed { get; private set; }
+    public int RetentionCandidates { get; private set; }
+    public long FreeBytes { get; private set; }
+    public long MinFreeBytes { get; private set; }
+    public bool StorageWritable { get; private set; }
+    public IReadOnlyList<AuditEvent> RecentAudit { get; private set; } = [];
 
     // PČR – počty a poslední případy v rozsahu viditelnosti uživatele.
     public int Drafts { get; private set; }
@@ -37,6 +48,17 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
                                  select new { g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Key!, x => x.Count);
             ActiveUsers = await db.Users.CountAsync(u => u.IsActive);
+            CaseCount = await db.Cases.CountAsync(c => c.Status != CaseStatus.Draft);
+            var since = time.GetUtcNow().AddHours(-24);
+            AuditLast24h = await db.AuditEvents.CountAsync(e => e.At >= since);
+            OutboxPending = await db.OutboxEmails.CountAsync(m => m.Status == OutboxStatus.Pending);
+            OutboxFailed = await db.OutboxEmails.CountAsync(m => m.Status == OutboxStatus.Failed);
+            RetentionCandidates = await retention.Candidates().CountAsync();
+            var st = storage.Value;
+            StorageWritable = StorageInitializer.IsWritable(st);
+            FreeBytes = new DriveInfo(Path.GetFullPath(st.Root)).AvailableFreeSpace;
+            MinFreeBytes = st.MinFreeSpaceMb * 1024L * 1024;
+            RecentAudit = await db.AuditEvents.AsNoTracking().OrderByDescending(e => e.Id).Take(8).ToListAsync();
         }
         else if (Role == Roles.Pcr)
         {

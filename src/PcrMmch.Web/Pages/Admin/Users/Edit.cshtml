@@ -1,0 +1,76 @@
+@page "/Admin/Users/{id:guid}"
+@model PcrMmch.Web.Pages.Admin.Users.EditModel
+@{
+    var u = Model.AppUser;
+    ViewData["Title"] = "Správa uživatele";
+    ViewData["Breadcrumb"] = "Uživatelé a role";
+}
+<div class="detail-head">
+    <a class="btn btn-secondary btn-sm" href="@Navigation.AdminUsers">@Icons.Get("back") Uživatelé a role</a>
+    <span class="tag @(u.IsActive ? "green" : "gray")">@(u.IsActive ? "Aktivní" : "Neaktivní")</span>
+    @if (Model.LockedOut) { <span class="tag red">Zablokován do @AppTime.Format(u.LockoutEnd)</span> }
+    @if (u.MustChangePassword) { <span class="tag amber">Dočasné heslo</span> }
+</div>
+<div class="page-title">
+    <div>
+        <h2>@u.FullName</h2>
+        <p class="subtitle">@u.UserName · založen @AppTime.Format(u.CreatedAt) · poslední přihlášení @AppTime.Format(u.LastLoginAt)</p>
+    </div>
+</div>
+@if (Model.TemporaryPassword is not null)
+{
+    <div class="alert alert-success" role="status">
+        <strong>Heslo bylo resetováno, uživatel byl odhlášen.</strong>
+        Nové dočasné heslo (zobrazí se jen nyní, předejte ho uživateli bezpečnou cestou):
+        <div class="secret mono">@Model.TemporaryPassword</div>
+    </div>
+}
+<div class="detail-layout">
+    <div class="card form-card">
+        <h3>Údaje a role</h3>
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+            <div class="form-grid">
+                <partial name="_UserFields" for="Input" />
+                <label class="check-row full"><input type="checkbox" asp-for="IsActive" /> <span>Účet je aktivní (neaktivní uživatel se nepřihlásí a probíhající relace skončí do 1 minuty).</span></label>
+            </div>
+            <div class="form-footer">
+                <small>Změna role nebo deaktivace uživatele odhlásí.</small>
+                <button type="submit" class="btn btn-primary">@Icons.Get("check") Uložit změny</button>
+            </div>
+        </form>
+    </div>
+    <div class="detail-side">
+        <div class="card">
+            <div class="section-head"><h3>Přístup</h3></div>
+            <div class="body-pad">
+                <form method="post" asp-page-handler="ResetPassword" asp-route-id="@u.Id">
+                    <p class="form-note">Vygeneruje nové dočasné heslo, odhlásí uživatele a vynutí změnu hesla.</p>
+                    <button type="submit" class="btn btn-secondary">@Icons.Get("refresh") Resetovat heslo</button>
+                </form>
+                @if (Model.LockedOut)
+                {
+                    <form method="post" asp-page-handler="Unlock" asp-route-id="@u.Id" class="mt-18">
+                        <p class="form-note">Účet je zablokován po opakovaných neúspěšných přihlášeních.</p>
+                        <button type="submit" class="btn btn-secondary">@Icons.Get("lock") Odblokovat</button>
+                    </form>
+                }
+            </div>
+        </div>
+        <div class="card mt-18">
+            <div class="section-head"><h3>Poslední události</h3><a class="btn btn-secondary btn-sm" href="/Admin/Audit?uzivatel=@u.UserName">Audit @Icons.Get("arrow")</a></div>
+            <div class="body-pad">
+                @if (Model.RecentEvents.Count == 0)
+                {
+                    <p class="form-note">Žádné události.</p>
+                }
+                <div class="audit-timeline">
+                    @foreach (var e in Model.RecentEvents)
+                    {
+                        <div class="audit-item"><b>@AuditDisplay.Label(e.Action)@(e.Success ? "" : " (neúspěch)")</b><small>@AppTime.Format(e.At) · @e.UserName</small></div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
