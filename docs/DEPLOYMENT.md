@@ -143,7 +143,9 @@ provede správce serveru, až bude znám certifikát (otázka 5) a DNS jméno.
 - `ProxyTimeout 300` (nečinnost aplikace, ne délka přenosu), `Proxy100Continue Off`.
 - `/health/*` jen z tohoto serveru (`Require local`) – neprozrazuje ven verzi; monitoring volá `127.0.0.1:8080`.
 - Přístupový log `pcr-mmch-access.log` **bez query stringu** (vyhledávání `?q=` může obsahovat jména přestupců).
-- HSTS a omezení na sítě klientů (`Require ip`, otázka 9) jsou připravené jako komentáře.
+- HSTS je zapnuté s krátkou platností `max-age=86400` (1 den), bez `includeSubDomains` a `preload`.
+  Po ověření certifikátu u všech klientů PČR a MMCH zvýšit na 604800 (týden) a pak 31536000 (rok).
+- Omezení na sítě klientů (`Require ip`, otázka 9) je připravené jako komentář.
 - Globální nastavení serveru se nemění. Doporučení pro správce (týká se všech webů): `ServerTokens Prod`,
   `ServerSignature Off` v `conf-available/security.conf` (dnes `OS` / `On`).
 
@@ -182,12 +184,14 @@ curl -sI http://$N/ | head -3                         # 301 na https://
 curl -s -o /dev/null -w '%{http_code}\n' https://$N/Account/Login        # 200 (500 = aplikace nevěří X-Forwarded-Proto,
                                                                           #  zkontrolovat DOCKER_GATEWAY)
 curl -s -o /dev/null -w '%{http_code}\n' https://$N/health/ready         # 200 z tohoto serveru
+curl -sI https://$N/Account/Login | grep -i strict-transport            # max-age=86400
 ```
 
 Z klientské stanice: `/health/ready` musí vrátit 403, přihlášení a upload videa v prohlížeči fungují.
 
 **Vrácení:** `a2dissite pcr-mmch && systemctl reload apache2` (moduly mohou zůstat zapnuté, výchozí web
-se nemění).
+se nemění). Prohlížeče, které web už navštívily, si HSTS pamatují do vypršení `max-age` (nejvýš 1 den) a do
+té doby jméno přes HTTP neotevřou.
 
 ### Obnova certifikátu
 
