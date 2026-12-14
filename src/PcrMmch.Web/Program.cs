@@ -89,6 +89,10 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Roles.Pcr, p => p.RequireRole(Roles.Pcr))
     .AddPolicy(Roles.Mmch, p => p.RequireRole(Roles.Mmch));
 
+// Čeština v HTML jako znaky, ne jako číselné entity (&#x159;).
+builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o =>
+    o.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
+
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AllowAnonymousToPage("/Account/Login");
