@@ -58,6 +58,7 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", Db.ConnectionString);
         builder.UseSetting("Storage:Root", StorageRoot);
         builder.UseSetting("Security:RequireHttpsCookies", "false");
+        builder.UseSetting("Notifications:BackgroundDelivery", "false");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "None");
         foreach (var (k, v) in ExtraSettings)
             builder.UseSetting(k, v);
@@ -249,6 +250,27 @@ public class NoFreeSpaceAppFactory : AppFactory
     protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
     {
         ["Storage:MinFreeSpaceMb"] = "1000000000",
+    };
+}
+
+/// <summary>Avíza do adresáře .eml (Pickup) s nastaveným příjemcem a veřejnou adresou.</summary>
+public class MailPickupAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Smtp:Mode"] = "Pickup",
+        ["Notifications:Recipients:0"] = "mmch-avizo@example.invalid; mmch-druhy@example.invalid",
+        ["Notifications:PublicBaseUrl"] = "https://pcr-mmch.example.invalid/",
+    };
+}
+
+/// <summary>SMTP server nedostupný (port 1 na loopbacku – spojení odmítnuto).</summary>
+public class SmtpDownAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Smtp:Mode"] = "Smtp", ["Smtp:Host"] = "127.0.0.1", ["Smtp:Port"] = "1", ["Smtp:Security"] = "None",
+        ["Notifications:Recipients:0"] = "mmch-avizo@example.invalid",
     };
 }
 
