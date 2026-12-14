@@ -1,6 +1,7 @@
 # Nasazení na server (návrh)
 
-> Rozpracováno – úplná verze vznikne v kroku 9. Apache (HTTPS, reverzní proxy) zatím není nastaven.
+> Apache (HTTPS, reverzní proxy) zatím není nastaven (krok 10). Související dokumenty: požadavky na server
+> (SERVER_REQUIREMENTS.md), zálohy a obnova (BACKUP_RESTORE.md), běžný provoz (OPERATIONS.md).
 
 ## 1. Jednorázová příprava – server jako root
 
@@ -39,7 +40,10 @@ docker compose run --rm app create-admin --username <jmeno>   # dočasné heslo 
 docker compose up -d
 docker compose ps                                             # app i db „healthy“
 curl -s http://127.0.0.1:8080/health/ready                    # Healthy
+docker compose run --rm app verify-storage                    # V pořádku.
 ```
+
+Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 
 ## Důležité vlastnosti
 
@@ -48,8 +52,9 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
   („request is not an SSL request“) – to je záměr. Klienti přistupují přes Apache s HTTPS, který posílá
   `X-Forwarded-Proto: https`. Tyto hlavičky aplikace přijímá jen od brány Docker sítě (`DOCKER_GATEWAY`).
 - Migrace se při startu nespouští; bez nich hlásí `/health/ready` 503 a kontejner je `unhealthy`.
-- Aktualizace: nový tag → `APP_IMAGE` v `.env` → záloha → `docker compose run --rm app migrate` → `docker compose up -d`.
+- Aktualizace: viz OPERATIONS.md (nový tag → `APP_IMAGE` v `.env` → záloha → `migrate` → `up -d`).
   Návrat na starší image nevrací schéma databáze.
+- Logy kontejnerů se rotují (10 × 20 MB).
 - Nikdy `docker compose down -v` (smazalo by to data).
 
 ## Nahrávání videí – limity a proxy
@@ -71,7 +76,7 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
 - Odeslání případu uloží avízo do tabulky `outbox_emails` ve stejné transakci jako předání. Výpadek SMTP
   tak předání nezablokuje ani neztratí; služba na pozadí zprávu doručuje s opakováním
   (1, 2, 4, … minut, nejvýše 60 minut mezi pokusy, nejvýše `Notifications:MaxAttempts` pokusů, výchozí 20),
-  potom ji označí jako selhanou (stav fronty bude v administraci v kroku 8).
+  potom ji označí jako selhanou (administrace → Fronta avíz, opakování tlačítkem „Zkusit znovu“).
 - Avízo obsahuje jen číslo předání, čas, počet souborů a odkaz (`APP_PUBLIC_URL`). Neobsahuje údaje
   o přestupci, číslo jednací, název případu ani videozáznamy.
 - `SMTP_MODE`: `None` (nic se neodesílá, zprávy čekají ve frontě), `Pickup` (soubory .eml do `/data/maildrop`,
