@@ -41,6 +41,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<CaseAccessService>();
 builder.Services.AddScoped<UploadService>();
+builder.Services.AddSingleton<IFreeSpaceProbe, DriveFreeSpaceProbe>();
 builder.Services.AddHostedService<UploadCleanupService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
 builder.Services.AddScoped<MmchCaseService>();

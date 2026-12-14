@@ -362,3 +362,42 @@ public class ClockAppFactory : AppFactory
         });
     }
 }
+
+/// <summary>
+/// Podvržený disk (S4): kapacita <see cref="Bytes"/> minus velikost souborů v úložišti (videa i dočasné soubory),
+/// takže zapsaná data volné místo opravdu ubírají. <see cref="Delay"/> rozšíří okno pro souběh.
+/// </summary>
+public class FakeFreeSpace(string storageRoot) : PcrMmch.Web.Services.IFreeSpaceProbe
+{
+    public long Bytes { get; set; } = 100L * 1024 * 1024;
+    public TimeSpan Delay { get; set; } = TimeSpan.Zero;
+
+    public long UsedBytes() => Directory.Exists(storageRoot)
+        ? Directory.EnumerateFiles(storageRoot, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)
+        : 0;
+
+    public long AvailableBytes(string path)
+    {
+        var free = Bytes - UsedBytes();
+        if (Delay > TimeSpan.Zero) Thread.Sleep(Delay);
+        return free;
+    }
+}
+
+/// <summary>Volné místo 100 MB (podvržené), rezerva 10 MB.</summary>
+public class FreeSpaceAppFactory : AppFactory
+{
+    public FakeFreeSpace FreeSpace { get; }
+    public FreeSpaceAppFactory() => FreeSpace = new FakeFreeSpace(StorageRoot);
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?> { ["Storage:MinFreeSpaceMb"] = "10" };
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        Microsoft.AspNetCore.TestHost.WebHostBuilderExtensions.ConfigureTestServices(builder, s =>
+        {
+            s.RemoveAll<PcrMmch.Web.Services.IFreeSpaceProbe>();
+            s.AddSingleton<PcrMmch.Web.Services.IFreeSpaceProbe>(FreeSpace);
+        });
+    }
+}
