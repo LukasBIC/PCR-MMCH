@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using PcrMmch.Web.Domain;
 using PcrMmch.Web.Services;
@@ -336,4 +337,28 @@ public class DeniedAuditLimitAppFactory : AppFactory
     {
         ["Security:AccessDeniedAuditPerMinute"] = "3",
     };
+}
+
+/// <summary>Ručně posouvané hodiny pro testy časových limitů (relace).</summary>
+public class TestClock : TimeProvider
+{
+    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan by) => _now += by;
+}
+
+/// <summary>Aplikace s ručně posouvanými hodinami (cookie, security stamp i absolutní limit relace).</summary>
+public class ClockAppFactory : AppFactory
+{
+    public TestClock Clock { get; } = new();
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        Microsoft.AspNetCore.TestHost.WebHostBuilderExtensions.ConfigureTestServices(builder, s =>
+        {
+            s.RemoveAll<TimeProvider>();
+            s.AddSingleton<TimeProvider>(Clock);
+        });
+    }
 }

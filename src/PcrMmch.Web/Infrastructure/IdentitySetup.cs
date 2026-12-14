@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using PcrMmch.Web.Domain;
@@ -10,6 +11,38 @@ public static class AppClaims
     public const string FullName = "pcrmmch:full_name";
     /// <summary>Přítomen, dokud si uživatel nezmění dočasné heslo.</summary>
     public const string MustChangePassword = "pcrmmch:must_change_password";
+    /// <summary>Čas přihlášení heslem (Unix sekundy) – základ absolutního limitu relace.</summary>
+    public const string AuthTime = "pcrmmch:auth_time";
+}
+
+/// <summary>
+/// Absolutní limit relace (Security:SessionAbsoluteHours). Čas přihlášení nese claim <see cref="AppClaims.AuthTime"/>;
+/// při obnově principalu (security stamp) se přenáší, při změně hesla se zachová.
+/// </summary>
+public static class SessionLifetime
+{
+    public static long? AuthTime(ClaimsPrincipal? p) =>
+        long.TryParse(p?.FindFirstValue(AppClaims.AuthTime), out var t) ? t : null;
+
+    /// <summary>Vyprší relace? Chybějící čas přihlášení (starší cookie) se bere jako vypršelá.</summary>
+    public static bool IsExpired(ClaimsPrincipal p, DateTimeOffset now, int absoluteHours) =>
+        absoluteHours > 0 && (AuthTime(p) is not { } t || now.ToUnixTimeSeconds() - t >= absoluteHours * 3600L);
+
+    public static async Task ValidateAsync(Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext ctx)
+    {
+        var sp = ctx.HttpContext.RequestServices;
+        var hours = sp.GetRequiredService<IOptions<SecurityOptions>>().Value.SessionAbsoluteHours;
+        if (ctx.Principal is { } p && IsExpired(p, sp.GetRequiredService<TimeProvider>().GetUtcNow(), hours))
+        {
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            await sp.GetRequiredService<PcrMmch.Web.Services.AuditService>().WriteAsync(PcrMmch.Web.Services.AuditService.Actions.SessionExpired,
+                target: p.Identity?.Name, detail: $"absolutní limit {hours} h",
+                userId: Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null, userName: p.Identity?.Name);
+            return;
+        }
+        await SecurityStampValidator.ValidatePrincipalAsync(ctx);
+    }
 }
 
 /// <summary>Doplní do přihlašovací cookie celé jméno a příznak povinné změny hesla.</summary>
@@ -56,9 +89,24 @@ public class ActiveUserSignInManager(
     IOptions<IdentityOptions> optionsAccessor,
     ILogger<SignInManager<AppUser>> logger,
     Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider schemes,
-    IUserConfirmation<AppUser> confirmation)
+    IUserConfirmation<AppUser> confirmation,
+    TimeProvider time)
     : SignInManager<AppUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
 {
     public override async Task<bool> CanSignInAsync(AppUser user) =>
         user.IsActive && await base.CanSignInAsync(user);
+
+    /// <summary>
+    /// Doplní čas přihlášení. Při obnovení přihlášení téhož uživatele (změna hesla – RefreshSignInAsync) se původní
+    /// čas zachová, aby šlo absolutní limit prodloužit jen novým přihlášením heslem.
+    /// </summary>
+    public override Task SignInWithClaimsAsync(AppUser user, Microsoft.AspNetCore.Authentication.AuthenticationProperties? authenticationProperties,
+        IEnumerable<Claim> additionalClaims)
+    {
+        var current = Context.User;
+        var sameUser = current?.FindFirstValue(ClaimTypes.NameIdentifier) == user.Id.ToString();
+        var authTime = sameUser && SessionLifetime.AuthTime(current) is { } t ? t : time.GetUtcNow().ToUnixTimeSeconds();
+        return base.SignInWithClaimsAsync(user, authenticationProperties,
+            additionalClaims.Where(c => c.Type != AppClaims.AuthTime).Append(new Claim(AppClaims.AuthTime, authTime.ToString())));
+    }
 }

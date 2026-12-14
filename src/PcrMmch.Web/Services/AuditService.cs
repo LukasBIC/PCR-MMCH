@@ -17,6 +17,7 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string LoginFailed = "login.failed";
         public const string LoginRateLimited = "login.rate_limited";
         public const string Logout = "logout";
+        public const string SessionExpired = "session.expired";
         public const string PasswordChanged = "user.password_changed";
         public const string UserCreated = "user.created";
         public const string UserUpdated = "user.updated";

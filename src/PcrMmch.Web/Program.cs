@@ -71,7 +71,18 @@ builder.Services
     .AddSignInManager<ActiveUserSignInManager>()
     .AddDefaultTokenProviders();
 
-builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.Configure<SecurityStampValidatorOptions>(o =>
+{
+    o.ValidationInterval = TimeSpan.FromMinutes(1);
+    // Při obnově principalu (kontrola security stampu) přenést čas přihlášení – jinak by absolutní limit „omládl“.
+    o.OnRefreshingPrincipal = ctx =>
+    {
+        if (ctx.CurrentPrincipal?.FindFirst(AppClaims.AuthTime) is { } t && ctx.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity id
+            && !id.HasClaim(c => c.Type == AppClaims.AuthTime))
+            id.AddClaim(new System.Security.Claims.Claim(AppClaims.AuthTime, t.Value));
+        return Task.CompletedTask;
+    };
+});
 
 var cookieSecure = security.RequireHttpsCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
 builder.Services.ConfigureApplicationCookie(o =>
@@ -85,6 +96,7 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.LoginPath = "/Account/Login";
     o.LogoutPath = "/Account/Logout";
     o.AccessDeniedPath = "/Account/AccessDenied";
+    o.Events.OnValidatePrincipal = SessionLifetime.ValidateAsync; // absolutní limit, pak kontrola security stampu
 });
 builder.Services.AddAntiforgery(o =>
 {

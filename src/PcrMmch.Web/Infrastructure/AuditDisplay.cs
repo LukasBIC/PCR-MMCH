@@ -10,6 +10,7 @@ public static class AuditDisplay
         [A.LoginSuccess] = "Přihlášení",
         [A.LoginFailed] = "Neúspěšné přihlášení",
         [A.LoginRateLimited] = "Překročen limit pokusů o přihlášení",
+        [A.SessionExpired] = "Vypršení relace (absolutní limit)",
         [A.Logout] = "Odhlášení",
         [A.PasswordChanged] = "Změna hesla",
         [A.UserCreated] = "Založení uživatele",

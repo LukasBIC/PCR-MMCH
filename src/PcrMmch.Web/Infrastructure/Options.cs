@@ -119,6 +119,8 @@ public class SecurityOptions
 {
     public const string Section = "Security";
     public int SessionIdleMinutes { get; set; } = 30;
+    /// <summary>Absolutní platnost přihlášení bez ohledu na aktivitu (hodiny); 0 = bez limitu.</summary>
+    public int SessionAbsoluteHours { get; set; } = 10;
     public int MaxFailedLogins { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
     /// <summary>Nejvýše tolik pokusů o přihlášení (POST) z jedné IP adresy za okno; 0 = bez omezení.
