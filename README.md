@@ -13,7 +13,9 @@ Odeslání na MMCH: zámek řádku + unikátní index proti duplicitě, číslo 
 PDF protokol (SHA-256), e-mailové avízo bez osobních údajů přes trvalou frontu s opakováním.
 Část MMCH: přehled, přijaté případy s vyhledáváním (ČJ, číslo předání, eSPIS…), detail, přehrání (Range)
 a stažení originálu přes kontrolovaný endpoint s auditem, potvrzení převzetí, interní evidence (eSPIS, poznámka).
-Administrace – zatím ne (CLAUDE.md bod 7.8–7.10).
+Administrace: uživatelé a role (založení s dočasným heslem, reset hesla, odblokování, deaktivace),
+auditní log s filtry, skartační přehled (dry-run, pozastavení, výmaz za vypnutými přepínači), fronta avíz
+a provozní stav. Administrátor nemá přístup k obsahu případů.
 
 ## Vývoj (server jako vyvojar, v /opt/pcr-mmch)
 

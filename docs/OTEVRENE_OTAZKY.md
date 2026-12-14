@@ -34,3 +34,14 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
   jako provozní úlohu.
 - **Audit zobrazení:** `case.viewed` se zapisuje při každém otevření detailu (i přepnutí záložky);
   přehrání (`attachment.played`) jen při začátku přehrávání, ne u každého Range požadavku.
+- **Výmaz (skartace) – co přesně maže:** videozáznamy, PDF protokol, název případu, údaje o přestupci, popis,
+  interní poznámku MMCH a původní názvy souborů (i ve snímku předání). Ponechává ČJ, číslo předání, čas,
+  předávajícího, počty, velikosti, SHA-256, číslo eSPIS a audit. Zadavatel má potvrdit, že ČJ a eSPIS smí zůstat.
+- **Pravidlo kandidátů:** `Retention:EligibleFrom` = `AfterShredYear` (od 1. 1. roku po roce skartace, výchozí)
+  nebo `StartOfShredYear`; `Retention:IncludeNotReceived` (výchozí false = jen převzaté případy). Rozpracované
+  (neodeslané) případy se skartací neřeší. Kdo výmaz schvaluje, není určeno – ruční výmaz smí jen Admin a jen při
+  `Retention:ManualPurgeEnabled=true`; automatický běží jednou denně (poprvé 15 min po startu) při `AutoPurgeEnabled=true`.
+- **Skartační přehled pro MMCH:** prototyp ho ukazuje i v menu MMCH; zatím je jen v administraci (technické údaje
+  bez obsahu). Rozhodnout, zda ho MMCH potřebuje.
+- **Zakládání administrátorů přes web:** administrátor může v aplikaci založit dalšího administrátora; systém
+  hlídá, aby zůstal aspoň jeden aktivní a aby se admin nemohl vyřadit sám. Případně omezit jen na CLI.
