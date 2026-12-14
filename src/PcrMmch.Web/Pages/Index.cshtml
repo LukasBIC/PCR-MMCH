@@ -56,8 +56,37 @@
                 <h2>Přehled přijatých případů</h2>
                 <p class="subtitle">@b.RecipientName · zabezpečená evidence a převzetí videozáznamů.</p>
             </div>
+            <div class="page-actions"><a class="btn btn-primary" href="@Navigation.MmchCases">@Icons.Get("folder") Zobrazit všechny případy</a></div>
         </div>
-        <div class="hint">@Icons.Get("lock")<strong>Obsah dostupný pouze @b.RecipientShort</strong>@b.SenderShort po odeslání nemůže upravovat metadata ani otevírat původní videozáznamy. Každý přístup je auditován. Seznam případů bude doplněn v dalším kroku.</div>
+        <div class="grid stats">
+            <div class="card stat"><div class="stat-top"><span>Nepřevzaté</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@Model.Submitted</b><small>Nutné potvrdit převzetí</small></div>
+            <div class="card stat"><div class="stat-top"><span>Převzaté</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Received</b><small>Potvrzeno @b.RecipientShort</small></div>
+            <div class="card stat"><div class="stat-top"><span>Celkem případů</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.Total</b><small>V rámci evidence</small></div>
+            <div class="card stat"><div class="stat-top"><span>Rok skartace dosažen</span><div class="iconbox">@Icons.Get("calendar")</div></div><b>@Model.ShredSoon</b><small>K posouzení (pravidlo zatím neschváleno)</small></div>
+            <div class="card stat"><div class="stat-top"><span>Obsazené úložiště</span><div class="iconbox">@Icons.Get("harddrive")</div></div><b>@AppTime.FormatSize(Model.StorageBytes)</b><small>Videozáznamy přijatých případů</small></div>
+        </div>
+        <div class="grid split">
+            <div class="card">
+                <div class="section-head">
+                    <div><h3>Poslední předané případy</h3><small>Seřazeno od posledního předání</small></div>
+                    <a class="btn btn-secondary btn-sm" href="@Navigation.MmchCases">Všechny případy @Icons.Get("arrow")</a>
+                </div>
+                <partial name="/Pages/Mmch/Cases/_MmchCaseTable.cshtml" model="Model.RecentCases" />
+            </div>
+            <div class="card">
+                <div class="section-head"><h3>Rychlé akce</h3></div>
+                <div class="body-pad">
+                    <div class="quick-list">
+                        <a class="quick" href="@Navigation.MmchCases?stav=neprevzate"><div class="iconbox">@Icons.Get("mail")</div><div><b>Nepřevzaté případy</b><span>Potvrzení převzetí od @b.SenderShort</span></div><span class="chevron">›</span></a>
+                        <a class="quick" href="@Navigation.MmchCases"><div class="iconbox">@Icons.Get("folder")</div><div><b>Otevřít přijaté případy</b><span>Vyhledávání a detail včetně videí</span></div><span class="chevron">›</span></a>
+                    </div>
+                    <div class="mini-section">
+                        <h4>Pravidla přístupu</h4>
+                        <div class="hint"><strong>@Icons.Get("lock") Obsah dostupný pouze @b.RecipientShort</strong>@b.SenderShort po odeslání nemůže upravovat metadata ani otevírat původní videozáznamy. Každý přístup je auditován.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
         break;
 
     default:

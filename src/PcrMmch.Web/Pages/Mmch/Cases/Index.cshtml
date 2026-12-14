@@ -1,0 +1,31 @@
+@page
+@model PcrMmch.Web.Pages.Mmch.Cases.IndexModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = "Přijaté případy";
+    var filters = new (string? Value, string Label)[] { (null, "Všechny stavy"), ("neprevzate", "Nepřevzaté"), ("prevzate", "Převzaté") };
+}
+<div class="page-title">
+    <div>
+        <h2>Přijaté případy</h2>
+        <p class="subtitle">Vyhledávání a filtrování případů předaných z @b.SenderShort.</p>
+    </div>
+</div>
+<div class="card">
+    <div class="body-pad">
+        <form method="get" class="toolbar" role="search">
+            <label class="search">@Icons.Get("search")<span class="sr-only">Hledat</span><input name="q" value="@Model.Q" placeholder="Hledat podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku…" autocomplete="off" maxlength="100" /></label>
+            <label class="sr-only" for="stav">Stav</label>
+            <select id="stav" name="stav" class="filter">
+                @foreach (var f in filters)
+                {
+                    <option value="@f.Value" selected="@(f.Value == Model.Stav)">@f.Label</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-secondary">Filtrovat</button>
+        </form>
+        <partial name="_MmchCaseTable" model="Model.Cases" />
+        <div class="alertline">@Icons.Get("info") Zobrazeno @Model.Cases.Count z @Model.Matching odpovídajících (celkem @Model.Total)@(Model.Matching > Model.Cases.Count ? $" – zobrazuje se nejvýše {PcrMmch.Web.Pages.Mmch.Cases.IndexModel.PageSize} posledních, upřesněte hledání" : "").</div>
+    </div>
+</div>

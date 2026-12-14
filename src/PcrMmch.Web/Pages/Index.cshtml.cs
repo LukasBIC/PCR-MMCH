@@ -2,12 +2,13 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
 using PcrMmch.Web.Services;
 
 namespace PcrMmch.Web.Pages;
 
 /// <summary>Rozcestník podle role. Funkce případů přibudou v dalších krocích (CLAUDE.md bod 7.4–7.8).</summary>
-public class IndexModel(AppDbContext db, CaseAccessService access) : PageModel
+public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider time) : PageModel
 {
     public string? Role { get; private set; }
     public Dictionary<string, int> UsersByRole { get; private set; } = [];
@@ -18,6 +19,11 @@ public class IndexModel(AppDbContext db, CaseAccessService access) : PageModel
     public int Submitted { get; private set; }
     public int Received { get; private set; }
     public IReadOnlyList<Case> RecentCases { get; private set; } = [];
+
+    // MMCH – přijaté případy.
+    public int Total { get; private set; }
+    public int ShredSoon { get; private set; }
+    public long StorageBytes { get; private set; }
 
     public async Task OnGetAsync()
     {
@@ -40,6 +46,19 @@ public class IndexModel(AppDbContext db, CaseAccessService access) : PageModel
             Submitted = counts.Where(x => x.Key == CaseStatus.Submitted).Sum(x => x.Count);
             Received = counts.Where(x => x.Key == CaseStatus.Received).Sum(x => x.Count);
             RecentCases = await visible.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(10).AsNoTracking().ToListAsync();
+        }
+        else if (Role == Roles.Mmch)
+        {
+            var visible = access.VisibleToMmch(User);
+            Submitted = await visible.CountAsync(c => c.Status == CaseStatus.Submitted);
+            Received = await visible.CountAsync(c => c.Status == CaseStatus.Received);
+            Total = Submitted + Received;
+            // „Blíží se skartace“ = rok skartace letos nebo dříve; pravidlo výmazu zatím není schválené (jen informativně).
+            var year = AppTime.CurrentYear(time);
+            ShredSoon = await visible.CountAsync(c => c.PurgedAt == null && c.ShredYear <= year);
+            StorageBytes = await visible.Where(c => c.PurgedAt == null)
+                .SelectMany(c => c.Attachments).Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
+            RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(10).ToListAsync();
         }
     }
 }
