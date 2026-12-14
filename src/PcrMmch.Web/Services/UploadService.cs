@@ -1,0 +1,296 @@
+using System.Buffers;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using PcrMmch.Web.Data;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
+
+namespace PcrMmch.Web.Services;
+
+public record UploadResult(int StatusCode, string Message, Guid? AttachmentId = null)
+{
+    public bool Success => StatusCode is >= 200 and < 300;
+}
+
+/// <summary>
+/// Streamované nahrání jednoho videa do rozpracovaného případu.
+/// Tělo požadavku = obsah souboru; nikdy se nedrží celé v paměti. Postup:
+///  1) kontrola názvu, přípony, velikosti, limitu případu a volného místa (pod zámkem řádku případu),
+///  2) záznam přílohy ve stavu Uploading,
+///  3) zápis do dočasného souboru ve stejném oddílu se současným výpočtem SHA-256 a kontrolou magických bajtů,
+///  4) fsync, atomický přesun do files/, stav Complete (opět pod zámkem případu).
+/// Jakékoli selhání → stav Failed s důvodem, dočasný soubor se smaže.
+/// </summary>
+public class UploadService(
+    AppDbContext db, CaseAccessService access, AuditService audit, IOptions<StorageOptions> options,
+    TimeProvider time, ILogger<UploadService> log)
+{
+    private const int BufferSize = 1 << 20; // 1 MiB
+    private const UnixFileMode FileMode0640 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+
+    private StorageOptions O => options.Value;
+    public long MaxFileBytes => O.MaxFileSizeMb * 1024 * 1024;
+    public long MaxCaseBytes => O.MaxCaseSizeMb * 1024 * 1024;
+
+    public string FinalPath(Attachment a) => Path.Combine(O.Root, a.StorageKey);
+    public string TempPath(Guid attachmentId) => Path.Combine(O.TempDir, $"{attachmentId:N}.part");
+
+    public async Task<UploadResult> UploadAsync(ClaimsPrincipal user, Guid caseId, string? fileName, long? contentLength, Stream body, CancellationToken ct)
+    {
+        // --- 1) Kontroly před zápisem ---------------------------------------------------------------
+        var name = SanitizeFileName(fileName);
+        if (name is null)
+            return new(400, "Chybí nebo je neplatný název souboru.");
+        var ext = Path.GetExtension(name).ToLowerInvariant();
+        if (!O.AllowedExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
+            return new(415, $"Nepodporovaný typ souboru. Povolené jsou: {string.Join(", ", O.AllowedExtensions)}.");
+        if (contentLength is null)
+            return new(411, "Chybí velikost souboru (Content-Length).");
+        var size = contentLength.Value;
+        if (size <= 0)
+            return new(400, "Soubor je prázdný.");
+        if (size > MaxFileBytes)
+            return new(413, $"Soubor je větší než povolený limit {AppTime.FormatSize(MaxFileBytes)}.");
+
+        var c = await access.FindForPcrAsync(user, caseId, ct: ct);
+        if (c is null)
+        {
+            await audit.WriteAsync(AuditService.Actions.AccessDenied, caseId: caseId, target: "upload", success: false, ct: ct);
+            return new(404, "Případ nebyl nalezen.");
+        }
+
+        var userId = CaseAccessService.UserId(user);
+        var attachment = new Attachment
+        {
+            Id = Guid.NewGuid(),
+            CaseId = caseId,
+            OriginalFileName = name,
+            ContentType = "application/octet-stream",
+            DeclaredSize = size,
+            Status = AttachmentStatus.Uploading,
+            UploadedById = userId,
+            CreatedAt = time.GetUtcNow(),
+        };
+        attachment.StorageKey = $"files/{attachment.Id:N}";
+
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            // Zámek řádku případu: souběžné uploady i odeslání se serializují (limit případu, zamčení).
+            await LockCaseAsync(caseId, ct);
+            await db.Entry(c).ReloadAsync(ct);
+            if (!CaseAccessService.PcrCanEdit(c))
+                return new(409, "Případ už byl odeslán a nelze k němu přidávat soubory.");
+
+            var used = await db.Attachments
+                .Where(a => a.CaseId == caseId && a.Status != AttachmentStatus.Failed)
+                .SumAsync(a => a.Status == AttachmentStatus.Complete ? a.SizeBytes : a.DeclaredSize, ct);
+            if (used + size > MaxCaseBytes)
+                return new(413, $"Překročen limit velikosti případu {AppTime.FormatSize(MaxCaseBytes)} (již obsazeno {AppTime.FormatSize(used)}).");
+
+            var free = new DriveInfo(Path.GetFullPath(O.FilesDir)).AvailableFreeSpace;
+            if (free - size < O.MinFreeSpaceMb * 1024 * 1024)
+            {
+                log.LogWarning("Upload odmítnut kvůli volnému místu: volno {FreeMb} MB, požadováno {SizeMb} MB", free >> 20, size >> 20);
+                return new(507, "Na serveru není dost volného místa. Kontaktujte správce.");
+            }
+
+            db.Attachments.Add(attachment);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        // --- 2) Streamovaný zápis -------------------------------------------------------------------
+        var temp = TempPath(attachment.Id);
+        string sha256;
+        string contentType;
+        long written = 0;
+        try
+        {
+            var header = new byte[VideoSignature.HeaderLength];
+            var headerFilled = 0;
+            contentType = "";
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+            try
+            {
+                await using var fs = new FileStream(temp, new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    BufferSize = 0, // vlastní 1MiB buffer, žádné další kopírování
+                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                    UnixCreateMode = OperatingSystem.IsWindows() ? null : FileMode0640,
+                });
+                int read;
+                while ((read = await body.ReadAsync(buffer.AsMemory(0, BufferSize), ct)) > 0)
+                {
+                    if (written + read > size)
+                        return await FailAsync(attachment, temp, 413, "Přijato více dat, než bylo ohlášeno.");
+
+                    if (headerFilled < header.Length)
+                    {
+                        var take = Math.Min(read, header.Length - headerFilled);
+                        buffer.AsSpan(0, take).CopyTo(header.AsSpan(headerFilled));
+                        headerFilled += take;
+                        if (headerFilled == header.Length)
+                        {
+                            contentType = VideoSignature.ContentTypeFor(ext, VideoSignature.Detect(header)) ?? "";
+                            if (contentType == "")
+                                return await FailAsync(attachment, temp, 415,
+                                    $"Obsah souboru neodpovídá videu typu {ext.TrimStart('.').ToUpperInvariant()}.");
+                        }
+                    }
+
+                    hash.AppendData(buffer, 0, read);
+                    await fs.WriteAsync(buffer.AsMemory(0, read), ct);
+                    written += read;
+                }
+                if (written != size)
+                    return await FailAsync(attachment, temp, 400, "Nahrávání nebylo dokončeno (přijata jen část souboru).");
+                if (contentType == "")
+                    return await FailAsync(attachment, temp, 415, "Soubor je příliš krátký na to, aby šlo o video.");
+
+                await fs.FlushAsync(ct);
+                fs.Flush(flushToDisk: true);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+            sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException)
+        {
+            // Klient přerušil spojení, vypršel limit, nebo chyba disku.
+            log.LogInformation("Upload přílohy {AttachmentId} přerušen po {WrittenMb} MB: {Error}", attachment.Id, written >> 20, ex.GetType().Name);
+            var reason = ex is IOException && ex is not Microsoft.AspNetCore.Http.BadHttpRequestException && !ct.IsCancellationRequested
+                ? "Chyba při zápisu na disk serveru." : "Nahrávání bylo přerušeno.";
+            return await FailAsync(attachment, temp, 400, reason);
+        }
+
+        // --- 3) Dokončení ---------------------------------------------------------------------------
+        var final = FinalPath(attachment);
+        try
+        {
+            File.Move(temp, final, overwrite: false); // stejný oddíl → atomické přejmenování
+        }
+        catch (IOException ex)
+        {
+            log.LogError(ex, "Přesun přílohy {AttachmentId} do úložiště selhal", attachment.Id);
+            return await FailAsync(attachment, temp, 500, "Soubor se nepodařilo uložit.");
+        }
+
+        await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            await LockCaseAsync(caseId, CancellationToken.None);
+            await db.Entry(c).ReloadAsync(CancellationToken.None);
+            var current = await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachment.Id, CancellationToken.None);
+            if (current is null || current.Status != AttachmentStatus.Uploading || !CaseAccessService.PcrCanEdit(c))
+            {
+                // Příloha byla mezitím odebrána / uklizena, nebo se případ zamkl – soubor zahodit.
+                await tx.RollbackAsync(CancellationToken.None);
+                TryDelete(final);
+                if (current is not null && current.Status == AttachmentStatus.Uploading)
+                    return await FailAsync(current, temp, 409, "Případ byl mezitím uzamčen.");
+                return new(409, "Příloha byla během nahrávání odebrána.");
+            }
+
+            current.Status = AttachmentStatus.Complete;
+            current.SizeBytes = written;
+            current.Sha256 = sha256;
+            current.ContentType = contentType;
+            current.CompletedAt = time.GetUtcNow();
+            // Do auditu ne původní název (může obsahovat osobní údaje) – jen identifikátor, velikost a otisk.
+            audit.Add(AuditService.Actions.AttachmentUploaded, caseId: caseId, target: $"attachment:{current.Id}",
+                detail: $"size={written}; sha256={sha256}; type={contentType}");
+            await db.SaveChangesAsync(CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+        }
+        return new(201, "Soubor byl nahrán.", attachment.Id);
+    }
+
+    /// <summary>Odebere přílohu rozpracovaného případu (záznam i soubory). Jen pro PČR s právem úprav.</summary>
+    public async Task<UploadResult> RemoveAsync(ClaimsPrincipal user, Guid caseId, Guid attachmentId, CancellationToken ct = default)
+    {
+        var c = await access.FindForPcrAsync(user, caseId, ct: ct);
+        if (c is null)
+            return new(404, "Případ nebyl nalezen.");
+
+        Attachment? a;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            await LockCaseAsync(caseId, ct);
+            await db.Entry(c).ReloadAsync(ct);
+            if (!CaseAccessService.PcrCanEdit(c))
+                return new(409, "Případ už byl odeslán, přílohy nelze odebírat.");
+            a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == attachmentId && x.CaseId == caseId, ct);
+            if (a is null)
+                return new(404, "Příloha nebyla nalezena.");
+            db.Attachments.Remove(a);
+            audit.Add(AuditService.Actions.AttachmentRemoved, caseId: caseId, target: $"attachment:{a.Id}", detail: $"status={a.Status}");
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        // Soubory až po commitu: když smazání selže, zůstane jen osiřelý soubor (úklid), ne záznam bez souboru.
+        TryDelete(FinalPath(a));
+        TryDelete(TempPath(a.Id));
+        return new(200, "Příloha byla odebrána.", a.Id);
+    }
+
+    private Task LockCaseAsync(Guid caseId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
+
+    private async Task<UploadResult> FailAsync(Attachment attachment, string temp, int status, string reason)
+    {
+        TryDelete(temp);
+        try
+        {
+            var current = await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachment.Id, CancellationToken.None);
+            if (current is { Status: AttachmentStatus.Uploading })
+            {
+                current.Status = AttachmentStatus.Failed;
+                current.FailureReason = reason;
+                audit.Add(AuditService.Actions.AttachmentUploadFailed, caseId: current.CaseId, target: $"attachment:{current.Id}", detail: reason,
+                    success: false);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Nepovedený zápis stavu dořeší úklid (visící Uploading → Failed).
+            log.LogError(ex, "Nepodařilo se označit přílohu {AttachmentId} jako selhanou", attachment.Id);
+        }
+        return new(status, reason, attachment.Id);
+    }
+
+    public void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (IOException ex)
+        {
+            log.LogWarning("Soubor {Path} se nepodařilo smazat: {Error}", Path.GetFileName(path), ex.Message);
+        }
+    }
+
+    /// <summary>Původní název jen jako metadata: bez cesty, řídicích znaků a s rozumnou délkou.</summary>
+    public static string? SanitizeFileName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var name = raw.Replace('\\', '/');
+        name = name[(name.LastIndexOf('/') + 1)..];
+        name = new string(name.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        if (name.Length == 0 || name is "." or "..") return null;
+        if (name.Length > 255)
+        {
+            var ext = Path.GetExtension(name);
+            name = name[..(255 - ext.Length)] + ext;
+        }
+        return name;
+    }
+}

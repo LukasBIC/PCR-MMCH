@@ -38,6 +38,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<CaseAccessService>();
+builder.Services.AddScoped<UploadService>();
+builder.Services.AddHostedService<UploadCleanupService>();
 
 // --- Identity ----------------------------------------------------------------------------------
 builder.Services
@@ -163,6 +165,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 
 app.MapStaticAssets().AllowAnonymous();
 app.MapBranding();
+app.MapAttachmentEndpoints();
 app.MapRazorPages().WithStaticAssets();
 
 app.Run();
