@@ -234,6 +234,24 @@ public class NoViewAfterSubmitAppFactory : AppFactory
         new Dictionary<string, string?> { ["Access:PcrCanViewAfterSubmit"] = "false" };
 }
 
+/// <summary>Malé limity uploadu (1 MB na soubor, 2 MB na případ) pro testy limitů.</summary>
+public class SmallLimitsAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Storage:MaxFileSizeMb"] = "1", ["Storage:MaxCaseSizeMb"] = "2",
+    };
+}
+
+/// <summary>Požadavek na volné místo, který nelze splnit – simulace plného disku.</summary>
+public class NoFreeSpaceAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Storage:MinFreeSpaceMb"] = "1000000000",
+    };
+}
+
 /// <summary>Produkční nastavení cookies (Secure) – klient komunikuje přes https.</summary>
 public class SecureCookieAppFactory : AppFactory
 {
