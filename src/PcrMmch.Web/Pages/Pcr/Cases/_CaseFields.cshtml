@@ -1,0 +1,34 @@
+@model PcrMmch.Web.Pages.Pcr.Cases.CaseInput
+@inject TimeProvider Time
+@{
+    var year = AppTime.CurrentYear(Time);
+}
+<div class="form-grid">
+    <div class="field">
+        <label asp-for="CaseNumber">@Html.DisplayNameFor(m => m.CaseNumber) <span class="req">*</span></label>
+        <input asp-for="CaseNumber" placeholder="Číslo jednací PČR" autocomplete="off" maxlength="100" />
+        <span asp-validation-for="CaseNumber" class="field-validation-error"></span>
+    </div>
+    <div class="field">
+        <label asp-for="ShredYear">@Html.DisplayNameFor(m => m.ShredYear) <span class="req">*</span></label>
+        <input asp-for="ShredYear" type="number" min="@year" max="@(year + PcrMmch.Web.Services.CaseRules.MaxYearsAhead)" placeholder="Např. @(year + 5)" inputmode="numeric" />
+        <span asp-validation-for="ShredYear" class="field-validation-error"></span>
+    </div>
+    <div class="field full">
+        <label asp-for="Title">@Html.DisplayNameFor(m => m.Title) <span class="req">*</span></label>
+        <input asp-for="Title" placeholder="Stručný název případu" autocomplete="off" maxlength="300" />
+        <span asp-validation-for="Title" class="field-validation-error"></span>
+    </div>
+    <div class="field full">
+        <label asp-for="OffenderInfo">@Html.DisplayNameFor(m => m.OffenderInfo) <span class="req">*</span></label>
+        <input asp-for="OffenderInfo" placeholder="Identifikace přestupce" autocomplete="off" maxlength="1000" />
+        <span asp-validation-for="OffenderInfo" class="field-validation-error"></span>
+        <small>Osobní údaj – zobrazí se jen oprávněným uživatelům, neposílá se e-mailem ani do logů.</small>
+    </div>
+    <div class="field full">
+        <label asp-for="Description">@Html.DisplayNameFor(m => m.Description)</label>
+        <textarea asp-for="Description" placeholder="Volitelný popis případu" maxlength="4000"></textarea>
+        <span asp-validation-for="Description" class="field-validation-error"></span>
+    </div>
+</div>
+<input type="hidden" asp-for="Version" />

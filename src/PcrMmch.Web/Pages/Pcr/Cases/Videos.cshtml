@@ -1,0 +1,37 @@
+@page "/Pcr/Cases/{id:guid}/Videos"
+@model PcrMmch.Web.Pages.Pcr.Cases.VideosModel
+@{
+    ViewData["Title"] = "Videozáznamy";
+    ViewData["Breadcrumb"] = "Rozpracovaný případ";
+}
+<div class="page-title">
+    <div>
+        <h2>Rozpracovaný případ @Model.Case.CaseNumber</h2>
+        <p class="subtitle">Krok 2 ze 3 · @Model.Case.Title</p>
+    </div>
+</div>
+<div class="wizard">
+    <partial name="_WizardSteps" model="2" />
+    <div class="card form-card">
+        <h3>Videozáznamy k případu</h3>
+        <p class="form-note">Přiložte jeden nebo více videosouborů (MP4, MOV, AVI, MKV). Před odesláním bude každý soubor zkontrolován.</p>
+        <div class="dropzone disabled" aria-disabled="true">
+            @Icons.Get("upload")
+            <b>Nahrávání videí se připravuje</b>
+            <span>Streamované nahrávání s průběhem, kontrolou typu a SHA-256 bude doplněno v dalším kroku vývoje.</span>
+        </div>
+        @if (Model.Attachments.Count == 0)
+        {
+            <p class="empty">K případu zatím nejsou přiloženy žádné videozáznamy.</p>
+        }
+        else
+        {
+            <partial name="_FileList" model="Model.Attachments" />
+        }
+        <div class="hint mt-18"><strong>Integrita přenášených souborů</strong>Systém před odesláním ověří skutečný typ souboru, dokončení nahrávání a kontrolní součet SHA-256. Antivirová kontrola zatím není k dispozici.</div>
+        <div class="form-footer">
+            <a class="btn btn-secondary" asp-page="/Pcr/Cases/Edit" asp-route-id="@Model.Case.Id">@Icons.Get("back") Zpět na údaje</a>
+            <a class="btn btn-primary" asp-page="/Pcr/Cases/Review" asp-route-id="@Model.Case.Id">Pokračovat na rekapitulaci @Icons.Get("arrow")</a>
+        </div>
+    </div>
+</div>

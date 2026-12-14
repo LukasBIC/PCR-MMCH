@@ -1,0 +1,29 @@
+@model IReadOnlyList<Case>
+@inject IOptions<BrandingOptions> BrandingOpts
+@{ var b = BrandingOpts.Value; }
+<div class="table-wrap">
+    <table>
+        <thead>
+        <tr><th>Číslo jednací</th><th>Název případu</th><th>Přestupce</th><th>Rok skartace</th><th>Stav</th><th>Akce</th></tr>
+        </thead>
+        <tbody>
+        @if (Model.Count == 0)
+        {
+            <tr><td colspan="6"><div class="empty">Žádné případy neodpovídají zadání.</div></td></tr>
+        }
+        @foreach (var c in Model)
+        {
+            var draft = c.Status == CaseStatus.Draft;
+            var href = draft ? $"/Pcr/Cases/{c.Id}/Edit" : $"/Pcr/Cases/{c.Id}";
+            <tr>
+                <td><a class="text-link" href="@href">@c.CaseNumber</a><small>@(draft ? "Upraveno " + AppTime.Format(c.UpdatedAt) : "Odesláno " + AppTime.Format(c.Handover?.SubmittedAt))</small></td>
+                <td><strong>@c.Title</strong></td>
+                <td>@c.OffenderInfo</td>
+                <td>@c.ShredYear</td>
+                <td>@CaseDisplay.StatusTag(c, b)</td>
+                <td><a class="btn btn-secondary btn-sm" href="@href">@(draft ? "Pokračovat" : "Náhled") @Icons.Get("arrow")</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

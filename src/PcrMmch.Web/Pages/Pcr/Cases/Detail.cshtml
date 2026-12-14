@@ -1,0 +1,44 @@
+@page "/Pcr/Cases/{id:guid}"
+@model PcrMmch.Web.Pages.Pcr.Cases.DetailModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    var c = Model.Case;
+    ViewData["Title"] = "Detail předání";
+    ViewData["Breadcrumb"] = "Historie předání";
+    var meta = new (string Label, string Value)[]
+    {
+        ("Číslo jednací", c.CaseNumber), ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
+        ("Rok skartace", c.ShredYear.ToString()), ("Předávající organizace", b.SenderName),
+        ("Číslo předání", Model.Handover?.Number ?? "—"),
+        ("Datum a čas předání", AppTime.Format(Model.Handover?.SubmittedAt)),
+        ("Předal", Model.Handover?.SubmittedByName ?? Model.CreatedByName),
+        ($"Převzato {b.RecipientShort}", AppTime.Format(c.ReceivedAt)),
+    };
+}
+<div class="detail-head">
+    <a class="btn btn-secondary btn-sm" asp-page="/Pcr/Cases/Index">@Icons.Get("back") Historie předání</a>
+    <h2>@c.CaseNumber</h2>
+    @CaseDisplay.StatusTag(c, b)
+    <span class="tag gray">@Icons.Get("lock") Pouze ke čtení</span>
+</div>
+<div class="detail-layout">
+    <div class="card">
+        <div class="section-head"><h3>Údaje předání</h3><small>Údaje jsou po odeslání neměnné.</small></div>
+        <div class="detail-fields">
+            @foreach (var m in meta)
+            {
+                <div class="definition"><span>@m.Label</span><span>@m.Value</span></div>
+            }
+        </div>
+    </div>
+    <div class="card detail-side">
+        <div class="body-pad">
+            <h4>Videozáznamy (@Model.Attachments.Count)</h4>
+            <div class="hint warn"><strong>@Icons.Get("lock") Videozáznamy po odeslání nepřístupné</strong>Uživatel @b.SenderShort může prohlížet historii předání a protokol, nikoliv přehrát či stáhnout videozáznamy.</div>
+            <partial name="_FileList" model="Model.Attachments" />
+            <p class="alertline">@Icons.Get("info") Předávací protokol PDF bude dostupný po zprovoznění odeslání.</p>
+        </div>
+    </div>
+</div>

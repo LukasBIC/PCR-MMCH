@@ -66,3 +66,14 @@ body:not(.has-env-bar) .sidebar{min-height:calc(100vh - 5px);height:calc(100vh -
 .mt-0{margin-top:0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
 @media(max-width:620px){.login-page{padding:10px}}
+.stats-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1240px){.stats-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mt-18{margin-top:18px}
+.pcr-banner .btn-secondary{background:#fff;color:#164b96;text-decoration:none}
+a.btn{text-decoration:none}
+.dropzone.disabled{cursor:not-allowed;opacity:.65}
+.dropzone.disabled:hover{background:#f8fbff;border-color:#a9c1e7}
+.danger-zone{margin-top:18px;padding:14px 18px;border:1px solid #f0c9c9;border-radius:11px;background:#fff;font-size:13px;color:var(--muted)}
+.danger-zone summary{cursor:pointer;color:var(--red);font-weight:750}
+.danger-zone form{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.empty{margin:0}

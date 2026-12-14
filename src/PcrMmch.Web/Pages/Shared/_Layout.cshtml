@@ -14,6 +14,7 @@
     var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
     var nav = Navigation.For(role, b);
     var currentPath = Context.Request.Path.Value ?? "/";
+    var activeItem = Navigation.Active(nav, currentPath);
     var mustChange = user.HasClaim(AppClaims.MustChangePassword, "1");
 }
 <!DOCTYPE html>
@@ -56,7 +57,7 @@
             {
                 foreach (var item in nav)
                 {
-                    var active = item.IsActive(currentPath);
+                    var active = item == activeItem;
                     <a href="@item.Href" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)">@Icons.Get(item.Icon)<span>@item.Label</span></a>
                 }
             }
@@ -84,6 +85,10 @@
             </div>
         </header>
         <main class="content" id="content">
+            @if (TempData["Message"] is string message)
+            {
+                <div class="alert alert-success" role="status">@message</div>
+            }
             @RenderBody()
         </main>
     </div>

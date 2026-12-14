@@ -2,15 +2,22 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
+using PcrMmch.Web.Services;
 
 namespace PcrMmch.Web.Pages;
 
 /// <summary>Rozcestník podle role. Funkce případů přibudou v dalších krocích (CLAUDE.md bod 7.4–7.8).</summary>
-public class IndexModel(AppDbContext db) : PageModel
+public class IndexModel(AppDbContext db, CaseAccessService access) : PageModel
 {
     public string? Role { get; private set; }
     public Dictionary<string, int> UsersByRole { get; private set; } = [];
     public int ActiveUsers { get; private set; }
+
+    // PČR – počty a poslední případy v rozsahu viditelnosti uživatele.
+    public int Drafts { get; private set; }
+    public int Submitted { get; private set; }
+    public int Received { get; private set; }
+    public IReadOnlyList<Case> RecentCases { get; private set; } = [];
 
     public async Task OnGetAsync()
     {
@@ -24,6 +31,15 @@ public class IndexModel(AppDbContext db) : PageModel
                                  select new { g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.Key!, x => x.Count);
             ActiveUsers = await db.Users.CountAsync(u => u.IsActive);
+        }
+        else if (Role == Roles.Pcr)
+        {
+            var visible = access.VisibleToPcr(User);
+            var counts = await visible.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+            Drafts = counts.Where(x => x.Key == CaseStatus.Draft).Sum(x => x.Count);
+            Submitted = counts.Where(x => x.Key == CaseStatus.Submitted).Sum(x => x.Count);
+            Received = counts.Where(x => x.Key == CaseStatus.Received).Sum(x => x.Count);
+            RecentCases = await visible.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(10).AsNoTracking().ToListAsync();
         }
     }
 }
