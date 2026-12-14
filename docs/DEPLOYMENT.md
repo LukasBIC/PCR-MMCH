@@ -28,7 +28,8 @@ deploy/build-image.sh            # vytvoří pcr-mmch:git-<revize> a vypíše ho
 ```bash
 cd /opt/pcr-mmch/deploy
 cp .env.example .env && chmod 600 .env
-# v .env nastavit APP_IMAGE, POSTGRES_PASSWORD (openssl rand -hex 32), APP_ALLOWED_HOSTS, APP_PUBLIC_URL
+# v .env nastavit APP_IMAGE, POSTGRES_PASSWORD a APP_DB_PASSWORD (každé zvlášť: openssl rand -hex 32),
+# APP_ALLOWED_HOSTS, APP_PUBLIC_URL, NOTIFY_RECIPIENTS, NOTIFY_SECURITY_RECIPIENTS
 docker compose config -q && echo OK
 ```
 
@@ -36,7 +37,7 @@ docker compose config -q && echo OK
 
 ```bash
 cd /opt/pcr-mmch/deploy
-docker compose run --rm app migrate
+docker compose run --rm migrate                               # migrace + aplikační DB role pcrmmch_app
 docker compose run --rm app create-admin --username <jmeno>   # dočasné heslo se zobrazí jen jednou
 docker compose up -d
 docker compose ps                                             # app i db „healthy“
@@ -53,6 +54,8 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
   („request is not an SSL request“) – to je záměr. Klienti přistupují přes Apache s HTTPS, který posílá
   `X-Forwarded-Proto: https`. Tyto hlavičky aplikace přijímá jen od brány Docker sítě (`DOCKER_GATEWAY`).
 - Migrace se při startu nespouští; bez nich hlásí `/health/ready` 503 a kontejner je `unhealthy`.
+  Spouští je jen služba `migrate` (profil `tools`), jediná vedle `db`, která zná heslo vlastníka schématu.
+  Aplikace běží pod omezenou rolí `pcrmmch_app` (viz OPERATIONS.md → Databázové role).
 - Aktualizace: viz OPERATIONS.md (nový tag → `APP_IMAGE` v `.env` → záloha → `migrate` → `up -d`).
   Návrat na starší image nevrací schéma databáze.
 - Logy kontejnerů se rotují (10 × 20 MB).

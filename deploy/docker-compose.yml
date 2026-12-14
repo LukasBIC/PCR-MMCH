@@ -1,6 +1,6 @@
 # Produkční / serverové nasazení. Spouští se: server jako vyvojar, v adresáři /opt/pcr-mmch/deploy.
 #   docker compose config                         # kontrola konfigurace
-#   docker compose run --rm app migrate           # explicitní migrace (při startu se neprovádí)
+#   docker compose run --rm migrate               # explicitní migrace + aplikační DB role (při startu se neprovádí)
 #   docker compose run --rm app create-admin --username admin
 #   docker compose up -d
 # Proměnné se čtou z deploy/.env (vzor .env.example; skutečný .env nikdy do Gitu).
@@ -10,6 +10,10 @@ name: ${COMPOSE_PROJECT_NAME:-pcr-mmch}
 x-logging: &logging
   driver: json-file
   options: { max-size: "20m", max-file: "10" }
+
+# Aplikace se k DB připojuje jako omezená role (N2) – nevlastní tabulky, nemůže měnit schéma ani vypnout triggery.
+# Heslo vlastníka (POSTGRES_PASSWORD) zná jen db a jednorázová služba migrate.
+x-app-db: &app-db "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch_app;Password=${APP_DB_PASSWORD:?Nastavte APP_DB_PASSWORD v .env};Gss Encryption Mode=Disable"
 
 services:
   db:
@@ -41,7 +45,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+      ConnectionStrings__Default: *app-db
       AllowedHosts: ${APP_ALLOWED_HOSTS:?Nastavte APP_ALLOWED_HOSTS}
       # X-Forwarded-* přijímat jen od brány Docker sítě (tudy přichází Apache přes publikovaný port).
       Security__TrustedProxyNetworks__0: ${DOCKER_GATEWAY:-172.30.80.1}/32
@@ -74,6 +78,30 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 30s
+    logging: *logging
+
+  # Jednorázově: docker compose run --rm migrate  (profil tools – `up -d` ji nespouští).
+  # Migrace pod vlastníkem schématu, pak založení/aktualizace role pcrmmch_app, jejího hesla a oprávnění.
+  migrate:
+    image: ${APP_IMAGE:?Nastavte APP_IMAGE na konkrétní tag nebo digest}
+    profiles: [tools]
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Owner: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+      ConnectionStrings__Default: *app-db
+      Database__AppRole: pcrmmch_app
+      Database__AppRolePassword: ${APP_DB_PASSWORD}
+    networks: [backend]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     logging: *logging
 
 networks:

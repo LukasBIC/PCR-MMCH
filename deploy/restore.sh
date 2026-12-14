@@ -4,7 +4,7 @@
 #   ./restore.sh /srv/pcr-mmch/backups/pcr-mmch-20261214-020000
 # Jiný Compose projekt (např. testovací obnova): COMPOSE="docker compose -p pcr-mmch-obnova --env-file obnova.env -f docker-compose.yml" ./restore.sh ZALOHA
 # Postup: ověření SHA256SUMS → start DB → kontrola prázdné DB → pg_restore → rozbalení souborů →
-#         migrate (novější image) → verify-storage → start aplikace.
+#         migrate (novější image; vždy aplikační DB role a granty) → verify-storage → start aplikace.
 set -euo pipefail
 src="${1:?Použití: restore.sh <adresář zálohy>}"
 compose=${COMPOSE:-docker compose}
@@ -28,13 +28,13 @@ if [ "${files//[[:space:]]/}" != "0" ]; then
 fi
 
 echo "4/7 Obnova databáze"
-$compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error --single-transaction' < "$src/db.dump"
+$compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-privileges --exit-on-error --single-transaction' < "$src/db.dump"
 
 echo "5/7 Obnova souborů"
 $compose run --rm --no-deps -T --entrypoint tar app -C /data -xf - < "$src/data.tar"
 
 echo "6/7 Migrace a kontrola úložiště"
-$compose run --rm app migrate
+$compose run --rm migrate   # migrace + aplikační role a její oprávnění (granty se ze zálohy neobnovují)
 $compose run --rm app verify-storage || { echo "verify-storage hlásí problémy – aplikace se nespouští, zkontrolujte výpis." >&2; exit 5; }
 
 echo "7/7 Start aplikace"

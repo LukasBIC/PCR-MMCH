@@ -40,7 +40,7 @@ Vývojové prostředí je samostatný Compose projekt `pcr-mmch-dev` s vlastním
 
 | Příkaz | Účel |
 |---|---|
-| `migrate` | aplikuje migrace a založí role (při startu se migrace nespouští) |
+| `migrate` | aplikuje migrace (pod `ConnectionStrings:Owner`), nastaví aplikační DB roli (`Database:AppRole`) a založí role uživatelů; při startu se migrace nespouští |
 | `create-admin --username X [--name ..] [--email ..]` | administrátor s náhodným dočasným heslem (vypíše se jednou) |
 | `create-user --username X --role Pcr\|Mmch` | provizorní zakládání uživatelů, než bude správa v UI |
 | `healthcheck` | pro Docker HEALTHCHECK (GET /health/ready) |

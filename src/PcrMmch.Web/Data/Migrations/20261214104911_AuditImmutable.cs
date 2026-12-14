@@ -6,8 +6,8 @@ namespace PcrMmch.Web.Data.Migrations
 {
     /// <summary>
     /// Auditní tabulka je jen pro zápis: trigger odmítne UPDATE, DELETE i TRUNCATE.
-    /// Pozn.: vlastník tabulky může trigger vypnout. Plné oddělení vyžaduje, aby aplikace běžela
-    /// pod jinou DB rolí než migrace (viz docs/OTEVRENE_OTAZKY.md).
+    /// Pozn.: vlastník tabulky může trigger vypnout, proto aplikace běží pod jinou DB rolí než migrace
+    /// a na audit má jen SELECT/INSERT (viz Data/DatabaseRoles.cs).
     /// </summary>
     public partial class AuditImmutable : Migration
     {

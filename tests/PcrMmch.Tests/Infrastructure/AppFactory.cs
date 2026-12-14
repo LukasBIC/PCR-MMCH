@@ -33,6 +33,15 @@ public sealed class TestDatabase
         ConnectionString = new NpgsqlConnectionStringBuilder(AdminConnection) { Database = _name }.ToString();
     }
 
+    /// <summary>Příkaz pod administrátorem testovacího serveru (mimo testovací databázi).</summary>
+    public async Task AdminExecuteAsync(string sql)
+    {
+        await using var c = new NpgsqlConnection(AdminConnection);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task DropAsync()
     {
         NpgsqlConnection.ClearAllPools();
@@ -81,9 +90,13 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await Db.DropAsync();
+        await AfterDropAsync();
         if (Directory.Exists(StorageRoot))
             Directory.Delete(StorageRoot, recursive: true);
     }
+
+    /// <summary>Úklid po smazání databáze (např. role na úrovni clusteru).</summary>
+    protected virtual Task AfterDropAsync() => Task.CompletedTask;
 
     public HttpClient CreateBrowser(string baseAddress = "http://localhost") =>
         CreateClient(new WebApplicationFactoryClientOptions
@@ -410,3 +423,32 @@ public class SecurityNoticeAppFactory : AppFactory
         ["Notifications:SecurityRecipients:0"] = "vedouci-mmch@example.invalid; bezpecnost@example.invalid",
     };
 }
+
+/// <summary>
+/// N2: migrate běží pod vlastníkem schématu (ConnectionStrings:Owner), aplikace pod samostatnou rolí bez vlastnictví.
+/// Role je na úrovni clusteru, proto má unikátní jméno a po testech se smaže.
+/// </summary>
+public class SeparateDbRoleAppFactory : AppFactory
+{
+    public string AppRole { get; } = "t_app_" + Guid.NewGuid().ToString("N")[..12];
+    public string AppRolePassword { get; } = "Test-" + Guid.NewGuid().ToString("N");
+
+    public string AppConnectionString => new Npgsql.NpgsqlConnectionStringBuilder(Db.ConnectionString)
+        { Username = AppRole, Password = AppRolePassword }.ToString();
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("ConnectionStrings:Owner", Db.ConnectionString);
+        builder.UseSetting("ConnectionStrings:Default", AppConnectionString);
+        builder.UseSetting("Database:AppRole", AppRole);
+        builder.UseSetting("Database:AppRolePassword", AppRolePassword);
+    }
+
+    protected override async Task AfterDropAsync()
+    {
+        Npgsql.NpgsqlConnection.ClearAllPools();
+        await Db.AdminExecuteAsync($"DROP ROLE IF EXISTS \"{AppRole}\"");
+    }
+}
+

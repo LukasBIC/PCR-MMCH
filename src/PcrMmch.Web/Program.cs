@@ -34,6 +34,7 @@ StorageInitializer.EnsureDirectories(storage);
 var connectionString = cfg.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Chybí ConnectionStrings:Default (proměnná ConnectionStrings__Default).");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+builder.Services.Configure<DatabaseOptions>(cfg.GetSection(DatabaseOptions.Section));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<AuditThrottle>();
 builder.Services.AddLoginRateLimiting(security);

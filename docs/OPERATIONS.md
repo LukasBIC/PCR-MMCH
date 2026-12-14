@@ -98,7 +98,7 @@ cd /opt/pcr-mmch && git fetch && git checkout vX.Y.Z      # server jako vyvojar
 deploy/build-image.sh                                     # vypíše APP_IMAGE=pcr-mmch:git-<revize>
 cd deploy && nano .env                                    # nastavit APP_IMAGE
 # server jako root: cd /opt/pcr-mmch/deploy && STOP_APP=1 ./backup.sh /srv/pcr-mmch/backups
-dc run --rm app migrate
+dc run --rm migrate
 dc up -d
 dc ps && curl -s http://127.0.0.1:8080/health/live        # kontrola verze
 ```
@@ -112,6 +112,21 @@ Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak o
 - Členství ve skupině `docker` = práva roota; přidělovat jen správcům.
 - PostgreSQL není publikovaný; přístup pro diagnostiku jen přes `dc exec db psql -U pcrmmch pcrmmch`
   (pouze čtení, žádné ruční změny dat – audit a předání jsou chráněné triggery).
+
+### Databázové role
+
+| Role | Kdo ji používá | Oprávnění |
+|---|---|---|
+| `pcrmmch` (vlastník, `POSTGRES_PASSWORD`) | `db`, jednorázová služba `migrate`, zálohy (`pg_dump`) | vlastní schéma a tabulky |
+| `pcrmmch_app` (`APP_DB_PASSWORD`) | aplikace (`app`, `create-admin`, `verify-storage` …) | SELECT/INSERT/UPDATE/DELETE; `audit_events` jen SELECT/INSERT; `handovers` bez DELETE; historie migrací jen SELECT; žádné vlastnictví |
+
+Aplikace tak nemůže vypnout triggery ani měnit schéma – ani při zneužití. `dc run --rm migrate` roli
+založí, nastaví jí heslo z `APP_DB_PASSWORD` a znovu přidělí oprávnění (i k novým tabulkám).
+
+- **Přechod existující instalace (≤ 0.2.0):** do `.env` doplnit `APP_DB_PASSWORD` (`openssl rand -hex 32`),
+  nasadit nový image a spustit `dc run --rm migrate` **před** `dc up -d`.
+- **Změna hesla aplikační role:** změnit `APP_DB_PASSWORD` v `.env`, `dc run --rm migrate`, `dc up -d app`.
+- Granty se ze zálohy neobnovují (`pg_restore --no-privileges`); po obnově je nastaví `migrate` v `restore.sh`.
 
 Užitečné dotazy (jen čtení; stavy se ukládají jako čísla podle výčtů v `src/PcrMmch.Web/Domain/Entities.cs`):
 
@@ -127,4 +142,3 @@ select action, count(*) from audit_events where at > now() - interval '1 day' gr
   magických bajtů ji nenahrazují. MMCH by měla stažená videa otevírat jen na stanicích s aktuálním antivirem.
 - Cíl záloh mimo server a RTO/RPO (otázka 7), HTTPS certifikát a jeho obnova (otázka 5), SMTP (otázka 4),
   firewall a síťový přístup klientů (otázka 9).
-- Oddělení DB rolí (aplikace vs. vlastník schématu) – viz docs/OTEVRENE_OTAZKY.md.

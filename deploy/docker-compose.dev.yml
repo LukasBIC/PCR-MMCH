@@ -13,10 +13,11 @@ x-app: &app
     args:
       GIT_REVISION: dev
   image: pcr-mmch:dev
-  environment:
+  environment: &app-env
     ASPNETCORE_ENVIRONMENT: Development
-    # Vývojové heslo k nepublikované DB se syntetickými daty – není to tajemství.
-    ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=dev-only-synthetic;Gss Encryption Mode=Disable"
+    # Vývojová hesla k nepublikované DB se syntetickými daty – nejsou to tajemství.
+    # Aplikace běží jako omezená role pcrmmch_app (N2); vlastníka používá jen služba migrate.
+    ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch_app;Password=dev-app-only-synthetic;Gss Encryption Mode=Disable"
     AllowedHosts: "localhost;127.0.0.1"
     Security__TrustedProxyNetworks__0: 172.30.81.1/32
     Security__RequireHttpsCookies: "false"
@@ -59,6 +60,11 @@ services:
     <<: *app
     command: ["migrate"]
     restart: "no"
+    environment:
+      <<: *app-env
+      ConnectionStrings__Owner: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=dev-only-synthetic;Gss Encryption Mode=Disable"
+      Database__AppRole: pcrmmch_app
+      Database__AppRolePassword: dev-app-only-synthetic
     depends_on:
       db:
         condition: service_healthy

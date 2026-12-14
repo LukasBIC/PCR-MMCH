@@ -49,17 +49,7 @@ public static class CliCommands
         switch (args[0])
         {
             case "migrate":
-            {
-                var db = sp.GetRequiredService<AppDbContext>();
-                var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
-                await stdout.WriteLineAsync(pending.Count == 0
-                    ? "Databáze je aktuální, žádné migrace k aplikaci."
-                    : $"Aplikuji migrace: {string.Join(", ", pending)}");
-                await db.Database.MigrateAsync();
-                await SeedRolesAsync(sp);
-                await stdout.WriteLineAsync("Hotovo.");
-                return 0;
-            }
+                return await MigrateAsync(sp, stdout, stderr);
             case "create-admin":
                 return await CreateUserAsync(sp, args, Roles.Admin, stdout, stderr);
             case "create-user":
@@ -104,6 +94,65 @@ public static class CliCommands
                 await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
         }
+    }
+
+    /// <summary>
+    /// Migrace pod vlastníkem schématu (ConnectionStrings:Owner, jinak Default), pak aplikační DB role a granty
+    /// (Database:AppRole, N2) a nakonec aplikační role uživatelů – ty už přes připojení aplikace.
+    /// </summary>
+    private static async Task<int> MigrateAsync(IServiceProvider sp, TextWriter stdout, TextWriter stderr)
+    {
+        var cfg = sp.GetRequiredService<IConfiguration>();
+        var ownerCs = cfg.GetConnectionString("Owner");
+        var appCs = cfg.GetConnectionString("Default")!;
+        var dbo = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.DatabaseOptions>>().Value;
+        var appRole = string.IsNullOrWhiteSpace(dbo.AppRole) ? null : dbo.AppRole.Trim();
+
+        if (appRole is not null)
+        {
+            if (string.IsNullOrWhiteSpace(ownerCs))
+            {
+                await stderr.WriteLineAsync("Database:AppRole je nastavená, ale chybí ConnectionStrings:Owner (připojení vlastníka schématu).");
+                return 2;
+            }
+            if (!DatabaseRoles.IsValidRoleName(appRole) || string.IsNullOrEmpty(dbo.AppRolePassword))
+            {
+                await stderr.WriteLineAsync("Neplatné Database:AppRole (a–z, 0–9, _) nebo chybí Database:AppRolePassword.");
+                return 2;
+            }
+            if (!string.Equals(new Npgsql.NpgsqlConnectionStringBuilder(appCs).Username, appRole, StringComparison.Ordinal))
+            {
+                await stderr.WriteLineAsync($"ConnectionStrings:Default se nepřipojuje jako aplikační role '{appRole}'.");
+                return 2;
+            }
+        }
+
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(string.IsNullOrWhiteSpace(ownerCs) ? appCs : ownerCs).Options;
+        await using (var owner = new AppDbContext(options))
+        {
+            var pending = (await owner.Database.GetPendingMigrationsAsync()).ToList();
+            await stdout.WriteLineAsync(pending.Count == 0
+                ? "Databáze je aktuální, žádné migrace k aplikaci."
+                : $"Aplikuji migrace: {string.Join(", ", pending)}");
+            await owner.Database.MigrateAsync();
+        }
+        if (appRole is not null)
+        {
+            try
+            {
+                await DatabaseRoles.ApplyAsync(ownerCs!, appRole, dbo.AppRolePassword!);
+            }
+            catch (Npgsql.PostgresException ex)
+            {
+                await stderr.WriteLineAsync("Nastavení aplikační role selhalo: " + ex.MessageText);
+                return 7;
+            }
+            Npgsql.NpgsqlConnection.ClearAllPools(); // případné staré heslo v poolu
+            await stdout.WriteLineAsync($"Aplikační role '{appRole}' a její oprávnění nastaveny.");
+        }
+        await SeedRolesAsync(sp);
+        await stdout.WriteLineAsync("Hotovo.");
+        return 0;
     }
 
     private static async Task<int> CreateUserAsync(IServiceProvider sp, string[] args, string role, TextWriter stdout, TextWriter stderr)

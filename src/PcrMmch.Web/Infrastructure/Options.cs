@@ -139,3 +139,18 @@ public class SecurityOptions
     /// <summary>Vyžadovat Secure cookie (za HTTPS proxy true).</summary>
     public bool RequireHttpsCookies { get; set; } = true;
 }
+
+/// <summary>
+/// Oddělení databázových rolí (N2). Používá jen příkaz <c>migrate</c>, který běží s ConnectionStrings:Owner
+/// (vlastník schématu); aplikace se připojuje přes ConnectionStrings:Default jako <see cref="AppRole"/>.
+/// Bez AppRole migrate role nespravuje (vývoj/testy s jedním účtem).
+/// </summary>
+public class DatabaseOptions
+{
+    public const string Section = "Database";
+    /// <summary>Jméno aplikační role, např. pcrmmch_app.</summary>
+    public string? AppRole { get; set; }
+    /// <summary>Heslo aplikační role – nastaví se při každém migrate (tím se dá i rotovat).</summary>
+    public string? AppRolePassword { get; set; }
+}
+
