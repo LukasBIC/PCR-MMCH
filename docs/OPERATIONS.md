@@ -51,6 +51,16 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - První administrátor: `dc run --rm app create-admin --username <jmeno>`. Aplikace nedovolí deaktivovat
   posledního aktivního administrátora ani odebrat roli sám sobě.
 - Odchod pracovníka: účet **deaktivovat** (nemazat) – zůstane vazba v auditu a v předáních.
+- **Bezpečnostní avíza:** administrátor nemá přístup k obsahu případů, ale mohl by si založit účet MMCH nebo
+  resetovat heslo cizího účtu. Proto každé založení účtu (web i `create-admin`/`create-user`), reset hesla
+  a změna role jde e-mailem na `NOTIFY_SECURITY_RECIPIENTS` (vedoucí MMCH / bezpečnost) – bez hesla
+  a bez údajů o případech. Stejné akce ukazuje přehled administrátora v sekci „Bezpečnostně významné změny
+  účtů“; bez nastavených příjemců tam svítí upozornění a avíza se ve frontě označí jako selhaná.
+  Příjemce avíz by měl neočekávanou změnu ověřit (audit, telefonicky u správce).
+- Limity přihlášení: nejvýš `Security:LoginAttemptsPerWindow` (20) pokusů za `Security:LoginWindowSeconds`
+  (60 s) z jedné IP adresy, pak HTTP 429 (audit „Překročen limit pokusů o přihlášení“, jednou za okno).
+  Klienti za společným NATem sdílejí limit – při potížích zvýšit. Relace končí po 30 min nečinnosti
+  a nejpozději po `Security:SessionAbsoluteHours` (10 h) od přihlášení heslem.
 
 ## Fronta avíz
 
@@ -58,6 +68,8 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   odstranění příčiny znovu zařadit tlačítkem „Zkusit znovu“ (doplní aktuální příjemce z konfigurace).
 - Předání nezávisí na doručení avíza – MMCH vidí nové případy v přehledu i bez e-mailu.
 - Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
+- Druhy avíz (`outbox_emails.kind`): 0 = nové předání (`NOTIFY_RECIPIENTS`), 1 = bezpečnostní avízo
+  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`).
 
 ## Kontrola úložiště
 

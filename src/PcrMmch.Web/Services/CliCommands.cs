@@ -145,6 +145,8 @@ public static class CliCommands
             return 5;
         }
         await users.AddToRoleAsync(user, role);
+        sp.GetRequiredService<Mail.OutboxService>().EnqueueSecurityNotice(
+            role == Roles.Admin ? "založení účtu administrátora" : "založení účtu", username, $"role {role}", "cli", "příkazová řádka na serveru");
         await sp.GetRequiredService<AuditService>().WriteAsync(
             role == Roles.Admin ? AuditService.Actions.AdminBootstrapped : AuditService.Actions.UserCreated,
             target: username, detail: $"role={role}; zdroj=cli", userName: "cli");

@@ -22,6 +22,7 @@ x-app: &app
     Security__RequireHttpsCookies: "false"
     Notifications__PublicBaseUrl: http://127.0.0.1:8081
     Notifications__Recipients__0: mmch-avizo@example.invalid
+    Notifications__SecurityRecipients__0: bezpecnost-avizo@example.invalid
     Smtp__Mode: Smtp
     Smtp__Host: mailpit
     Smtp__Port: "1025"

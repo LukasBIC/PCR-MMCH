@@ -401,3 +401,12 @@ public class FreeSpaceAppFactory : AppFactory
         });
     }
 }
+
+/// <summary>Nastavení příjemci bezpečnostních avíz (S1).</summary>
+public class SecurityNoticeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Notifications:SecurityRecipients:0"] = "vedouci-mmch@example.invalid; bezpecnost@example.invalid",
+    };
+}

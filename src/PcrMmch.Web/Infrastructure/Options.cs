@@ -76,6 +76,11 @@ public class NotificationOptions
     public const string Section = "Notifications";
     /// <summary>Příjemci avíza o novém předání (adresy MMCH).</summary>
     public string[] Recipients { get; set; } = [];
+    /// <summary>
+    /// Příjemci bezpečnostních avíz (vedoucí MMCH, bezpečnost): založení účtu, reset hesla, změna role.
+    /// Avízo neobsahuje heslo ani údaje o případech.
+    /// </summary>
+    public string[] SecurityRecipients { get; set; } = [];
     /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
     public string? PublicBaseUrl { get; set; }
     public int MaxAttempts { get; set; } = 20;
