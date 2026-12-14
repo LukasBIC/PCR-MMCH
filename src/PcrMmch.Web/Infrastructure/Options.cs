@@ -1,0 +1,117 @@
+namespace PcrMmch.Web.Infrastructure;
+
+/// <summary>Vzhled a názvy organizací – mění se pro jiné město bez zásahu do kódu.</summary>
+public class BrandingOptions
+{
+    public const string Section = "Branding";
+    public string CityName { get; set; } = "Chomutov";
+    public string RecipientName { get; set; } = "Magistrát města Chomutova";
+    public string RecipientShort { get; set; } = "MMCH";
+    public string LegalEntity { get; set; } = "Statutární město Chomutov";
+    public string SenderName { get; set; } = "Policie České republiky";
+    public string SenderShort { get; set; } = "PČR";
+    /// <summary>Cesta k logu (SVG/PNG) na disku. Prázdné = neutrální piktogram.</summary>
+    public string? LogoPath { get; set; }
+    public string NetworkLabel { get; set; } = "Privátní síť MAN";
+    public BrandColors Colors { get; set; } = new();
+}
+
+public class BrandColors
+{
+    public string Primary { get; set; } = "#5186AA";
+    public string PrimaryStrong { get; set; } = "#215B7C";
+    public string Dark { get; set; } = "#1B4963";
+    public string Light { get; set; } = "#B6D5E9";
+    public string Lime { get; set; } = "#C8D200";
+    public string Orange { get; set; } = "#F29400";
+}
+
+public class StorageOptions
+{
+    public const string Section = "Storage";
+    /// <summary>Kořen trvalých dat (přílohy, protokoly, klíče). V kontejneru /data.</summary>
+    public string Root { get; set; } = "/data";
+    /// <summary>Maximální velikost jednoho souboru v MB.</summary>
+    public long MaxFileSizeMb { get; set; } = 4096;
+    /// <summary>Maximální součet velikostí příloh jednoho případu v MB.</summary>
+    public long MaxCaseSizeMb { get; set; } = 16384;
+    /// <summary>Minimální volné místo, které musí po nahrání zůstat (MB).</summary>
+    public long MinFreeSpaceMb { get; set; } = 5120;
+    public string[] AllowedExtensions { get; set; } = [".mp4", ".mov", ".avi", ".mkv"];
+    /// <summary>Nedokončené uploady starší než tento počet hodin se uklízí.</summary>
+    public int StaleUploadHours { get; set; } = 24;
+
+    public string FilesDir => Path.Combine(Root, "files");
+    public string ProtocolsDir => Path.Combine(Root, "protocols");
+    public string TempDir => Path.Combine(Root, "tmp");
+    public string KeysDir => Path.Combine(Root, "keys");
+    public string MailDropDir => Path.Combine(Root, "maildrop");
+}
+
+/// <summary>Pravidla přístupu. Výchozí hodnoty jsou restriktivní; konečné nastavení musí potvrdit zadavatel.</summary>
+public class AccessOptions
+{
+    public const string Section = "Access";
+    /// <summary>
+    /// "Own" = uživatel PČR vidí jen případy, které sám založil.
+    /// "Organization" = vidí všechny případy PČR.
+    /// </summary>
+    public string PcrVisibility { get; set; } = "Own";
+    /// <summary>Smí PČR po odeslání číst metadata a protokol (bez videí)?</summary>
+    public bool PcrCanViewAfterSubmit { get; set; } = true;
+    public bool PcrVisibilityIsOrganization => string.Equals(PcrVisibility, "Organization", StringComparison.OrdinalIgnoreCase);
+}
+
+public class NotificationOptions
+{
+    public const string Section = "Notifications";
+    /// <summary>Příjemci avíza o novém předání (adresy MMCH).</summary>
+    public string[] Recipients { get; set; } = [];
+    /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
+    public string? PublicBaseUrl { get; set; }
+    public int MaxAttempts { get; set; } = 20;
+}
+
+public class SmtpOptions
+{
+    public const string Section = "Smtp";
+    /// <summary>"Smtp" = odesílat přes SMTP server, "Pickup" = ukládat .eml do adresáře (vývoj/test), "None" = jen fronta.</summary>
+    public string Mode { get; set; } = "None";
+    public string? Host { get; set; }
+    public int Port { get; set; } = 25;
+    /// <summary>"None", "StartTls", "SslOnConnect", "Auto"</summary>
+    public string Security { get; set; } = "StartTls";
+    public string? UserName { get; set; }
+    public string? Password { get; set; }
+    public string From { get; set; } = "noreply@example.invalid";
+    public string FromName { get; set; } = "Předávání videozáznamů";
+}
+
+public class RetentionOptions
+{
+    public const string Section = "Retention";
+    /// <summary>
+    /// Kdy se případ stává kandidátem výmazu vzhledem k roku skartace:
+    /// "AfterShredYear" = od 1. 1. roku následujícího po roku skartace,
+    /// "StartOfShredYear" = od 1. 1. roku skartace.
+    /// PRAVIDLO NENÍ SCHVÁLENO – viz docs/OTEVRENE_OTAZKY.md.
+    /// </summary>
+    public string EligibleFrom { get; set; } = "AfterShredYear";
+    /// <summary>Automatický výmaz. Musí zůstat vypnutý do stanovení pravidla.</summary>
+    public bool AutoPurgeEnabled { get; set; }
+    /// <summary>Ruční výmaz administrátorem z obrazovky skartace.</summary>
+    public bool ManualPurgeEnabled { get; set; }
+    public bool IncludeNotReceived { get; set; }
+}
+
+public class SecurityOptions
+{
+    public const string Section = "Security";
+    public int SessionIdleMinutes { get; set; } = 30;
+    public int MaxFailedLogins { get; set; } = 5;
+    public int LockoutMinutes { get; set; } = 15;
+    /// <summary>Sítě/proxy, ze kterých se přijímají X-Forwarded-* hlavičky (CIDR).</summary>
+    public string[] TrustedProxyNetworks { get; set; } = ["127.0.0.1/32", "::1/128"];
+    /// <summary>Vyžadovat Secure cookie (za HTTPS proxy true).</summary>
+    public bool RequireHttpsCookies { get; set; } = true;
+}
