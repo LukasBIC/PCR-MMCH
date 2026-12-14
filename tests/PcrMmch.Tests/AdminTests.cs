@@ -31,7 +31,9 @@ public static class AdminHelpers
         return (await app.GetCaseAsync(c.Id))!;
     }
 
-    public static string? Secret(string html) => Regex.Match(html, "<div class=\"secret mono\">([^<]+)</div>") is { Success: true } m ? m.Groups[1].Value : null;
+    /// <summary>Dočasné heslo ze stránky (Razor kóduje znaky jako + do HTML entit, prohlížeč je zobrazí správně).</summary>
+    public static string? Secret(string html) =>
+        Regex.Match(html, "<div class=\"secret mono\">([^<]+)</div>") is { Success: true } m ? WebUtility.HtmlDecode(m.Groups[1].Value) : null;
 }
 
 public class AdminAccessTests(AppFactory app) : IClassFixture<AppFactory>
