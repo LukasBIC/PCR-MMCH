@@ -160,7 +160,15 @@ app.UseAuthentication();
 app.UseForcePasswordChange();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+    // Verze bez dalších detailů (endpoint je anonymní).
+    ResponseWriter = (ctx, report) => ctx.Response.WriteAsJsonAsync(new
+    {
+        status = report.Status.ToString(), version = AppVersion.Version, revision = AppVersion.Revision, display = AppVersion.Display,
+    }),
+}).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = c => c.Tags.Contains("ready"),

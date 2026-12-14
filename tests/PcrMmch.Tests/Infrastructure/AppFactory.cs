@@ -271,6 +271,15 @@ public class MailPickupAppFactory : AppFactory
     };
 }
 
+/// <summary>Copyright jiného města (konfigurovatelnost patičky).</summary>
+public class OtherCityAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Branding:Copyright"] = "© Syntetické město 2027",
+    };
+}
+
 /// <summary>Ruční výmaz povolen (výchozí je vypnutý).</summary>
 public class ManualPurgeAppFactory : AppFactory
 {

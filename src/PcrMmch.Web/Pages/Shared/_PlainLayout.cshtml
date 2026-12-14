@@ -18,6 +18,10 @@
 }
 <div class="login-page">
     @RenderBody()
+    @if (ViewData["FooterInPanel"] is not true)
+    {
+        <footer class="plain-footer"><partial name="_AppFooter" /></footer>
+    }
 </div>
 </body>
 </html>

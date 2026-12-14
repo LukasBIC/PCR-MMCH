@@ -3,6 +3,7 @@
 @inject IOptions<BrandingOptions> BrandingOpts
 @{
     Layout = "_PlainLayout";
+    ViewData["FooterInPanel"] = true;
     ViewData["Title"] = "Přihlášení";
     var b = BrandingOpts.Value;
 }
@@ -13,7 +14,10 @@
             <h2>Bezpečné předávání<br>videozáznamů</h2>
             <p>Jednotný a dohledatelný proces předání mezi organizacemi @b.SenderName a @b.RecipientName.</p>
         </div>
-        <span class="login-brand">@b.SenderShort ↔ @b.RecipientShort · @b.NetworkLabel</span>
+        <div>
+            <span class="login-brand">@b.SenderShort ↔ @b.RecipientShort · @b.NetworkLabel</span>
+            <partial name="_AppFooter" />
+        </div>
     </div>
     <div class="login-panel">
         <h3>Přihlášení do aplikace</h3>

@@ -15,7 +15,7 @@ public static class ProtocolPdf
     private static readonly Lazy<byte[]> Regular = new(() => LoadFont("DejaVuSans"));
     private static readonly Lazy<byte[]> Bold = new(() => LoadFont("DejaVuSans-Bold"));
 
-    public static byte[] Render(HandoverSnapshot s, BrandingOptions b, string? appRevision)
+    public static byte[] Render(HandoverSnapshot s, BrandingOptions b, string appVersion)
     {
         var w = new Writer();
         w.Builder.DocumentInformation.Title = $"Předávací protokol {s.HandoverNumber}";
@@ -64,8 +64,7 @@ public static class ProtocolPdf
         w.Space(6);
         w.Paragraph("Protokol obsahuje osobní údaje – nakládejte s ním podle interních pravidel ochrany osobních údajů.", 8, color: Writer.Muted);
 
-        var rev = string.IsNullOrEmpty(appRevision) ? "" : $" (revize {appRevision[..Math.Min(12, appRevision.Length)]})";
-        w.Footers(page => $"{s.HandoverNumber} · vygenerováno aplikací {b.AppTitle}{rev} · strana {page.Number} / {page.Total}");
+        w.Footers(page => $"{s.HandoverNumber} · vygenerováno aplikací {b.AppTitle}, {appVersion} · strana {page.Number} / {page.Total}");
         return w.Builder.Build();
     }
 

@@ -81,7 +81,7 @@ public class SubmissionService(
                     a.CompletedAt ?? a.CreatedAt)).ToList());
 
             // PDF protokol: dočasný soubor → atomický přesun → jen pro čtení.
-            var pdf = ProtocolPdf.Render(snapshot, b, Environment.GetEnvironmentVariable("APP_REVISION"));
+            var pdf = ProtocolPdf.Render(snapshot, b, AppVersion.Display);
             var protocolKey = $"protocols/{handoverId:N}.pdf";
             protocolPath = Path.Combine(storage.Value.Root, protocolKey);
             var temp = Path.Combine(storage.Value.TempDir, $"{handoverId:N}.pdf.part");

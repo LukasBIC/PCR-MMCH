@@ -16,6 +16,8 @@ public class BrandingOptions
     public string AppTitle { get; set; } = "Předávání videozáznamů";
     /// <summary>Volitelný pruh nad aplikací, např. „VÝVOJOVÉ PROSTŘEDÍ · SYNTETICKÁ DATA“. Prázdné = nezobrazit.</summary>
     public string? EnvironmentLabel { get; set; }
+    /// <summary>Text v patičce postranního panelu (a přihlášení) vedle verze aplikace.</summary>
+    public string Copyright { get; set; } = "© OIT MMCH 2026";
     public BrandColors Colors { get; set; } = new();
 }
 

@@ -1,0 +1,8 @@
+@inject IOptions<BrandingOptions> BrandingOpts
+<div class="app-footer">
+    <span class="app-version">@AppVersion.Display</span>
+    @if (!string.IsNullOrWhiteSpace(BrandingOpts.Value.Copyright))
+    {
+        <span class="app-copyright">@BrandingOpts.Value.Copyright</span>
+    }
+</div>

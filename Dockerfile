@@ -6,7 +6,10 @@ WORKDIR /src
 COPY src/PcrMmch.Web/PcrMmch.Web.csproj src/PcrMmch.Web/
 RUN dotnet restore src/PcrMmch.Web/PcrMmch.Web.csproj
 COPY src/PcrMmch.Web/ src/PcrMmch.Web/
-RUN dotnet publish src/PcrMmch.Web/PcrMmch.Web.csproj -c Release -o /app --no-restore /p:UseAppHost=false
+# Git revize jde do InformationalVersion (např. 0.1.0+<sha>) – zobrazuje se v patičce, /health/live a v PDF.
+ARG GIT_REVISION=unknown
+RUN dotnet publish src/PcrMmch.Web/PcrMmch.Web.csproj -c Release -o /app --no-restore /p:UseAppHost=false \
+    "/p:SourceRevisionId=${GIT_REVISION}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 ARG GIT_REVISION=unknown

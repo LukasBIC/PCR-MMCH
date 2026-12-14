@@ -96,3 +96,16 @@ curl -s http://127.0.0.1:8080/health/ready                    # Healthy
   ukládat do cache (aplikace posílá `Cache-Control: no-store`).
 - `ProxyTimeout` omezuje dobu čekání na data od aplikace (nečinnost), ne celkovou délku přenosu, takže dlouhé
   stahování velkého souboru nepřeruší.
+
+## Verzování
+
+- Sémantické verzování (MAJOR.MINOR.PATCH): `Version` v `src/PcrMmch.Web/PcrMmch.Web.csproj` (výchozí 0.1.0).
+  PATCH = opravy bez změny chování, MINOR = nové funkce zpětně kompatibilní (včetně migrací, které nevyžadují
+  zásah obsluhy), MAJOR = nekompatibilní změna (konfigurace, ruční kroky při nasazení, změna rozhraní).
+- Sestavení image (`deploy/build-image.sh`) předá git revizi; aplikace zobrazuje „verze 0.1.0 (&lt;12 znaků sha&gt;)“
+  – stejná zkratka jako tag image `pcr-mmch:git-<12 znaků>`. Verze je v patičce postranního panelu, na přihlášení,
+  v zápatí PDF protokolu a v `GET /health/live` (`{"status","version","revision","display"}`).
+- Vydání: při sloučení do `main` se zvýší `Version` v csproj (samostatný commit) a na sloučený commit v `main`
+  se vytvoří anotovaný tag `vX.Y.Z`. Tagy se nepřepisují.
+- Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „© OIT MMCH 2026“), pro jiné město
+  např. proměnnou prostředí `Branding__Copyright`.
