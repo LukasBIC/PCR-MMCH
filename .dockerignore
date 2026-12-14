@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+.git/
+.gitignore
+.env
+**/.env
+deploy/
+docs/
+tests/
+scripts/
+Dockerfile
+.dockerignore
+*.md

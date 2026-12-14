@@ -1,0 +1,73 @@
+# Produkční / serverové nasazení. Spouští se: server jako vyvojar, v adresáři /opt/pcr-mmch/deploy.
+#   docker compose config                         # kontrola konfigurace
+#   docker compose run --rm app migrate           # explicitní migrace (při startu se neprovádí)
+#   docker compose run --rm app create-admin --username admin
+#   docker compose up -d
+# Proměnné se čtou z deploy/.env (vzor .env.example; skutečný .env nikdy do Gitu).
+name: ${COMPOSE_PROJECT_NAME:-pcr-mmch}
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:17}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pcrmmch
+      POSTGRES_USER: pcrmmch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Nastavte POSTGRES_PASSWORD v .env}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - ${DB_DIR:?Nastavte DB_DIR v .env}:/var/lib/postgresql/data
+    networks: [backend]
+    # Databáze se na hostiteli nepublikuje.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pcrmmch -d pcrmmch"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+
+  app:
+    image: ${APP_IMAGE:?Nastavte APP_IMAGE na konkrétní tag nebo digest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+      AllowedHosts: ${APP_ALLOWED_HOSTS:?Nastavte APP_ALLOWED_HOSTS}
+      # X-Forwarded-* přijímat jen od brány Docker sítě (tudy přichází Apache přes publikovaný port).
+      Security__TrustedProxyNetworks__0: ${DOCKER_GATEWAY:-172.30.80.1}/32
+      Security__RequireHttpsCookies: ${APP_REQUIRE_HTTPS_COOKIES:-true}
+      Branding__EnvironmentLabel: ${APP_ENVIRONMENT_LABEL:-}
+      Access__PcrVisibility: ${ACCESS_PCR_VISIBILITY:-Own}
+      Access__PcrCanViewAfterSubmit: ${ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT:-true}
+      Notifications__PublicBaseUrl: ${APP_PUBLIC_URL:-}
+      Smtp__Mode: ${SMTP_MODE:-None}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-25}
+      Smtp__Security: ${SMTP_SECURITY:-StartTls}
+      Smtp__From: ${SMTP_FROM:-noreply@example.invalid}
+      Retention__AutoPurgeEnabled: "false"
+      Retention__ManualPurgeEnabled: "false"
+    volumes:
+      - ${DATA_DIR:?Nastavte DATA_DIR v .env}:/data
+    ports:
+      # Jen loopback – klienti přistupují přes Apache (HTTPS).
+      - "127.0.0.1:${APP_HTTP_PORT:-8080}:8080"
+    networks: [backend]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+
+networks:
+  backend:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.80.0/24}
+          gateway: ${DOCKER_GATEWAY:-172.30.80.1}
