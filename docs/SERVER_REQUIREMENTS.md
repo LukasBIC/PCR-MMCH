@@ -46,7 +46,7 @@ ukazuje přehled administrátora a `/health/ready` hlásí `Degraded` pod limite
 | Docker Engine | ≥ 24 | 29.10.0 |
 | Docker Compose | v2 ≥ 2.20 (`up --wait`) | v5.8.0 |
 | Git | pro sestavení image z repozitáře | 2.47 |
-| Apache httpd | reverzní proxy s HTTPS: `mod_ssl`, `mod_proxy`, `mod_proxy_http`, `mod_headers` | běží na :80, moduly nezapnuté (krok 10) |
+| Apache httpd | reverzní proxy s HTTPS: `mod_ssl`, `mod_proxy`, `mod_proxy_http`, `mod_headers` | 2.4.71 na :80, moduly nezapnuté; návrh `deploy/apache/pcr-mmch.conf.example` |
 | .NET SDK na hostiteli | **není potřeba** (sestavení i vývoj v kontejnerech) | není instalováno |
 
 Image: `mcr.microsoft.com/dotnet/aspnet:10.0` (běh), `mcr.microsoft.com/dotnet/sdk:10.0` (sestavení),

@@ -1,6 +1,7 @@
 # Nasazení na server (návrh)
 
-> Apache (HTTPS, reverzní proxy) zatím není nastaven (krok 10). Související dokumenty: požadavky na server
+> Apache (HTTPS, reverzní proxy) zatím není nastaven – návrh je v `deploy/apache/pcr-mmch.conf.example`
+> a postup v sekci „Apache – reverzní proxy s HTTPS“. Související dokumenty: požadavky na server
 > (SERVER_REQUIREMENTS.md), zálohy a obnova (BACKUP_RESTORE.md), běžný provoz (OPERATIONS.md).
 
 ## 1. Jednorázová příprava – server jako root
@@ -63,9 +64,8 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
   na případ), `Storage:MinFreeSpaceMb` (5120 – rezerva volného místa, pod ní se upload odmítne s chybou 507).
 - Upload: `POST /Pcr/Cases/{id}/Attachments?name=…`, tělo = obsah souboru (`application/octet-stream`), token
   antiforgery v hlavičce. Aplikace zvedá limit těla jen pro tento endpoint; ostatní požadavky mají 30 MB.
-- Apache (krok 10) musí mít `LimitRequestBody` alespoň na limitu souboru (pozor: maximum Apache je 2 GB,
-  `0` = bez limitu) a `ProxyTimeout` dost dlouhý pro nejpomalejšího klienta (4 GB při 50 Mbit/s ≈ 11 min).
-  Vyžaduje to i vypnuté bufferování požadavku na straně proxy (Apache mod_proxy tělo streamuje).
+- Apache: pro upload `LimitRequestBody 0` (Apache neumí limit nad 2 GB, limity vynucuje aplikace), jinde
+  30 MB; `ProxyTimeout` omezuje nečinnost, ne délku přenosu – viz sekce „Apache – reverzní proxy s HTTPS“.
 - Soubory: `/data/files/<guid>` (0640), dočasné `/data/tmp/<guid>.part` na stejném oddílu → atomický přesun.
   Přerušené uploady se označí jako selhané a dočasné soubory se uklízí při startu a každou hodinu
   (`Storage:StaleUploadHours`, výchozí 24 h).
@@ -114,3 +114,98 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
   se vytvoří anotovaný tag `vX.Y.Z`. Tagy se nepřepisují.
 - Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „© OIT MMCH 2026“), pro jiné město
   např. proměnnou prostředí `Branding__Copyright`.
+
+## Apache – reverzní proxy s HTTPS
+
+Návrh: `deploy/apache/pcr-mmch.conf.example`. **Zatím nic není v `/etc` ani zapnuté** – následující kroky
+provede správce serveru, až bude znám certifikát (otázka 5) a DNS jméno.
+
+### Proměnné v hlavičce souboru
+
+| Proměnná (`Define`) | Význam | Výchozí v návrhu |
+|---|---|---|
+| `PCR_MMCH_SERVER_NAME` | DNS jméno pro klienty; musí odpovídat certifikátu, `APP_ALLOWED_HOSTS` a `APP_PUBLIC_URL` | `policie.chomutov.cz` |
+| `PCR_MMCH_CERT_FILE` | certifikát v PEM včetně mezilehlých (fullchain) | `/etc/ssl/pcr-mmch/fullchain.pem` (zástupné) |
+| `PCR_MMCH_KEY_FILE` | soukromý klíč, `root:root 0600` | `/etc/ssl/pcr-mmch/privkey.pem` (zástupné) |
+| `PCR_MMCH_BACKEND` | publikovaný port aplikace (`APP_HTTP_PORT`) | `http://127.0.0.1:8080` |
+| `PCR_MMCH_BODY_LIMIT` | limit těla mimo upload (= limit aplikace) | `31457280` (30 MB) |
+
+### Co návrh dělá
+
+- `:80` pro `ServerName` jen přesměruje na HTTPS; výchozí web `000-default` zůstává beze změny pro ostatní jména.
+- `:443`: TLS 1.2 a 1.3 (Mozilla intermediate), proxy na aplikaci, `ProxyPreserveHost`, `X-Forwarded-Proto: https`;
+  hlavičky `X-Forwarded-*` od klienta se zahodí. Bezpečnostní hlavičky (CSP, X-Frame-Options, …) posílá aplikace.
+- Upload (`POST /Pcr/Cases/{guid}/Attachments`) bez limitu Apache (`LimitRequestBody 0`); limity souboru, případu,
+  volného místa a typu kontroluje aplikace. Ostatní požadavky max. 30 MB.
+- `ProxyTimeout 300` (nečinnost aplikace, ne délka přenosu), `Proxy100Continue Off`.
+- `/health/*` jen z tohoto serveru (`Require local`) – neprozrazuje ven verzi; monitoring volá `127.0.0.1:8080`.
+- Přístupový log `pcr-mmch-access.log` **bez query stringu** (vyhledávání `?q=` může obsahovat jména přestupců).
+- HSTS a omezení na sítě klientů (`Require ip`, otázka 9) jsou připravené jako komentáře.
+- Globální nastavení serveru se nemění. Doporučení pro správce (týká se všech webů): `ServerTokens Prod`,
+  `ServerSignature Off` v `conf-available/security.conf` (dnes `OS` / `On`).
+
+### Postup aktivace – server jako root
+
+```bash
+# 0) Kontrola výchozího stavu (nic nemění)
+apache2ctl -S; apache2ctl -M | grep -E 'ssl|proxy|headers'; ss -ltn | grep -E ':(80|443) '
+
+# 1) Certifikát a klíč (až budou k dispozici)
+install -d -o root -g root -m 0755 /etc/ssl/pcr-mmch
+install -o root -g root -m 0644 fullchain.pem /etc/ssl/pcr-mmch/fullchain.pem
+install -o root -g root -m 0600 privkey.pem   /etc/ssl/pcr-mmch/privkey.pem
+
+# 2) Konfigurace – zkopírovat a upravit proměnné Define v hlavičce
+install -o root -g root -m 0644 /opt/pcr-mmch/deploy/apache/pcr-mmch.conf.example /etc/apache2/sites-available/pcr-mmch.conf
+editor /etc/apache2/sites-available/pcr-mmch.conf
+
+# 3) Moduly a web (ssl zapne i Listen 443 z ports.conf)
+a2enmod ssl proxy proxy_http headers
+a2ensite pcr-mmch
+apache2ctl configtest            # musí vypsat „Syntax OK“; jinak a2dissite pcr-mmch a nereloadovat
+systemctl reload apache2
+
+# 4) Firewall: povolit 443/tcp ze sítí PČR a MMCH (otázka 9) – mimo rozsah tohoto návrhu
+```
+
+Současně v `deploy/.env` (server jako vyvojar): `APP_ALLOWED_HOSTS=<jméno>`, `APP_PUBLIC_URL=https://<jméno>`,
+`APP_REQUIRE_HTTPS_COOKIES=true`, pak `docker compose up -d app`.
+
+### Kontrola po aktivaci – server jako vyvojar
+
+```bash
+N=policie.chomutov.cz
+curl -sI http://$N/ | head -3                         # 301 na https://
+curl -s -o /dev/null -w '%{http_code}\n' https://$N/Account/Login        # 200 (500 = aplikace nevěří X-Forwarded-Proto,
+                                                                          #  zkontrolovat DOCKER_GATEWAY)
+curl -s -o /dev/null -w '%{http_code}\n' https://$N/health/ready         # 200 z tohoto serveru
+```
+
+Z klientské stanice: `/health/ready` musí vrátit 403, přihlášení a upload videa v prohlížeči fungují.
+
+**Vrácení:** `a2dissite pcr-mmch && systemctl reload apache2` (moduly mohou zůstat zapnuté, výchozí web
+se nemění).
+
+### Obnova certifikátu
+
+Postup závisí na vydavateli (otázka 5). Po výměně souborů na stejných cestách: `apache2ctl configtest &&
+systemctl reload apache2`. Doporučeno sledovat expiraci (Zabbix: šablona pro kontrolu certifikátu webu).
+
+### Ověřeno 14. 12. 2026 (izolovaný kontejner `httpd:2.4` – Apache 2.4.72, port 127.0.0.1:18443, self-signed certifikát, backend = vývojová aplikace)
+
+| Kontrola | Výsledek |
+|---|---|
+| Syntaxe (`httpd -t`) | Syntax OK |
+| HTTP → HTTPS | 301 |
+| TLS 1.3 / TLS 1.1 | 200 / spojení odmítnuto |
+| `X-Forwarded-Proto` důvěřováno aplikací | cookie s příznakem `Secure` |
+| Bezpečnostní hlavičky aplikace prochází | CSP, X-Frame-Options, nosniff, Referrer-Policy |
+| HTTP Range | 206 |
+| Upload 2,54 GiB přes proxy (přihlášený syntetický uživatel PČR) | 201, SHA-256 a velikost v DB shodné se zdrojem; paměť Apache ~12 MiB (tělo se nebufferuje) |
+| `Expect: 100-continue` | bez `Proxy100Continue Off` chyba 500, s ním správné odpovědi aplikace |
+| `LimitRequestBody` 30 MB | 40 MB na cestu bez proxy → 413. Přes proxy aplikace odpoví (nebo zavře spojení) dřív, než Apache limit vyhodnotí → klient dostane 502/400; požadavek tedy neprojde, jen jiným kódem |
+| Log bez query stringu | ověřeno |
+
+Neověřeno: konfigurace v Debian Apache na tomto serveru (v `/etc` se nic neměnilo), skutečný certifikát,
+`Require local` z jiné stanice (403), přístup z MAN.
+
