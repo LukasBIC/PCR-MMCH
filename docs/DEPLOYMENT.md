@@ -28,7 +28,8 @@ deploy/build-image.sh            # vytvoří pcr-mmch:git-<revize> a vypíše ho
 ```bash
 cd /opt/pcr-mmch/deploy
 cp .env.example .env && chmod 600 .env
-# v .env nastavit APP_IMAGE, POSTGRES_PASSWORD (openssl rand -hex 32), APP_ALLOWED_HOSTS, APP_PUBLIC_URL
+# v .env nastavit APP_IMAGE, POSTGRES_PASSWORD a APP_DB_PASSWORD (každé zvlášť: openssl rand -hex 32),
+# APP_ALLOWED_HOSTS, APP_PUBLIC_URL, NOTIFY_RECIPIENTS, NOTIFY_SECURITY_RECIPIENTS
 docker compose config -q && echo OK
 ```
 
@@ -36,7 +37,7 @@ docker compose config -q && echo OK
 
 ```bash
 cd /opt/pcr-mmch/deploy
-docker compose run --rm app migrate
+docker compose run --rm migrate                               # migrace + aplikační DB role pcrmmch_app
 docker compose run --rm app create-admin --username <jmeno>   # dočasné heslo se zobrazí jen jednou
 docker compose up -d
 docker compose ps                                             # app i db „healthy“
@@ -53,6 +54,8 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
   („request is not an SSL request“) – to je záměr. Klienti přistupují přes Apache s HTTPS, který posílá
   `X-Forwarded-Proto: https`. Tyto hlavičky aplikace přijímá jen od brány Docker sítě (`DOCKER_GATEWAY`).
 - Migrace se při startu nespouští; bez nich hlásí `/health/ready` 503 a kontejner je `unhealthy`.
+  Spouští je jen služba `migrate` (profil `tools`), jediná vedle `db`, která zná heslo vlastníka schématu.
+  Aplikace běží pod omezenou rolí `pcrmmch_app` (viz OPERATIONS.md → Databázové role).
 - Aktualizace: viz OPERATIONS.md (nový tag → `APP_IMAGE` v `.env` → záloha → `migrate` → `up -d`).
   Návrat na starší image nevrací schéma databáze.
 - Logy kontejnerů se rotují (10 × 20 MB).
@@ -140,7 +143,9 @@ provede správce serveru, až bude znám certifikát (otázka 5) a DNS jméno.
 - `ProxyTimeout 300` (nečinnost aplikace, ne délka přenosu), `Proxy100Continue Off`.
 - `/health/*` jen z tohoto serveru (`Require local`) – neprozrazuje ven verzi; monitoring volá `127.0.0.1:8080`.
 - Přístupový log `pcr-mmch-access.log` **bez query stringu** (vyhledávání `?q=` může obsahovat jména přestupců).
-- HSTS a omezení na sítě klientů (`Require ip`, otázka 9) jsou připravené jako komentáře.
+- HSTS je zapnuté s krátkou platností `max-age=86400` (1 den), bez `includeSubDomains` a `preload`.
+  Po ověření certifikátu u všech klientů PČR a MMCH zvýšit na 604800 (týden) a pak 31536000 (rok).
+- Omezení na sítě klientů (`Require ip`, otázka 9) je připravené jako komentář.
 - Globální nastavení serveru se nemění. Doporučení pro správce (týká se všech webů): `ServerTokens Prod`,
   `ServerSignature Off` v `conf-available/security.conf` (dnes `OS` / `On`).
 
@@ -179,12 +184,14 @@ curl -sI http://$N/ | head -3                         # 301 na https://
 curl -s -o /dev/null -w '%{http_code}\n' https://$N/Account/Login        # 200 (500 = aplikace nevěří X-Forwarded-Proto,
                                                                           #  zkontrolovat DOCKER_GATEWAY)
 curl -s -o /dev/null -w '%{http_code}\n' https://$N/health/ready         # 200 z tohoto serveru
+curl -sI https://$N/Account/Login | grep -i strict-transport            # max-age=86400
 ```
 
 Z klientské stanice: `/health/ready` musí vrátit 403, přihlášení a upload videa v prohlížeči fungují.
 
 **Vrácení:** `a2dissite pcr-mmch && systemctl reload apache2` (moduly mohou zůstat zapnuté, výchozí web
-se nemění).
+se nemění). Prohlížeče, které web už navštívily, si HSTS pamatují do vypršení `max-age` (nejvýš 1 den) a do
+té doby jméno přes HTTP neotevřou.
 
 ### Obnova certifikátu
 

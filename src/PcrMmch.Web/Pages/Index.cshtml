@@ -36,6 +36,30 @@
                     </table>
                 </div>
             </div>
+            <div class="card" id="zmeny-uctu">
+                <div class="section-head"><h3>Bezpečnostně významné změny účtů</h3><a class="btn btn-secondary btn-sm" href="/Admin/Audit">Auditní log @Icons.Get("arrow")</a></div>
+                @if (!Model.SecurityRecipientsConfigured)
+                {
+                    <div class="body-pad"><div class="retention-warning">Nejsou nastaveni příjemci bezpečnostních avíz (<code>Notifications:SecurityRecipients</code>). Založení účtů, resety hesel a změny rolí se zapisují do auditu, ale e-mailem se nikomu neoznamují.</div></div>
+                }
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Datum a čas</th><th>Operace</th><th>Účet</th><th>Podrobnosti</th><th>Provedl</th></tr></thead>
+                        <tbody>
+                        @if (Model.SecurityChanges.Count == 0)
+                        {
+                            <tr><td colspan="5" class="muted">Zatím žádné změny.</td></tr>
+                        }
+                        @foreach (var e in Model.SecurityChanges)
+                        {
+                            <tr><td>@AppTime.Format(e.At)</td><td><strong>@AuditDisplay.Label(e.Action)</strong></td><td>@e.Target</td><td>@e.Detail</td><td>@e.UserName</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="grid split">
             <div class="card">
                 <div class="section-head"><h3>Provozní stav</h3></div>
                 <div class="body-pad">

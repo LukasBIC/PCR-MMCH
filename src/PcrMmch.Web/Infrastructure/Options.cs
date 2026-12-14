@@ -76,6 +76,11 @@ public class NotificationOptions
     public const string Section = "Notifications";
     /// <summary>Příjemci avíza o novém předání (adresy MMCH).</summary>
     public string[] Recipients { get; set; } = [];
+    /// <summary>
+    /// Příjemci bezpečnostních avíz (vedoucí MMCH, bezpečnost): založení účtu, reset hesla, změna role.
+    /// Avízo neobsahuje heslo ani údaje o případech.
+    /// </summary>
+    public string[] SecurityRecipients { get; set; } = [];
     /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
     public string? PublicBaseUrl { get; set; }
     public int MaxAttempts { get; set; } = 20;
@@ -119,10 +124,33 @@ public class SecurityOptions
 {
     public const string Section = "Security";
     public int SessionIdleMinutes { get; set; } = 30;
+    /// <summary>Absolutní platnost přihlášení bez ohledu na aktivitu (hodiny); 0 = bez limitu.</summary>
+    public int SessionAbsoluteHours { get; set; } = 10;
     public int MaxFailedLogins { get; set; } = 5;
     public int LockoutMinutes { get; set; } = 15;
+    /// <summary>Nejvýše tolik pokusů o přihlášení (POST) z jedné IP adresy za okno; 0 = bez omezení.
+    /// Pozor na NAT: všichni uživatelé za jednou adresou sdílejí limit.</summary>
+    public int LoginAttemptsPerWindow { get; set; } = 20;
+    public int LoginWindowSeconds { get; set; } = 60;
+    /// <summary>Kolik událostí „přístup odepřen“ za minutu se zapíše do auditu za jednoho uživatele/adresu; 0 = vše.</summary>
+    public int AccessDeniedAuditPerMinute { get; set; } = 30;
     /// <summary>Sítě/proxy, ze kterých se přijímají X-Forwarded-* hlavičky (CIDR).</summary>
     public string[] TrustedProxyNetworks { get; set; } = ["127.0.0.1/32", "::1/128"];
     /// <summary>Vyžadovat Secure cookie (za HTTPS proxy true).</summary>
     public bool RequireHttpsCookies { get; set; } = true;
 }
+
+/// <summary>
+/// Oddělení databázových rolí (N2). Používá jen příkaz <c>migrate</c>, který běží s ConnectionStrings:Owner
+/// (vlastník schématu); aplikace se připojuje přes ConnectionStrings:Default jako <see cref="AppRole"/>.
+/// Bez AppRole migrate role nespravuje (vývoj/testy s jedním účtem).
+/// </summary>
+public class DatabaseOptions
+{
+    public const string Section = "Database";
+    /// <summary>Jméno aplikační role, např. pcrmmch_app.</summary>
+    public string? AppRole { get; set; }
+    /// <summary>Heslo aplikační role – nastaví se při každém migrate (tím se dá i rotovat).</summary>
+    public string? AppRolePassword { get; set; }
+}
+

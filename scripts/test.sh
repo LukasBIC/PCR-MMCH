@@ -15,7 +15,7 @@ docker network create "$net" >/dev/null
 # Heslo platí jen pro tento dočasný kontejner bez publikovaného portu.
 docker run -d --name "$pg" --network "$net" \
   -e POSTGRES_PASSWORD=test-only -e POSTGRES_INITDB_ARGS="--encoding=UTF8 --locale=C.UTF-8" \
-  --tmpfs /var/lib/postgresql/data postgres:17 >/dev/null
+  --tmpfs /var/lib/postgresql/data postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 >/dev/null
 
 for _ in $(seq 1 60); do
   docker exec "$pg" pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break

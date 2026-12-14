@@ -28,17 +28,23 @@ builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Secti
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
 var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
-StorageInitializer.EnsureDirectories(storage);
+// Příkaz migrate úložiště nepotřebuje (služba migrate nemá /data připojené – zná jen DB).
+if (!(args.Length > 0 && args[0] == "migrate"))
+    StorageInitializer.EnsureDirectories(storage);
 
 // --- Databáze ----------------------------------------------------------------------------------
 var connectionString = cfg.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Chybí ConnectionStrings:Default (proměnná ConnectionStrings__Default).");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+builder.Services.Configure<DatabaseOptions>(cfg.GetSection(DatabaseOptions.Section));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AuditThrottle>();
+builder.Services.AddLoginRateLimiting(security);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<CaseAccessService>();
 builder.Services.AddScoped<UploadService>();
+builder.Services.AddSingleton<IFreeSpaceProbe, DriveFreeSpaceProbe>();
 builder.Services.AddHostedService<UploadCleanupService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
 builder.Services.AddScoped<MmchCaseService>();
@@ -69,7 +75,18 @@ builder.Services
     .AddSignInManager<ActiveUserSignInManager>()
     .AddDefaultTokenProviders();
 
-builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+builder.Services.Configure<SecurityStampValidatorOptions>(o =>
+{
+    o.ValidationInterval = TimeSpan.FromMinutes(1);
+    // Při obnově principalu (kontrola security stampu) přenést čas přihlášení – jinak by absolutní limit „omládl“.
+    o.OnRefreshingPrincipal = ctx =>
+    {
+        if (ctx.CurrentPrincipal?.FindFirst(AppClaims.AuthTime) is { } t && ctx.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity id
+            && !id.HasClaim(c => c.Type == AppClaims.AuthTime))
+            id.AddClaim(new System.Security.Claims.Claim(AppClaims.AuthTime, t.Value));
+        return Task.CompletedTask;
+    };
+});
 
 var cookieSecure = security.RequireHttpsCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
 builder.Services.ConfigureApplicationCookie(o =>
@@ -83,6 +100,7 @@ builder.Services.ConfigureApplicationCookie(o =>
     o.LoginPath = "/Account/Login";
     o.LogoutPath = "/Account/Logout";
     o.AccessDeniedPath = "/Account/AccessDenied";
+    o.Events.OnValidatePrincipal = SessionLifetime.ValidateAsync; // absolutní limit, pak kontrola security stampu
 });
 builder.Services.AddAntiforgery(o =>
 {
@@ -118,6 +136,8 @@ builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AllowAnonymousToPage("/Account/Login");
+    o.Conventions.AddPageApplicationModelConvention("/Account/Login",
+        m => m.EndpointMetadata.Add(new Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute(LoginRateLimiting.Policy)));
     o.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     o.Conventions.AllowAnonymousToPage("/Error");
     // Role na úrovni složek; jemnější pravidla (viditelnost, zamčení) řeší CaseAccessService.
@@ -157,6 +177,7 @@ app.UseSecurityHeaders();
 app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseForcePasswordChange();
 app.UseAuthorization();

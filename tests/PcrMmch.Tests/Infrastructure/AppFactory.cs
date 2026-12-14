@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using PcrMmch.Web.Domain;
 using PcrMmch.Web.Services;
@@ -30,6 +31,15 @@ public sealed class TestDatabase
         await using (var cmd = new NpgsqlCommand($"CREATE DATABASE \"{_name}\"", c))
             await cmd.ExecuteNonQueryAsync();
         ConnectionString = new NpgsqlConnectionStringBuilder(AdminConnection) { Database = _name }.ToString();
+    }
+
+    /// <summary>Příkaz pod administrátorem testovacího serveru (mimo testovací databázi).</summary>
+    public async Task AdminExecuteAsync(string sql)
+    {
+        await using var c = new NpgsqlConnection(AdminConnection);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     public async Task DropAsync()
@@ -59,6 +69,8 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Storage:Root", StorageRoot);
         builder.UseSetting("Security:RequireHttpsCookies", "false");
         builder.UseSetting("Notifications:BackgroundDelivery", "false");
+        // Testy se přihlašují mnohokrát ze stejné „adresy“; limit pokusů ověřuje vlastní továrna.
+        builder.UseSetting("Security:LoginAttemptsPerWindow", "0");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "None");
         foreach (var (k, v) in ExtraSettings)
             builder.UseSetting(k, v);
@@ -78,9 +90,13 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await Db.DropAsync();
+        await AfterDropAsync();
         if (Directory.Exists(StorageRoot))
             Directory.Delete(StorageRoot, recursive: true);
     }
+
+    /// <summary>Úklid po smazání databáze (např. role na úrovni clusteru).</summary>
+    protected virtual Task AfterDropAsync() => Task.CompletedTask;
 
     public HttpClient CreateBrowser(string baseAddress = "http://localhost") =>
         CreateClient(new WebApplicationFactoryClientOptions
@@ -316,3 +332,123 @@ public class SecureCookieAppFactory : AppFactory
     protected override IDictionary<string, string?> ExtraSettings =>
         new Dictionary<string, string?> { ["Security:RequireHttpsCookies"] = "true" };
 }
+
+/// <summary>Nízký limit pokusů o přihlášení (S2).</summary>
+public class LoginLimitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Security:LoginAttemptsPerWindow"] = "3",
+        ["Security:LoginWindowSeconds"] = "60",
+    };
+}
+
+/// <summary>Nízký limit zápisů odepřených přístupů do auditu (N7).</summary>
+public class DeniedAuditLimitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Security:AccessDeniedAuditPerMinute"] = "3",
+    };
+}
+
+/// <summary>Ručně posouvané hodiny pro testy časových limitů (relace).</summary>
+public class TestClock : TimeProvider
+{
+    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan by) => _now += by;
+}
+
+/// <summary>Aplikace s ručně posouvanými hodinami (cookie, security stamp i absolutní limit relace).</summary>
+public class ClockAppFactory : AppFactory
+{
+    public TestClock Clock { get; } = new();
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        Microsoft.AspNetCore.TestHost.WebHostBuilderExtensions.ConfigureTestServices(builder, s =>
+        {
+            s.RemoveAll<TimeProvider>();
+            s.AddSingleton<TimeProvider>(Clock);
+        });
+    }
+}
+
+/// <summary>
+/// Podvržený disk (S4): kapacita <see cref="Bytes"/> minus velikost souborů v úložišti (videa i dočasné soubory),
+/// takže zapsaná data volné místo opravdu ubírají. <see cref="Delay"/> rozšíří okno pro souběh.
+/// </summary>
+public class FakeFreeSpace(string storageRoot) : PcrMmch.Web.Services.IFreeSpaceProbe
+{
+    public long Bytes { get; set; } = 100L * 1024 * 1024;
+    public TimeSpan Delay { get; set; } = TimeSpan.Zero;
+
+    public long UsedBytes() => Directory.Exists(storageRoot)
+        ? Directory.EnumerateFiles(storageRoot, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length)
+        : 0;
+
+    public long AvailableBytes(string path)
+    {
+        var free = Bytes - UsedBytes();
+        if (Delay > TimeSpan.Zero) Thread.Sleep(Delay);
+        return free;
+    }
+}
+
+/// <summary>Volné místo 100 MB (podvržené), rezerva 10 MB.</summary>
+public class FreeSpaceAppFactory : AppFactory
+{
+    public FakeFreeSpace FreeSpace { get; }
+    public FreeSpaceAppFactory() => FreeSpace = new FakeFreeSpace(StorageRoot);
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?> { ["Storage:MinFreeSpaceMb"] = "10" };
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        Microsoft.AspNetCore.TestHost.WebHostBuilderExtensions.ConfigureTestServices(builder, s =>
+        {
+            s.RemoveAll<PcrMmch.Web.Services.IFreeSpaceProbe>();
+            s.AddSingleton<PcrMmch.Web.Services.IFreeSpaceProbe>(FreeSpace);
+        });
+    }
+}
+
+/// <summary>Nastavení příjemci bezpečnostních avíz (S1).</summary>
+public class SecurityNoticeAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Notifications:SecurityRecipients:0"] = "vedouci-mmch@example.invalid; bezpecnost@example.invalid",
+    };
+}
+
+/// <summary>
+/// N2: migrate běží pod vlastníkem schématu (ConnectionStrings:Owner), aplikace pod samostatnou rolí bez vlastnictví.
+/// Role je na úrovni clusteru, proto má unikátní jméno a po testech se smaže.
+/// </summary>
+public class SeparateDbRoleAppFactory : AppFactory
+{
+    public string AppRole { get; } = "t_app_" + Guid.NewGuid().ToString("N")[..12];
+    public string AppRolePassword { get; } = "Test-" + Guid.NewGuid().ToString("N");
+
+    public string AppConnectionString => new Npgsql.NpgsqlConnectionStringBuilder(Db.ConnectionString)
+        { Username = AppRole, Password = AppRolePassword }.ToString();
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("ConnectionStrings:Owner", Db.ConnectionString);
+        builder.UseSetting("ConnectionStrings:Default", AppConnectionString);
+        builder.UseSetting("Database:AppRole", AppRole);
+        builder.UseSetting("Database:AppRolePassword", AppRolePassword);
+    }
+
+    protected override async Task AfterDropAsync()
+    {
+        Npgsql.NpgsqlConnection.ClearAllPools();
+        await Db.AdminExecuteAsync($"DROP ROLE IF EXISTS \"{AppRole}\"");
+    }
+}
+

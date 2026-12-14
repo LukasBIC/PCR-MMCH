@@ -27,7 +27,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         if (mail is null) return false;
         if (string.IsNullOrWhiteSpace(mail.To))
         {
-            var recipients = Recipients();
+            var recipients = mail.Kind == OutboxKind.Security ? SecurityRecipients() : Recipients();
             if (recipients.Length == 0) return false;
             mail.To = string.Join(", ", recipients);
         }
@@ -42,9 +42,66 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     }
 
     /// <summary>Jedna položka může obsahovat víc adres oddělených čárkou nebo středníkem (pohodlné v .env).</summary>
-    public string[] Recipients() => notifications.Value.Recipients
+    public string[] Recipients() => Split(notifications.Value.Recipients);
+
+    /// <summary>Příjemci bezpečnostních avíz (Notifications:SecurityRecipients).</summary>
+    public string[] SecurityRecipients() => Split(notifications.Value.SecurityRecipients);
+
+    private static string[] Split(IEnumerable<string?> items) => items
         .SelectMany(r => (r ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    /// <summary>Akce, o kterých jde bezpečnostní avízo (a které ukazuje přehled administrátora).</summary>
+    public static readonly string[] SecurityActions =
+    [
+        AuditService.Actions.UserCreated, AuditService.Actions.AdminBootstrapped,
+        AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged,
+    ];
+
+    /// <summary>
+    /// Bezpečnostní avízo o změně účtu (S1): kdo, komu, co a kdy. Nikdy heslo ani údaje o případech.
+    /// Zakládá se v kontextu volajícího – uloží se spolu s auditní událostí.
+    /// </summary>
+    public OutboxEmail EnqueueSecurityNotice(string what, string account, string? detail, string actor, string source)
+    {
+        var b = branding.Value;
+        var now = time.GetUtcNow();
+        var detailLine = string.IsNullOrWhiteSpace(detail) ? "-" : detail;
+        var body = $"""
+            Dobrý den,
+
+            v aplikaci {b.AppTitle} došlo k bezpečnostně významné změně uživatelského účtu.
+
+            Akce: {what}
+            Účet: {account}
+            Podrobnosti: {detailLine}
+            Provedl: {actor} (zdroj: {source})
+            Čas: {AppTime.Format(now)}
+
+            Pokud změnu neočekáváte, ověřte ji u správce aplikace a v auditním logu.
+            Zpráva neobsahuje hesla ani údaje o případech. Byla vygenerována automaticky, neodpovídejte na ni.
+            """;
+        var recipients = SecurityRecipients();
+        var mail = new OutboxEmail
+        {
+            Id = Guid.NewGuid(),
+            Kind = OutboxKind.Security,
+            CreatedAt = now,
+            To = string.Join(", ", recipients),
+            Subject = $"Bezpečnostní avízo: {what} – {account}",
+            Body = body,
+            Status = OutboxStatus.Pending,
+            NextAttemptAt = now,
+        };
+        if (recipients.Length == 0)
+        {
+            mail.Status = OutboxStatus.Failed;
+            mail.LastError = "Nejsou nastaveni příjemci bezpečnostních avíz (Notifications:SecurityRecipients).";
+            log.LogWarning("Bezpečnostní avízo nelze doručit: nejsou nastaveni příjemci");
+        }
+        db.OutboxEmails.Add(mail);
+        return mail;
+    }
 
     public const int MaxErrorLength = 1000;
 

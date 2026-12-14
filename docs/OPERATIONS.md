@@ -51,6 +51,16 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - První administrátor: `dc run --rm app create-admin --username <jmeno>`. Aplikace nedovolí deaktivovat
   posledního aktivního administrátora ani odebrat roli sám sobě.
 - Odchod pracovníka: účet **deaktivovat** (nemazat) – zůstane vazba v auditu a v předáních.
+- **Bezpečnostní avíza:** administrátor nemá přístup k obsahu případů, ale mohl by si založit účet MMCH nebo
+  resetovat heslo cizího účtu. Proto každé založení účtu (web i `create-admin`/`create-user`), reset hesla
+  a změna role jde e-mailem na `NOTIFY_SECURITY_RECIPIENTS` (vedoucí MMCH / bezpečnost) – bez hesla
+  a bez údajů o případech. Stejné akce ukazuje přehled administrátora v sekci „Bezpečnostně významné změny
+  účtů“; bez nastavených příjemců tam svítí upozornění a avíza se ve frontě označí jako selhaná.
+  Příjemce avíz by měl neočekávanou změnu ověřit (audit, telefonicky u správce).
+- Limity přihlášení: nejvýš `Security:LoginAttemptsPerWindow` (20) pokusů za `Security:LoginWindowSeconds`
+  (60 s) z jedné IP adresy, pak HTTP 429 (audit „Překročen limit pokusů o přihlášení“, jednou za okno).
+  Klienti za společným NATem sdílejí limit – při potížích zvýšit. Relace končí po 30 min nečinnosti
+  a nejpozději po `Security:SessionAbsoluteHours` (10 h) od přihlášení heslem.
 
 ## Fronta avíz
 
@@ -58,6 +68,8 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   odstranění příčiny znovu zařadit tlačítkem „Zkusit znovu“ (doplní aktuální příjemce z konfigurace).
 - Předání nezávisí na doručení avíza – MMCH vidí nové případy v přehledu i bez e-mailu.
 - Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
+- Druhy avíz (`outbox_emails.kind`): 0 = nové předání (`NOTIFY_RECIPIENTS`), 1 = bezpečnostní avízo
+  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`).
 
 ## Kontrola úložiště
 
@@ -86,12 +98,32 @@ cd /opt/pcr-mmch && git fetch && git checkout vX.Y.Z      # server jako vyvojar
 deploy/build-image.sh                                     # vypíše APP_IMAGE=pcr-mmch:git-<revize>
 cd deploy && nano .env                                    # nastavit APP_IMAGE
 # server jako root: cd /opt/pcr-mmch/deploy && STOP_APP=1 ./backup.sh /srv/pcr-mmch/backups
-dc run --rm app migrate
+dc run --rm migrate
 dc up -d
 dc ps && curl -s http://127.0.0.1:8080/health/live        # kontrola verze
 ```
 
 Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak obnova zálohy z doby před aktualizací).
+
+### Aktualizace základních image (bezpečnostní opravy) – server jako vyvojar
+
+Image `dotnet/sdk`, `dotnet/aspnet` a `postgres` jsou připnuté na digest, takže se samy neaktualizují.
+Jednou měsíčně (a při oznámené zranitelnosti .NET nebo PostgreSQL) je třeba digesty obnovit:
+
+```bash
+for i in mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 postgres:17; do
+  docker pull -q "$i" >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' "$i"
+done
+# nové digesty zapsat do: Dockerfile (2× FROM), deploy/docker-compose.yml + .env (POSTGRES_IMAGE),
+# deploy/docker-compose.dev.yml, scripts/dotnet.sh, scripts/test.sh → testy (scripts/test.sh) → commit → nový image
+```
+
+Aktualizace PostgreSQL v rámci řady 17 (17.x → 17.y) nevyžaduje převod dat: záloha → nový `POSTGRES_IMAGE`
+v `.env` → `dc up -d db` → kontrola `dc ps`. Přechod na novou hlavní verzi (18) je samostatná akce
+s `pg_dump`/obnovou.
+
+Kontejner databáze běží jako uid 999 bez capabilities, s read-only kořenovým souborovým systémem
+(zapisovatelné jen `DB_DIR` a tmpfs `/var/run/postgresql`, `/tmp`).
 
 ## Zabezpečení provozu
 
@@ -100,6 +132,21 @@ Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak o
 - Členství ve skupině `docker` = práva roota; přidělovat jen správcům.
 - PostgreSQL není publikovaný; přístup pro diagnostiku jen přes `dc exec db psql -U pcrmmch pcrmmch`
   (pouze čtení, žádné ruční změny dat – audit a předání jsou chráněné triggery).
+
+### Databázové role
+
+| Role | Kdo ji používá | Oprávnění |
+|---|---|---|
+| `pcrmmch` (vlastník, `POSTGRES_PASSWORD`) | `db`, jednorázová služba `migrate`, zálohy (`pg_dump`) | vlastní schéma a tabulky |
+| `pcrmmch_app` (`APP_DB_PASSWORD`) | aplikace (`app`, `create-admin`, `verify-storage` …) | SELECT/INSERT/UPDATE/DELETE; `audit_events` jen SELECT/INSERT; `handovers` bez DELETE; historie migrací jen SELECT; žádné vlastnictví |
+
+Aplikace tak nemůže vypnout triggery ani měnit schéma – ani při zneužití. `dc run --rm migrate` roli
+založí, nastaví jí heslo z `APP_DB_PASSWORD` a znovu přidělí oprávnění (i k novým tabulkám).
+
+- **Přechod existující instalace (≤ 0.2.0):** do `.env` doplnit `APP_DB_PASSWORD` (`openssl rand -hex 32`),
+  nasadit nový image a spustit `dc run --rm migrate` **před** `dc up -d`.
+- **Změna hesla aplikační role:** změnit `APP_DB_PASSWORD` v `.env`, `dc run --rm migrate`, `dc up -d app`.
+- Granty se ze zálohy neobnovují (`pg_restore --no-privileges`); po obnově je nastaví `migrate` v `restore.sh`.
 
 Užitečné dotazy (jen čtení; stavy se ukládají jako čísla podle výčtů v `src/PcrMmch.Web/Domain/Entities.cs`):
 
@@ -115,4 +162,3 @@ select action, count(*) from audit_events where at > now() - interval '1 day' gr
   magických bajtů ji nenahrazují. MMCH by měla stažená videa otevírat jen na stanicích s aktuálním antivirem.
 - Cíl záloh mimo server a RTO/RPO (otázka 7), HTTPS certifikát a jeho obnova (otázka 5), SMTP (otázka 4),
   firewall a síťový přístup klientů (otázka 9).
-- Oddělení DB rolí (aplikace vs. vlastník schématu) – viz docs/OTEVRENE_OTAZKY.md.

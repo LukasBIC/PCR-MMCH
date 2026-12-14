@@ -55,7 +55,8 @@ záloha na stejném disku nechrání před ztrátou serveru ani disku.
 
 Skript `restore.sh` obnovuje **jen do prázdného prostředí** (prázdná databáze i úložiště) a nic nepřepisuje.
 Postup: kontrola SHA256SUMS → start DB → kontrola prázdnoty → `pg_restore` → rozbalení souborů →
-`migrate` (pokud je image novější než záloha) → `verify-storage` → start aplikace.
+`migrate` (migrace, je-li image novější než záloha, a vždy aplikační role s oprávněními – granty se ze zálohy
+neobnovují) → `verify-storage` → start aplikace. V `.env` cílového prostředí musí být `APP_DB_PASSWORD`.
 
 ### Obnova produkce po havárii – server jako root
 
@@ -78,7 +79,7 @@ Vlastní Compose projekt, port a podsíť, data v pojmenovaných volumech (nezas
 
 ```bash
 cd /opt/pcr-mmch/deploy
-# obnova.env: COMPOSE_PROJECT_NAME=pcr-mmch-obnova, APP_IMAGE=…, POSTGRES_PASSWORD=<nové>, APP_HTTP_PORT=8083,
+# obnova.env: COMPOSE_PROJECT_NAME=pcr-mmch-obnova, APP_IMAGE=…, POSTGRES_PASSWORD=<nové>, APP_DB_PASSWORD=<nové>, APP_HTTP_PORT=8083,
 #             DOCKER_SUBNET=172.30.83.0/24, DOCKER_GATEWAY=172.30.83.1, APP_ALLOWED_HOSTS=localhost;127.0.0.1,
 #             APP_REQUIRE_HTTPS_COOKIES=false, DB_DIR/DATA_DIR libovolné (přepíše override)
 # obnova.override.yml: db → volume obnova-db:/var/lib/postgresql/data, app → volume obnova-data:/data

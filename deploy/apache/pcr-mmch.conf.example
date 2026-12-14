@@ -44,9 +44,12 @@ LogFormat "%a %l %u %t \"%m %U %H\" %>s %B %D \"%{User-Agent}i\"" pcr_mmch_noque
     SSLHonorCipherOrder   off
     SSLSessionTickets     off
 
-    # HSTS zapnout až po ověření certifikátu u všech klientů (jinak hrozí nedostupnost).
-    # Bez includeSubDomains – jméno sdílí i jiné služby.
-    #Header always set Strict-Transport-Security "max-age=31536000"
+    # HSTS: prohlížeč pak k aplikaci přistupuje jen přes HTTPS (ochrana proti stažení na HTTP).
+    # Zatím krátká platnost 1 den (86400 s): kdyby certifikát u některých klientů nefungoval, prohlížeče
+    # „zapomenou“ HSTS do druhého dne. Po ověření certifikátu u klientů PČR i MMCH (otázka 5) zvýšit
+    # postupně na 1 týden (604800) a pak na 1 rok (31536000).
+    # Bez includeSubDomains a bez preload – jméno domény sdílí i jiné služby.
+    Header always set Strict-Transport-Security "max-age=86400"
 
     # --- Reverzní proxy -------------------------------------------------------------------------
     ProxyRequests     off

@@ -16,8 +16,11 @@ public record UserAdminResult(bool Ok, string? Error = null, string? TemporaryPa
 /// Pojistky: administrátor nemůže deaktivovat sám sebe ani si odebrat roli Admin a vždy musí zůstat
 /// aspoň jeden aktivní administrátor. Změna role nebo deaktivace odhlásí uživatele (security stamp, do 1 minuty).
 /// </summary>
-public class UserAdminService(AppDbContext db, UserManager<AppUser> users, AuditService audit, TimeProvider time)
+public class UserAdminService(AppDbContext db, UserManager<AppUser> users, AuditService audit, TimeProvider time,
+    Mail.OutboxService outbox, Mail.OutboxSignal signal, IHttpContextAccessor http)
 {
+    private string Actor => http.HttpContext?.User.Identity?.Name ?? "neznámý";
+
     public const int FullNameMax = 200;
 
     public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role)
@@ -42,7 +45,9 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         if (!res.Succeeded)
             return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
         await users.AddToRoleAsync(user, role);
+        outbox.EnqueueSecurityNotice("založení účtu", userName, $"role {role}", Actor, "web");
         await audit.WriteAsync(AuditService.Actions.UserCreated, target: userName, detail: $"role={role}; zdroj=web");
+        signal.Notify();
         return new(true, TemporaryPassword: password, UserId: user.Id);
     }
 
@@ -76,7 +81,13 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             await users.AddToRoleAsync(user, role);
         }
         if (signOut) await users.UpdateSecurityStampAsync(user);
+        if (currentRole != role)
+        {
+            outbox.EnqueueSecurityNotice("změna role", user.UserName!, $"{currentRole ?? "žádná"} → {role}", Actor, "web");
+            audit.Add(AuditService.Actions.UserRoleChanged, target: user.UserName, detail: $"{currentRole ?? "žádná"}→{role}");
+        }
         await audit.WriteAsync(AuditService.Actions.UserUpdated, target: user.UserName, detail: "změněno: " + string.Join(", ", changed));
+        if (currentRole != role) signal.Notify();
         return new(true);
     }
 
@@ -93,7 +104,9 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         await users.UpdateSecurityStampAsync(user); // odhlásí existující relace
+        outbox.EnqueueSecurityNotice("reset hesla", user.UserName!, "nové dočasné heslo, povinná změna při přihlášení", Actor, "web");
         await audit.WriteAsync(AuditService.Actions.PasswordReset, target: user.UserName);
+        signal.Notify();
         return new(true, TemporaryPassword: password);
     }
 

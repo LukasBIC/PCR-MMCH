@@ -360,6 +360,11 @@ public class VideoSignatureTests
     [InlineData("../../etc/passwd.mp4", "passwd.mp4")]
     [InlineData(@"C:\Users\pcr\Video\zaznam.mov", "zaznam.mov")]
     [InlineData("a\u0000b\u001F.mkv", "ab.mkv")]
+    [InlineData("kamera\u202E4pm.exe.mp4", "kamera4pm.exe.mp4")]   // RLO: obrácený směr textu
+    [InlineData("video\u200B\u2066\u2069\uFEFF.mov", "video.mov")]    // nulová šířka, izolace směru, BOM
+    [InlineData("radek\u2028dva\u2029.avi", "radekdva.avi")]          // oddělovače řádků a odstavců
+    [InlineData("Záznam – kamera č. 1.mp4", "Záznam – kamera č. 1.mp4")] // běžná diakritika a pomlčka zůstanou
+    [InlineData("\u202E", null)]
     [InlineData("  ", null)]
     [InlineData("..", null)]
     [InlineData(null, null)]

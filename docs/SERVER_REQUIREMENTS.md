@@ -50,7 +50,7 @@ ukazuje přehled administrátora a `/health/ready` hlásí `Degraded` pod limite
 | .NET SDK na hostiteli | **není potřeba** (sestavení i vývoj v kontejnerech) | není instalováno |
 
 Image: `mcr.microsoft.com/dotnet/aspnet:10.0` (běh), `mcr.microsoft.com/dotnet/sdk:10.0` (sestavení),
-`postgres:17`. Runtime nepotřebuje přístup k internetu (žádné CDN, fonty ani cloudové služby). Internet
+`postgres:17` – všechny připnuté na digest (Dockerfile, `docker-compose.yml`, `scripts/`). Runtime nepotřebuje přístup k internetu (žádné CDN, fonty ani cloudové služby). Internet
 (mcr.microsoft.com, Docker Hub, nuget.org) je potřeba jen při **sestavení** image.
 
 ## Síť

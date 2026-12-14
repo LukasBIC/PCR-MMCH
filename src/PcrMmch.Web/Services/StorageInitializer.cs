@@ -54,7 +54,7 @@ public static class StorageInitializer
     }
 }
 
-public class StorageHealthCheck(IOptions<StorageOptions> options) : IHealthCheck
+public class StorageHealthCheck(IOptions<StorageOptions> options, IFreeSpaceProbe freeSpace) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -62,7 +62,7 @@ public class StorageHealthCheck(IOptions<StorageOptions> options) : IHealthCheck
         if (!StorageInitializer.IsWritable(o))
             return Task.FromResult(HealthCheckResult.Unhealthy("Úložiště není zapisovatelné."));
 
-        var free = new DriveInfo(Path.GetFullPath(o.Root)).AvailableFreeSpace / 1024 / 1024;
+        var free = freeSpace.AvailableBytes(o.Root) / 1024 / 1024;
         return Task.FromResult(free < o.MinFreeSpaceMb
             ? HealthCheckResult.Degraded($"Málo volného místa: {free} MB.")
             : HealthCheckResult.Healthy());

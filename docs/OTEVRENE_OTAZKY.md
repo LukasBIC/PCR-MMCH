@@ -16,14 +16,12 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 
 ## Technické body k rozhodnutí
 
-- **Oddělení DB rolí.** Aplikace i migrace zatím používají stejnou DB roli (vlastníka tabulek). Trigger na
-  `audit_events` brání UPDATE/DELETE/TRUNCATE z aplikace, ale vlastník tabulky může trigger vypnout.
-  Doporučení: migrace pod rolí vlastníka, aplikace pod rolí jen s DML právy (na auditu jen INSERT/SELECT).
+- ~~Oddělení DB rolí~~ – vyřešeno (N2): migrace pod vlastníkem `pcrmmch`, aplikace pod rolí `pcrmmch_app`
+  bez vlastnictví (na auditu jen SELECT/INSERT, na předáních bez DELETE). Viz OPERATIONS.md → Databázové role.
 - **Šifrování klíčů Data Protection.** Klíče jsou v `/data/keys` (0700, uživatel kontejneru) nešifrované
   (varování „No XML encryptor configured“ v logu). Případně doplnit ochranu certifikátem.
 - **Pevná podsíť Docker sítě** `172.30.80.0/24` – ověřit, že nekoliduje s rozsahy MAN.
-- **Base image** `mcr.microsoft.com/dotnet/*:10.0` a `postgres:17` jsou plovoucí tagy; pro reprodukovatelnost
-  zvážit připnutí digestu.
+- ~~Plovoucí tagy base image~~ – vyřešeno (N8): připnuto na digest; aktualizace viz OPERATIONS.md.
 - **Knihovna pro PDF:** PDFsharp/MigraDoc od verze 6.5 má licenci AGPL-3.0 s licenční kontrolou, proto se
   nepoužívá; protokol generuje PdfPig (Apache-2.0). Případný přechod na komerčně licencovanou knihovnu je
   rozhodnutí zadavatele.

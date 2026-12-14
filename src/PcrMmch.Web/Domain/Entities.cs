@@ -147,9 +147,17 @@ public enum OutboxStatus
     Failed = 2,
 }
 
+/// <summary>Druh zprávy – určuje příjemce (avíza o předání vs. bezpečnostní avíza o změnách účtů).</summary>
+public enum OutboxKind
+{
+    Handover = 0,
+    Security = 1,
+}
+
 public class OutboxEmail
 {
     public Guid Id { get; set; }
+    public OutboxKind Kind { get; set; } = OutboxKind.Handover;
     public DateTimeOffset CreatedAt { get; set; }
     public string To { get; set; } = "";
     public string Subject { get; set; } = "";

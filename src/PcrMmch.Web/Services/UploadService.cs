@@ -25,8 +25,10 @@ public record UploadResult(int StatusCode, string Message, Guid? AttachmentId = 
 /// </summary>
 public class UploadService(
     AppDbContext db, CaseAccessService access, AuditService audit, IOptions<StorageOptions> options,
-    TimeProvider time, ILogger<UploadService> log)
+    TimeProvider time, ILogger<UploadService> log, IFreeSpaceProbe freeSpace)
 {
+    /// <summary>Klíč transakčního advisory zámku: rezervace místa pro uploady napříč všemi případy se serializuje.</summary>
+    private const long SpaceReservationLockKey = 0x50434D4D_0001; // "PCMM" + 1
     private const int BufferSize = 1 << 20; // 1 MiB
     private const UnixFileMode FileMode0640 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
 
@@ -89,10 +91,15 @@ public class UploadService(
             if (used + size > MaxCaseBytes)
                 return new(413, $"Překročen limit velikosti případu {AppTime.FormatSize(MaxCaseBytes)} (již obsazeno {AppTime.FormatSize(used)}).");
 
-            var free = new DriveInfo(Path.GetFullPath(O.FilesDir)).AvailableFreeSpace;
-            if (free - size < O.MinFreeSpaceMb * 1024 * 1024)
+            // Volné místo musí pokrýt i uploady, které právě běží (v jakémkoli případu): jejich zbývající část
+            // se ještě zapíše. Globální zámek zajistí, že dvě souběžné rezervace nevidí stejné volné místo.
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SpaceReservationLockKey})", ct);
+            var reserved = await ReservedBytesAsync(ct);
+            var free = freeSpace.AvailableBytes(O.FilesDir);
+            if (free - reserved - size < O.MinFreeSpaceMb * 1024 * 1024)
             {
-                log.LogWarning("Upload odmítnut kvůli volnému místu: volno {FreeMb} MB, požadováno {SizeMb} MB", free >> 20, size >> 20);
+                log.LogWarning("Upload odmítnut kvůli volnému místu: volno {FreeMb} MB, rezervováno běžícími uploady {ReservedMb} MB, požadováno {SizeMb} MB",
+                    free >> 20, reserved >> 20, size >> 20);
                 return new(507, "Na serveru není dost volného místa. Kontaktujte správce.");
             }
 
@@ -240,6 +247,25 @@ public class UploadService(
         return new(200, "Příloha byla odebrána.", a.Id);
     }
 
+    /// <summary>
+    /// Místo, které ještě zaberou běžící uploady: ohlášená velikost minus to, co už leží v dočasném souboru
+    /// (to už je z volného místa odečteno). Visící uploady (přerušené) se počítají, dokud je neuklidí úklid.
+    /// </summary>
+    public async Task<long> ReservedBytesAsync(CancellationToken ct = default)
+    {
+        var uploading = await db.Attachments.AsNoTracking()
+            .Where(a => a.Status == AttachmentStatus.Uploading)
+            .Select(a => new { a.Id, a.DeclaredSize })
+            .ToListAsync(ct);
+        long reserved = 0;
+        foreach (var a in uploading)
+        {
+            var temp = new FileInfo(TempPath(a.Id));
+            reserved += Math.Max(0, a.DeclaredSize - (temp.Exists ? temp.Length : 0));
+        }
+        return reserved;
+    }
+
     private Task LockCaseAsync(Guid caseId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
 
@@ -278,13 +304,19 @@ public class UploadService(
         }
     }
 
-    /// <summary>Původní název jen jako metadata: bez cesty, řídicích znaků a s rozumnou délkou.</summary>
+    /// <summary>
+    /// Původní název jen jako metadata: bez cesty, řídicích a neviditelných formátovacích znaků
+    /// (Unicode Cf – např. U+202E obrací směr textu a umí zamaskovat skutečnou příponu; Zl/Zp oddělovače řádků)
+    /// a s rozumnou délkou.
+    /// </summary>
     public static string? SanitizeFileName(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var name = raw.Replace('\\', '/');
         name = name[(name.LastIndexOf('/') + 1)..];
-        name = new string(name.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        name = new string(name.Where(ch => !char.IsControl(ch) && char.GetUnicodeCategory(ch) is not
+            (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator
+             or System.Globalization.UnicodeCategory.ParagraphSeparator)).ToArray()).Trim();
         if (name.Length == 0 || name is "." or "..") return null;
         if (name.Length > 255)
         {
