@@ -86,7 +86,9 @@ public class HostingTests(AppFactory app) : IClassFixture<AppFactory>
     {
         // Antiforgery token na přihlašovací stránce vyžaduje klíč – ten se musí uložit trvale do Storage:Root/keys.
         await app.CreateBrowser().GetTokenAsync("/Account/Login");
-        Assert.NotEmpty(Directory.GetFiles(Path.Combine(app.StorageRoot, "keys"), "key-*.xml"));
+        var keys = Path.Combine(app.StorageRoot, "keys");
+        Assert.NotEmpty(Directory.GetFiles(keys, "key-*.xml"));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(keys));
     }
 }
 
