@@ -1,0 +1,52 @@
+@page
+@model IndexModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = "Přehled";
+}
+@switch (Model.Role)
+{
+    case Roles.Admin:
+        <div class="page-title">
+            <div>
+                <h2>Správa systému</h2>
+                <p class="subtitle">Uživatelé, audit, skartační přehled a provozní stav. Administrátor nemá přístup k obsahu případů.</p>
+            </div>
+        </div>
+        <div class="grid stats">
+            <div class="card stat"><div class="stat-top"><span>Aktivní uživatelé</span><div class="iconbox">@Icons.Get("users")</div></div><b>@Model.ActiveUsers</b><small>Všechny role</small></div>
+            <div class="card stat"><div class="stat-top"><span>Uživatelé @b.SenderShort</span><div class="iconbox">@Icons.Get("shield")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Pcr)</b><small>Role Pcr</small></div>
+            <div class="card stat"><div class="stat-top"><span>Uživatelé @b.RecipientShort</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Mmch)</b><small>Role Mmch</small></div>
+            <div class="card stat"><div class="stat-top"><span>Administrátoři</span><div class="iconbox">@Icons.Get("gear")</div></div><b>@Model.UsersByRole.GetValueOrDefault(Roles.Admin)</b><small>Role Admin</small></div>
+        </div>
+        <div class="hint">@Icons.Get("info")<strong>Kostra aplikace</strong>Správa uživatelů, auditní log, skartační přehled a stav fronty avíz se doplní v dalších krocích. Do té doby se uživatelé zakládají příkazem <code>create-user</code>.</div>
+        break;
+
+    case Roles.Pcr:
+        <div class="page-title">
+            <div>
+                <h2>Pracovní prostor @b.SenderShort</h2>
+                <p class="subtitle">Založení, kontrola a bezpečné odesílání videozáznamů – @b.RecipientName.</p>
+            </div>
+        </div>
+        <div class="pcr-banner">
+            <div><b>Nové předání videozáznamu</b><small>Vyplňte údaje o případu, připojte video a potvrďte odeslání.<br>Po odeslání již nelze předané údaje ani soubory měnit.</small></div>
+        </div>
+        <div class="hint">@Icons.Get("info")<strong>Připravuje se</strong>Průvodce založením případu a nahráním videí bude doplněn v dalším kroku.</div>
+        break;
+
+    case Roles.Mmch:
+        <div class="page-title">
+            <div>
+                <h2>Přehled přijatých případů</h2>
+                <p class="subtitle">@b.RecipientName · zabezpečená evidence a převzetí videozáznamů.</p>
+            </div>
+        </div>
+        <div class="hint">@Icons.Get("lock")<strong>Obsah dostupný pouze @b.RecipientShort</strong>@b.SenderShort po odeslání nemůže upravovat metadata ani otevírat původní videozáznamy. Každý přístup je auditován. Seznam případů bude doplněn v dalším kroku.</div>
+        break;
+
+    default:
+        <div class="hint warn">@Icons.Get("warning")<strong>Účet nemá přidělenou roli</strong>Obraťte se na administrátora aplikace.</div>
+        break;
+}

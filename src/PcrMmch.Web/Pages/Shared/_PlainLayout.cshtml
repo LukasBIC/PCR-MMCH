@@ -1,0 +1,23 @@
+@inject IOptions<BrandingOptions> BrandingOpts
+@{ var b = BrandingOpts.Value; }
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@ViewData["Title"] | @b.AppTitle · @b.CityName</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/branding.css" />
+</head>
+<body class="@(string.IsNullOrWhiteSpace(b.EnvironmentLabel) ? "" : "has-env-bar")">
+@if (!string.IsNullOrWhiteSpace(b.EnvironmentLabel))
+{
+    <div class="env-bar"><span class="dot"></span> @b.EnvironmentLabel</div>
+}
+<div class="login-page">
+    @RenderBody()
+</div>
+</body>
+</html>

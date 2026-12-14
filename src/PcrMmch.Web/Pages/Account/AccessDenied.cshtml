@@ -1,0 +1,11 @@
+@page
+@model PcrMmch.Web.Pages.Account.AccessDeniedModel
+@{
+    Layout = "_PlainLayout";
+    ViewData["Title"] = "Přístup odepřen";
+}
+<div class="card form-card single">
+    <h3>Přístup odepřen</h3>
+    <p class="form-note">K této části aplikace nemáte oprávnění. Pokus o přístup byl zaznamenán.</p>
+    <a class="btn btn-primary" href="/">@Icons.Get("back") Zpět na přehled</a>
+</div>

@@ -1,52 +1,92 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    var user = User;
+    var fullName = user.FindFirst(AppClaims.FullName)?.Value ?? user.Identity?.Name ?? "";
+    var role = Roles.All.FirstOrDefault(r => user.IsInRole(r));
+    var roleLabel = role switch
+    {
+        Roles.Admin => "Administrátor",
+        Roles.Pcr => $"Uživatel {b.SenderShort}",
+        Roles.Mmch => $"Pracovník {b.RecipientShort}",
+        _ => "Bez role",
+    };
+    var initials = string.Concat(fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    var nav = Navigation.For(role, b);
+    var currentPath = Context.Request.Path.Value ?? "/";
+    var mustChange = user.HasClaim(AppClaims.MustChangePassword, "1");
+}
+<!DOCTYPE html>
+<html lang="cs">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - PcrMmch.Web</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/PcrMmch.Web.styles.css" asp-append-version="true" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@ViewData["Title"] | @b.AppTitle · @b.CityName</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/branding.css" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">PcrMmch.Web</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Privacy">Privacy</a>
-                        </li>
-                    </ul>
+<body class="@(string.IsNullOrWhiteSpace(b.EnvironmentLabel) ? "" : "has-env-bar")">
+@if (!string.IsNullOrWhiteSpace(b.EnvironmentLabel))
+{
+    <div class="env-bar"><span class="dot"></span> @b.EnvironmentLabel</div>
+}
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-row">
+                <div class="brand-icon">@Icons.Get("video")</div>
+                <div>
+                    <div class="brand-title">Předávání<br>videozáznamů</div>
+                    <div class="brand-sub">@b.SenderShort ↔ @b.RecipientShort</div>
                 </div>
             </div>
+        </div>
+        <div class="municipality-identity">
+            <span class="municipality-overline">PŘIJÍMAJÍCÍ ORGANIZACE</span>
+            <div class="municipality-logo-row">
+                <img src="/branding/logo" alt="Symbol organizace" />
+                <span>@b.LegalEntity</span>
+            </div>
+        </div>
+        <div class="side-caption">Pracovní prostředí</div>
+        <nav class="nav" aria-label="Hlavní navigace">
+            @if (!mustChange)
+            {
+                foreach (var item in nav)
+                {
+                    var active = item.IsActive(currentPath);
+                    <a href="@item.Href" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)">@Icons.Get(item.Icon)<span>@item.Label</span></a>
+                }
+            }
         </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
+        <div class="side-bottom">
+            <div class="network"><i class="dot"></i> @b.NetworkLabel</div>
+            <div>@b.RecipientName</div>
+        </div>
+    </aside>
+    <div class="main">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">@b.SenderShort ↔ @b.RecipientName / @(ViewData["Breadcrumb"] ?? ViewData["Title"])</div>
+                <h1>Elektronické předávání videozáznamů</h1>
+            </div>
+            <div class="topright">
+                <div class="four-stripe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <div class="user">
+                    <div class="avatar" aria-hidden="true">@initials</div>
+                    <span><b>@fullName</b><small>@roleLabel</small></span>
+                </div>
+                <form method="post" asp-page="/Account/Logout">
+                    <button type="submit" class="btn btn-sm btn-icon" title="Odhlásit se">@Icons.Get("logout")<span class="sr-only">Odhlásit se</span></button>
+                </form>
+            </div>
+        </header>
+        <main class="content" id="content">
             @RenderBody()
         </main>
     </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - PcrMmch.Web - <a asp-area="" asp-page="/Privacy">Privacy</a>
-        </div>
-    </footer>
-
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-
-    @await RenderSectionAsync("Scripts", required: false)
+</div>
 </body>
 </html>
