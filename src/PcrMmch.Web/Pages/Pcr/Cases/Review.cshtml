@@ -3,9 +3,9 @@
 @inject IOptions<BrandingOptions> BrandingOpts
 @{
     var b = BrandingOpts.Value;
-    ViewData["Title"] = "Kontrola a odeslání";
-    ViewData["Breadcrumb"] = "Rozpracovaný případ";
     var c = Model.Case;
+    ViewData["Title"] = $"Rozpracovaný případ {c.CaseNumber}";
+    ViewData["Parent"] = "Nové předání";
     var ready = Model.Problems.Count == 0;
     var rows = new (string Label, string Value)[]
     {
@@ -17,7 +17,6 @@
 }
 <div class="page-title">
     <div>
-        <h2>Rozpracovaný případ @c.CaseNumber</h2>
         <p class="subtitle">Krok 3 ze 3 · zkontrolujte údaje před odesláním na @b.RecipientShort.</p>
     </div>
 </div>

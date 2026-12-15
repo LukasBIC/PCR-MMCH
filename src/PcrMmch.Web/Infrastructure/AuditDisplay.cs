@@ -67,5 +67,20 @@ public static class AuditDisplay
     }
 
     /// <summary>Kdo změnu provedl: „cli“ (příkaz na serveru) srozumitelně, jinak přihlašovací jméno.</summary>
+    /// <summary>
+    /// Objekt události. U přihlášení a odhlášení je jím obvykle sám uživatel – pak se neopakuje.
+    /// (Neúspěšné přihlášení na cizí nebo neexistující účet objekt ukazuje dál.)
+    /// </summary>
+    public static string? Target(string action, string? target, string? userName) =>
+        action is PcrMmch.Web.Services.AuditService.Actions.LoginSuccess or PcrMmch.Web.Services.AuditService.Actions.LoginFailed
+            or PcrMmch.Web.Services.AuditService.Actions.LoginRateLimited or PcrMmch.Web.Services.AuditService.Actions.Logout
+        && string.Equals(target, userName, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+
+    /// <summary>IPv4 adresa zapsaná jako IPv6 (::ffff:10.0.0.1) se zobrazí jako 10.0.0.1. V auditu se nic nemění.</summary>
+    public static string? Ip(string? ip) =>
+        ip is not null && ip.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase) && ip.Contains('.') ? ip[7..] : ip;
+
     public static string Actor(string userName) => userName == "cli" ? "příkaz na serveru" : userName;
 }

@@ -44,7 +44,7 @@ public class MmchTests(AppFactory app) : IClassFixture<AppFactory>
         var (_, mmch) = await MmchAsync();
 
         var home = await mmch.GetStringAsync("/");
-        Assert.Contains("Přehled přijatých případů", home);
+        Assert.Contains("<h1>Přehled MMCH</h1>", home);
         Assert.Contains("Přijaté případy", home); // položka menu
         Assert.Contains(s.Case.CaseNumber, home);
         Assert.DoesNotContain(draft.CaseNumber, home);

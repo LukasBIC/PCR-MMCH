@@ -2,8 +2,8 @@
 @model PcrMmch.Web.Pages.Admin.Users.EditModel
 @{
     var u = Model.AppUser;
-    ViewData["Title"] = "Správa uživatele";
-    ViewData["Breadcrumb"] = "Uživatelé a role";
+    ViewData["Title"] = u.FullName;
+    ViewData["Parent"] = "Uživatelé a role";
 }
 <div class="detail-head">
     <a class="btn btn-secondary btn-sm" href="@Navigation.AdminUsers">@Icons.Get("back") Uživatelé a role</a>
@@ -13,7 +13,6 @@
 </div>
 <div class="page-title">
     <div>
-        <h2>@u.FullName</h2>
         <p class="subtitle">@u.UserName · založen @AppTime.Format(u.CreatedAt) · poslední přihlášení @AppTime.Format(u.LastLoginAt)</p>
     </div>
 </div>

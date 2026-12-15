@@ -19,11 +19,6 @@
 body::before{content:"";height:5px;display:block;background:linear-gradient(to right,var(--brand-orange) 0 25%,var(--brand-lime) 25% 50%,var(--brand-primary) 50% 75%,var(--brand-light) 75% 100%)}
 .env-bar{background:#e9f2f5;color:#42667c;border-color:#d3e4ec}
 .sidebar{min-height:calc(100vh - 39px);height:calc(100vh - 39px)}
-.four-stripe{display:flex;gap:4px;align-items:center}
-.four-stripe i{width:4px;height:24px;border-radius:3px;background:var(--brand-orange)}
-.four-stripe i:nth-child(2){background:var(--brand-lime)}
-.four-stripe i:nth-child(3){background:var(--brand-primary)}
-.four-stripe i:nth-child(4){background:var(--brand-light)}
 .btn-primary{background:var(--brand-primary-strong)}
 .btn-primary:hover{background:#164863}
 .topbar{border-top:3px solid #e8f1f6}
@@ -164,3 +159,30 @@ select.filter{max-width:none;width:auto;min-width:160px;height:42px;font-size:1r
 @media(max-width:1240px) and (min-width:621px){.stats:not(.stats-4){grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
 /* Auditní log: filtr operací dost široký i pro nejdelší popisky (ostatní pole užší) */
 @media(min-width:1241px){.filters{grid-template-columns:minmax(330px,1.6fr) repeat(4,minmax(0,1fr)) auto}}
+
+/* --- UX 12/2026: logo na bílém podkladu, horní lišta s nadpisem stránky, karta fronty, audit ------ */
+.brand-logo-box{display:inline-flex;align-items:center;justify-content:center;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 2px 8px #0b23332e;max-width:100%}
+.brand .brand-logo{height:80px;max-width:100%}
+.breadcrumb ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:0}
+.breadcrumb li{display:inline-flex;align-items:center;min-width:0}
+.breadcrumb li+li::before{content:"/";margin:0 8px;color:#9aabb8}
+.breadcrumb a{color:var(--muted);text-decoration:none}
+.breadcrumb a:hover{color:var(--brand-primary-strong);text-decoration:underline;text-underline-offset:3px}
+.breadcrumb [aria-current]{color:var(--ink);font-weight:650}
+.topbar h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(900px,60vw)}
+.stat-link{color:inherit;text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.stat-link:hover{border-color:#b8d0e4;box-shadow:0 10px 26px rgba(25,65,82,.11)}
+.stat-link:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
+.stat-alert{border-color:#f0c9c9;background:var(--redbg)}
+.stat-alert .stat-top{color:var(--red)}
+.stat-alert .stat-top .iconbox{background:#fff;color:var(--red)}
+.stat-alert b{color:var(--red)}
+.stat-alert small{color:#8f3a38}
+.stat-alert:hover{border-color:var(--red)}
+.audit-table{table-layout:fixed;min-width:1000px}
+.audit-table .c-time{width:118px}.audit-table .c-user{width:130px}.audit-table .c-op{width:205px}
+.audit-table .c-target{width:180px}.audit-table .c-detail{width:auto}.audit-table .c-ip{width:118px}.audit-table .c-result{width:112px}
+.audit-table th{white-space:normal}
+.audit-table td{overflow-wrap:anywhere}
+.audit-table td.wrap{max-width:none}
+@media(max-width:1240px){.brand-logo-box{padding:5px;border-radius:10px}.brand .brand-logo{height:40px;max-width:46px}}

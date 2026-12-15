@@ -3,14 +3,13 @@
 @inject IOptions<BrandingOptions> BrandingOpts
 @{
     var b = BrandingOpts.Value;
-    ViewData["Title"] = "Přehled";
+    ViewData["Title"] = Navigation.For(Model.Role, b).FirstOrDefault()?.Label ?? "Přehled";
 }
 @switch (Model.Role)
 {
     case Roles.Admin:
         <div class="page-title">
             <div>
-                <h2>Správa systému</h2>
                 <p class="subtitle">Uživatelé, audit, skartační přehled a provozní stav. Administrátor nemá přístup k obsahu případů.</p>
             </div>
         </div>
@@ -18,7 +17,14 @@
             <div class="card stat"><div class="stat-top"><span>Aktivní uživatelé</span><div class="iconbox">@Icons.Get("users")</div></div><b>@Model.ActiveUsers</b><small>@b.SenderShort @Model.UsersByRole.GetValueOrDefault(Roles.Pcr) · @b.RecipientShort @Model.UsersByRole.GetValueOrDefault(Roles.Mmch) · admin @Model.UsersByRole.GetValueOrDefault(Roles.Admin)</small></div>
             <div class="card stat"><div class="stat-top"><span>Předané případy</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.CaseCount</b><small>Jen počet, bez obsahu</small></div>
             <div class="card stat"><div class="stat-top"><span>Auditní události</span><div class="iconbox">@Icons.Get("audit")</div></div><b>@Model.AuditLast24h</b><small>Za posledních 24 hodin</small></div>
-            <div class="card stat"><div class="stat-top"><span>Fronta avíz</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@Model.OutboxPending</b><small>Čeká · selhalo @Model.OutboxFailed</small></div>
+            @if (Model.OutboxFailed > 0)
+            {
+                <a class="card stat stat-link stat-alert" href="/Admin/Outbox?stav=selhalo" id="karta-fronta"><div class="stat-top"><span>Fronta avíz – selhalo</span><div class="iconbox">@Icons.Get("warning")</div></div><b>@Model.OutboxFailed</b><small>Nedoručená avíza – otevřít frontu · čeká @Model.OutboxPending</small></a>
+            }
+            else
+            {
+                <a class="card stat stat-link" href="/Admin/Outbox" id="karta-fronta"><div class="stat-top"><span>Fronta avíz</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@Model.OutboxPending</b><small>Čeká na odeslání · nic neselhalo</small></a>
+            }
             <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.RetentionCandidates</b><small>Náhled podle neschváleného pravidla</small></div>
         </div>
         <div class="grid split split-dash split-even">
@@ -30,7 +36,7 @@
                         <tbody>
                         @foreach (var e in Model.RecentAudit)
                         {
-                            <tr><td>@AppTime.Format(e.At)</td><td>@e.UserName</td><td><strong>@AuditDisplay.Label(e.Action)</strong>@(e.Success ? "" : " (neúspěch)")</td><td>@e.Target</td></tr>
+                            <tr><td>@AppTime.Format(e.At)</td><td>@e.UserName</td><td><strong>@AuditDisplay.Label(e.Action)</strong>@(e.Success ? "" : " (neúspěch)")</td><td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)</td></tr>
                         }
                         </tbody>
                     </table>
@@ -81,7 +87,6 @@
     case Roles.Pcr:
         <div class="page-title">
             <div>
-                <h2>Pracovní prostor @b.SenderShort</h2>
                 <p class="subtitle">Založení, kontrola a bezpečné odesílání videozáznamů – @b.RecipientName.</p>
             </div>
             <div class="page-actions"><a class="btn btn-primary" href="@Navigation.PcrNewCase">@Icons.Get("plus") Nové předání</a></div>
@@ -104,7 +109,6 @@
     case Roles.Mmch:
         <div class="page-title">
             <div>
-                <h2>Přehled přijatých případů</h2>
                 <p class="subtitle">@b.RecipientName · zabezpečená evidence a převzetí videozáznamů.</p>
             </div>
             <div class="page-actions"><a class="btn btn-primary" href="@Navigation.MmchCases">@Icons.Get("folder") Zobrazit všechny případy</a></div>

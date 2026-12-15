@@ -6,8 +6,8 @@
     var b = BrandingOpts.Value;
     var c = Model.Case;
     var h = c.Handover;
-    ViewData["Title"] = "Detail přijatého případu";
-    ViewData["Breadcrumb"] = "Přijaté případy";
+    ViewData["Title"] = c.CaseNumber;
+    ViewData["Parent"] = "Přijaté případy";
     var tab = Model.Tab is "videa" or "historie" ? Model.Tab : "udaje";
     var meta = new (string Label, string Value)[]
     {
@@ -26,7 +26,6 @@
 </div>
 <div class="page-title">
     <div>
-        <h2>@c.CaseNumber</h2>
         <p class="subtitle">@c.Title · předáno @AppTime.Format(h?.SubmittedAt) · @h?.Number</p>
     </div>
     @if (h is not null && c.PurgedAt is null)
