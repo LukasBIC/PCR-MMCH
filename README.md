@@ -27,10 +27,10 @@ scripts/test.sh                                      # testy proti dočasnému P
 scripts/dotnet.sh tool run dotnet-ef migrations add Nazev -p src/PcrMmch.Web -o Data/Migrations
 
 cd deploy
-docker compose -f docker-compose.dev.yml up -d --build   # app 127.0.0.1:8081, Mailpit 127.0.0.1:8025
-docker compose -f docker-compose.dev.yml run --rm app create-admin --username admin.dev
-docker compose -f docker-compose.dev.yml run --rm app create-user --username pcr.dev --role Pcr
-docker compose -f docker-compose.dev.yml stop
+docker compose -p pcr-mmch-dev -f docker-compose.dev.yml up -d --build   # app 127.0.0.1:8081, Mailpit 127.0.0.1:8025
+docker compose -p pcr-mmch-dev -f docker-compose.dev.yml run --rm app create-admin --username admin.dev
+docker compose -p pcr-mmch-dev -f docker-compose.dev.yml run --rm app create-user --username pcr.dev --role Pcr
+docker compose -p pcr-mmch-dev -f docker-compose.dev.yml stop
 ```
 
 Z notebooku přes SSH tunel: `ssh -L 8081:127.0.0.1:8081 -L 8025:127.0.0.1:8025 vyvojar@policie.chomutov.cz`.

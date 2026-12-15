@@ -1,6 +1,8 @@
 # Vývojové prostředí – samostatný Compose projekt s vlastními daty (named volumes), POUZE syntetická data.
 # Spouští se: server jako vyvojar, v adresáři /opt/pcr-mmch/deploy:
-#   docker compose -f docker-compose.dev.yml up -d --build
+#   docker compose -p pcr-mmch-dev -f docker-compose.dev.yml up -d --build
+# Parametr -p je povinný: produkční .env v tomto adresáři nastavuje COMPOSE_PROJECT_NAME, který má
+# přednost před `name:` níže – bez -p by příkaz zasáhl produkční projekt (zastavení app/db, smazání sítě).
 # Migrace proběhnou jednorázovou službou `migrate` před startem aplikace (stejný příkaz jako v produkci).
 # Aplikace: http://127.0.0.1:8081   Mailpit (zachycená avíza): http://127.0.0.1:8025
 # Přístup z notebooku přes SSH tunel: ssh -L 8081:127.0.0.1:8081 -L 8025:127.0.0.1:8025 vyvojar@server
