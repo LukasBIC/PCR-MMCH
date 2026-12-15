@@ -23,13 +23,15 @@ public class AuditModel(AppDbContext db, AuditService audit, IConfiguration conf
     [BindProperty(SupportsGet = true)] public DateOnly? Od { get; set; }
     [BindProperty(SupportsGet = true)] public DateOnly? Do { get; set; }
     [BindProperty(SupportsGet = true)] public bool Neuspechy { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Skupina { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Ucet { get; set; }
     [BindProperty(SupportsGet = true)] public int Strana { get; set; } = 1;
 
     public IReadOnlyList<AuditEvent> Events { get; private set; } = [];
     public int Matching { get; private set; }
     public int Pages => Math.Max(1, (Matching + PageSize - 1) / PageSize);
     public int MaxRows => MaxExportRows(config);
-    public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy);
+    public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy, Skupina, Ucet);
 
     public static int MaxExportRows(IConfiguration config) =>
         Math.Max(1, config.GetValue("Audit:ExportMaxRows", AuditCsv.DefaultMaxRows));

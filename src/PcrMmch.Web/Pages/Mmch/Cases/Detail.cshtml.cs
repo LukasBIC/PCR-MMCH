@@ -25,6 +25,20 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
 
     [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
     [BindProperty(SupportsGet = true)] public Guid? Prehrat { get; set; }
+    /// <summary>Historie: „vse“ = úplný seznam (jinak nejnovějších <see cref="Infrastructure.ListPreview.Count"/>).</summary>
+    [BindProperty(SupportsGet = true)] public string? Historie { get; set; }
+    /// <summary>Filtr úplné historie podle typu (<see cref="HistoryKinds"/>), prázdné = vše.</summary>
+    [BindProperty(SupportsGet = true)] public string? Typ { get; set; }
+
+    public static readonly (string Key, string Label)[] HistoryKinds =
+    [
+        ("predani", "Založení, předání a převzetí"), ("druh", "Druh přestupku"), ("skartace", "Rok skartace"), ("evidence", "Interní evidence"),
+    ];
+
+    /// <summary>Položka historie případu (nejnovější první; „čeká na převzetí“ bez času nahoře).</summary>
+    public record HistoryItem(string Kind, DateTimeOffset? At, string Title, string Sub);
+    public bool HistoryShowAll => Historie == "vse";
+    public int HistoryTotal { get; private set; }
 
     [BindProperty, StringLength(MmchCaseService.EspisMaxLength, ErrorMessage = "Číslo eSPIS může mít nejvýše {1} znaků.")]
     [Display(Name = "Číslo spisu / ID v eSPIS")]
@@ -221,5 +235,34 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         ShredYearChanges = changes.Select(x => (x, changerNames.GetValueOrDefault(x.ChangedById))).ToList();
         OffenseKindChanges = kindChanges.Select(x => (x, changerNames.GetValueOrDefault(x.ChangedById))).ToList();
         return null;
+    }
+
+    /// <summary>Historie případu: náhled nejnovějších položek, nebo úplný seznam s filtrem podle typu.</summary>
+    public IReadOnlyList<HistoryItem> History(Infrastructure.BrandingOptions b)
+    {
+        var c = Case;
+        var h = c.Handover;
+        var all = new List<HistoryItem>();
+        foreach (var (ch, by) in OffenseKindChanges)
+            all.Add(new("druh", ch.ChangedAt, $"Druh přestupku: {Infrastructure.CaseDisplay.KindLabel(ch.OldKind)} → {Infrastructure.CaseDisplay.KindLabel(ch.NewKind)}",
+                $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by}{(ch.Reason is null ? "" : " · důvod: " + ch.Reason)}"));
+        foreach (var (ch, by) in ShredYearChanges)
+            all.Add(new("skartace", ch.ChangedAt, $"Rok skartace změněn z {ch.OldYear} na {ch.NewYear}",
+                $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by} · důvod: {ch.Reason}"));
+        if (c.MmchInfo is { } info)
+            all.Add(new("evidence", info.UpdatedAt, $"Interní evidence {b.RecipientShort} naposledy upravena",
+                $"{Infrastructure.AppTime.Format(info.UpdatedAt)} · {InfoUpdatedByName}"));
+        all.Add(c.ReceivedAt is null
+            ? new("predani", null, "Čeká na převzetí", "Čeká na potvrzení převzetí")
+            : new("predani", c.ReceivedAt, $"Převzato pracovníkem {b.RecipientShort}", $"{Infrastructure.AppTime.Format(c.ReceivedAt)} · {ReceivedByName}"));
+        all.Add(new("predani", h?.SubmittedAt, $"Elektronické předání a vytvoření protokolu {h?.Number}",
+            $"{Infrastructure.AppTime.Format(h?.SubmittedAt)} · {h?.SubmittedByName}"));
+        all.Add(new("predani", c.CreatedAt, $"Založení případu na {b.SenderShort}", Infrastructure.AppTime.Format(c.CreatedAt)));
+
+        var ordered = all.OrderByDescending(x => x.At ?? DateTimeOffset.MaxValue).ToList();
+        HistoryTotal = ordered.Count;
+        if (!HistoryShowAll)
+            return ordered.Take(Infrastructure.ListPreview.Count).ToList();
+        return HistoryKinds.Any(k => k.Key == Typ) ? ordered.Where(x => x.Kind == Typ).ToList() : ordered;
     }
 }

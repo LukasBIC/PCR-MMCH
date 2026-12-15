@@ -12,9 +12,18 @@ namespace PcrMmch.Web.Pages.Admin;
 /// <summary>Stav fronty e-mailových avíz (outbox): počty, poslední zprávy, ruční opakování selhaných.</summary>
 public class OutboxModel(AppDbContext db, OutboxService outbox, IOptions<SmtpOptions> smtp, IOptions<NotificationOptions> notifications) : PageModel
 {
-    public const int Limit = 100;
+    /// <summary>Velikost stránky úplného seznamu (?vse=true); bez něj náhled <see cref="ListPreview.Count"/> nejnovějších.</summary>
+    public const int PageSize = 50;
 
     [BindProperty(SupportsGet = true)] public string? Stav { get; set; }
+    [BindProperty(SupportsGet = true)] public bool Vse { get; set; }
+    [BindProperty(SupportsGet = true)] public int Strana { get; set; } = 1;
+    public int Matching { get; private set; }
+    public int Pages => Math.Max(1, (Matching + PageSize - 1) / PageSize);
+
+    public string ListUrl(bool all, int page = 1) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("/Admin/Outbox",
+        new Dictionary<string, string?> { ["stav"] = Stav, ["vse"] = all ? "true" : null, ["strana"] = all && page > 1 ? page.ToString() : null }
+            .Where(x => !string.IsNullOrEmpty(x.Value))!);
     public IReadOnlyList<OutboxEmail> Mails { get; private set; } = [];
     public Dictionary<OutboxStatus, int> Counts { get; private set; } = [];
     public string Mode => smtp.Value.Mode;
@@ -36,7 +45,12 @@ public class OutboxModel(AppDbContext db, OutboxService outbox, IOptions<SmtpOpt
             "selhalo" => q.Where(m => m.Status == OutboxStatus.Failed),
             _ => q,
         };
-        Mails = await q.OrderByDescending(m => m.CreatedAt).Take(Limit).ToListAsync();
+        Matching = await q.CountAsync();
+        Strana = Math.Clamp(Strana, 1, Pages);
+        var ordered = q.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id);
+        Mails = Vse
+            ? await ordered.Skip((Strana - 1) * PageSize).Take(PageSize).ToListAsync()
+            : await ordered.Take(ListPreview.Count).ToListAsync();
     }
 
     public async Task<IActionResult> OnPostRetryAsync(Guid id)

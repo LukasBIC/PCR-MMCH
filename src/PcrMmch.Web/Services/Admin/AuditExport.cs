@@ -9,11 +9,27 @@ namespace PcrMmch.Web.Services.Admin;
 /// <summary>
 /// Filtr auditního logu – sdílí ho stránka, export CSV i tisková verze, aby výstupy odpovídaly tomu, co admin vidí.
 /// </summary>
-public record AuditFilter(string? Akce, string? Uzivatel, string? Objekt, DateOnly? Od, DateOnly? Do, bool Neuspechy)
+/// <param name="Skupina">„bezpecnost“ = bezpečnostně významné změny účtů (jako na přehledu administrace).</param>
+/// <param name="Ucet">Přesné jméno účtu: události, které účet provedl, i správa tohoto účtu (detail uživatele).</param>
+public record AuditFilter(string? Akce, string? Uzivatel, string? Objekt, DateOnly? Od, DateOnly? Do, bool Neuspechy,
+    string? Skupina = null, string? Ucet = null)
 {
+    public const string SecurityGroup = "bezpecnost";
+    public bool SecurityOnly => Skupina == SecurityGroup;
+
     public IQueryable<AuditEvent> Apply(IQueryable<AuditEvent> q)
     {
         if (!string.IsNullOrEmpty(Akce)) q = q.Where(e => e.Action == Akce);
+        if (SecurityOnly)
+        {
+            var security = Mail.OutboxService.SecurityActions;
+            q = q.Where(e => security.Contains(e.Action));
+        }
+        if (!string.IsNullOrWhiteSpace(Ucet))
+        {
+            var account = Ucet.Trim();
+            q = q.Where(e => e.UserName == account || (e.Target == account && e.Action.StartsWith("user.")));
+        }
         if (!string.IsNullOrWhiteSpace(Uzivatel)) q = q.Where(e => EF.Functions.ILike(e.UserName, Like(Uzivatel)));
         if (!string.IsNullOrWhiteSpace(Objekt))
         {
@@ -34,6 +50,7 @@ public record AuditFilter(string? Akce, string? Uzivatel, string? Objekt, DateOn
     {
         ["akce"] = Akce, ["uzivatel"] = Uzivatel, ["objekt"] = Objekt, ["od"] = Od?.ToString("yyyy-MM-dd"),
         ["do"] = Do?.ToString("yyyy-MM-dd"), ["neuspechy"] = Neuspechy ? "true" : null,
+        ["skupina"] = SecurityOnly ? SecurityGroup : null, ["ucet"] = string.IsNullOrWhiteSpace(Ucet) ? null : Ucet.Trim(),
     };
 
     public string Url(string path, IDictionary<string, string?>? extra = null)
@@ -44,7 +61,7 @@ public record AuditFilter(string? Akce, string? Uzivatel, string? Objekt, DateOn
     }
 
     public bool IsEmpty => string.IsNullOrEmpty(Akce) && string.IsNullOrWhiteSpace(Uzivatel) && string.IsNullOrWhiteSpace(Objekt)
-                           && Od is null && Do is null && !Neuspechy;
+                           && Od is null && Do is null && !Neuspechy && !SecurityOnly && string.IsNullOrWhiteSpace(Ucet);
 
     /// <summary>Čitelný popis filtrů (tisková hlavička, audit exportu).</summary>
     public string Describe()
@@ -57,6 +74,8 @@ public record AuditFilter(string? Akce, string? Uzivatel, string? Objekt, DateOn
         if (Od is { } od) parts.Add($"od {od:dd.MM.yyyy}");
         if (Do is { } d) parts.Add($"do {d:dd.MM.yyyy}");
         if (Neuspechy) parts.Add("jen neúspěchy");
+        if (SecurityOnly) parts.Add("bezpečnostně významné změny účtů");
+        if (!string.IsNullOrWhiteSpace(Ucet)) parts.Add($"účet „{Clip(Ucet)}“ (provedl nebo se ho týká)");
         return string.Join("; ", parts);
     }
 

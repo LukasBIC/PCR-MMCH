@@ -1,3 +1,4 @@
+using PcrMmch.Web.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -78,7 +79,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, UserAdminSer
         LockedOut = u.LockoutEnd is { } end && end > time.GetUtcNow();
         RecentEvents = await db.AuditEvents.AsNoTracking()
             .Where(e => e.UserId == id || (e.Target == u.UserName && e.Action.StartsWith("user.")))
-            .OrderByDescending(e => e.Id).Take(15).ToListAsync();
+            .OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
         return true;
     }
 }

@@ -21,8 +21,10 @@ public class AuditPrintModel(AppDbContext db, AuditService audit, IConfiguration
     [BindProperty(SupportsGet = true)] public DateOnly? Od { get; set; }
     [BindProperty(SupportsGet = true)] public DateOnly? Do { get; set; }
     [BindProperty(SupportsGet = true)] public bool Neuspechy { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Skupina { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Ucet { get; set; }
 
-    public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy);
+    public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy, Skupina, Ucet);
     public List<AuditEvent> Events { get; private set; } = [];
     public Dictionary<Guid, Domain.OffenseKind> Kinds { get; private set; } = [];
     public int Total { get; private set; }
