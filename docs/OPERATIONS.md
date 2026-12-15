@@ -70,6 +70,9 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
 - Druhy avíz (`outbox_emails.kind`): 0 = nové předání (`NOTIFY_RECIPIENTS`), 1 = bezpečnostní avízo
   o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`).
+- Odkaz v avízu o předání se skládá **až při odeslání** z aktuální `APP_PUBLIC_URL` (v uložené zprávě je jen
+  zástupný text). Po změně adresy aplikace dostanou novou adresu i avíza, která čekají nebo se zařadí znovu –
+  včetně avíz uložených verzí ≤ 0.5.0, kde byl odkaz v textu přímo (řádek s odkazem se při odeslání nahradí).
 
 ## Kontrola úložiště
 

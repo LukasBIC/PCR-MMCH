@@ -83,7 +83,13 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         var eml = Directory.GetFiles(Path.Combine(app.StorageRoot, "maildrop"), "*.eml")
             .Select(File.ReadAllText).Single(t => t.Contains(h.Number));
         Assert.Contains("Počet videozáznamů: 2", mail.Body);
-        Assert.Contains($"https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", mail.Body);
+        // Odkaz se skládá až při odeslání: v uložené zprávě je zástupný text, v doručeném e-mailu odkaz.
+        Assert.Contains(OutboxService.LinkPlaceholder, mail.Body);
+        Assert.DoesNotContain("/Mmch/Cases/", mail.Body);
+        var delivered = Directory.GetFiles(Path.Combine(app.StorageRoot, "maildrop"), "*.eml")
+            .Select(f => MimeKit.MimeMessage.Load(f)).Single(m => m.Subject.Contains(h.Number));
+        Assert.Contains($"Detail předání (po přihlášení): https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", delivered.TextBody);
+        Assert.DoesNotContain(OutboxService.LinkPlaceholder, delivered.TextBody);
         Assert.Contains("mmch-avizo@example.invalid", eml);
         Assert.Contains("mmch-druhy@example.invalid", eml);
         foreach (var secret in new[] { c.OffenderInfo, c.CaseNumber, c.Title, "kamera_1.mp4" })
