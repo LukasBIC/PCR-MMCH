@@ -466,3 +466,12 @@ public class SeparateDbRoleAppFactory : AppFactory
     }
 }
 
+
+/// <summary>Malý limit exportu a tisku auditu (ověření upozornění a zkrácení).</summary>
+public class AuditExportLimitAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Audit:ExportMaxRows"] = "5",
+    };
+}

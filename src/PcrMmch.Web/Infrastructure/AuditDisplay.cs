@@ -39,6 +39,8 @@ public static class AuditDisplay
         [A.RetentionHoldChanged] = "Pozastavení skartace",
         [A.RetentionPurged] = "Skartace (výmaz)",
         [A.OutboxRetried] = "Opakování avíza",
+        [A.AuditExported] = "Export auditu (CSV)",
+        [A.AuditPrinted] = "Tisk auditu",
     };
 
     public static string Label(string action) => Labels.TryGetValue(action, out var l) ? l : action;

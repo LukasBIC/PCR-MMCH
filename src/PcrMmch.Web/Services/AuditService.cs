@@ -45,6 +45,8 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string RetentionHoldChanged = "retention.hold_changed";
         public const string RetentionPurged = "retention.purged";
         public const string OutboxRetried = "outbox.retried";
+        public const string AuditExported = "audit.exported";
+        public const string AuditPrinted = "audit.printed";
     }
 
     /// <summary>

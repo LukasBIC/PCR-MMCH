@@ -29,6 +29,15 @@
                 <button type="submit" class="btn btn-secondary">Filtrovat</button>
             </div>
         </form>
+        <div class="audit-actions" id="audit-vystupy">
+            <span class="muted">@Model.Matching.ToString("N0", AppTime.Culture) událostí podle filtru</span>
+            <a class="btn btn-secondary btn-sm" href="@Model.CsvUrl" download>@Icons.Get("download") Export CSV</a>
+            <a class="btn btn-secondary btn-sm" href="@Model.PrintUrl" target="_blank" rel="noopener">@Icons.Get("file") Tisk</a>
+        </div>
+        @if (Model.Matching > Model.MaxRows)
+        {
+            <div class="hint warn mb-14" id="audit-limit">@Icons.Get("warning")<strong>Překročen limit exportu a tisku</strong>Filtru odpovídá @Model.Matching.ToString("N0", AppTime.Culture) událostí, export i tisk obsahují jen nejnovějších @Model.MaxRows.ToString("N0", AppTime.Culture). Zužte filtr, např. podle data.</div>
+        }
         <div class="table-wrap">
             <table class="audit-table">
                 <colgroup><col class="c-time" /><col class="c-user" /><col class="c-op" /><col class="c-target" /><col class="c-detail" /><col class="c-ip" /><col class="c-result" /></colgroup>

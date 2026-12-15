@@ -1,14 +1,19 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
-using PcrMmch.Web.Infrastructure;
+using PcrMmch.Web.Services;
+using PcrMmch.Web.Services.Admin;
 
 namespace PcrMmch.Web.Pages.Admin;
 
-/// <summary>Auditní log (jen ke čtení – tabulka je chráněna triggerem). Filtry a stránkování po 50.</summary>
-public class AuditModel(AppDbContext db) : PageModel
+/// <summary>
+/// Auditní log (jen ke čtení – tabulka je chráněna triggerem). Filtry a stránkování po 50,
+/// export CSV podle filtru (handler Csv) a odkaz na tiskovou verzi (AuditPrint).
+/// </summary>
+public class AuditModel(AppDbContext db, AuditService audit, IConfiguration config, TimeProvider time) : PageModel
 {
     public const int PageSize = 50;
 
@@ -23,45 +28,49 @@ public class AuditModel(AppDbContext db) : PageModel
     public IReadOnlyList<AuditEvent> Events { get; private set; } = [];
     public int Matching { get; private set; }
     public int Pages => Math.Max(1, (Matching + PageSize - 1) / PageSize);
+    public int MaxRows => MaxExportRows(config);
+    public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy);
+
+    public static int MaxExportRows(IConfiguration config) =>
+        Math.Max(1, config.GetValue("Audit:ExportMaxRows", AuditCsv.DefaultMaxRows));
 
     public async Task OnGetAsync()
     {
-        var q = db.AuditEvents.AsNoTracking();
-        if (!string.IsNullOrEmpty(Akce)) q = q.Where(e => e.Action == Akce);
-        if (!string.IsNullOrWhiteSpace(Uzivatel)) q = q.Where(e => EF.Functions.ILike(e.UserName, Like(Uzivatel)));
-        if (!string.IsNullOrWhiteSpace(Objekt))
-        {
-            var like = Like(Objekt);
-            q = Guid.TryParse(Objekt.Trim(), out var caseId)
-                ? q.Where(e => e.CaseId == caseId || EF.Functions.ILike(e.Target ?? "", like))
-                : q.Where(e => EF.Functions.ILike(e.Target ?? "", like));
-        }
-        // Dny v pražském čase → UTC hranice.
-        if (Od is { } od) { var from = Utc(od); q = q.Where(e => e.At >= from); }
-        if (Do is { } d) { var to = Utc(d.AddDays(1)); q = q.Where(e => e.At < to); }
-        if (Neuspechy) q = q.Where(e => !e.Success);
-
+        var q = Filter.Apply(db.AuditEvents.AsNoTracking());
         Matching = await q.CountAsync();
         Strana = Math.Clamp(Strana, 1, Pages);
         Events = await q.OrderByDescending(e => e.Id).Skip((Strana - 1) * PageSize).Take(PageSize).ToListAsync();
     }
 
-    public string PageUrl(int page) => QueryHelpers(new Dictionary<string, string?>
+    /// <summary>
+    /// Export CSV všech záznamů podle filtru (nejnovější první, nejvýše MaxRows). Export se zapíše do auditu
+    /// dřív, než začne přenos – i přerušené stažení je dohledatelné.
+    /// </summary>
+    public async Task<IActionResult> OnGetCsvAsync(CancellationToken ct)
     {
-        ["akce"] = Akce, ["uzivatel"] = Uzivatel, ["objekt"] = Objekt, ["od"] = Od?.ToString("yyyy-MM-dd"),
-        ["do"] = Do?.ToString("yyyy-MM-dd"), ["neuspechy"] = Neuspechy ? "true" : null, ["strana"] = page.ToString(),
-    });
+        var filter = Filter;
+        var q = filter.Apply(db.AuditEvents.AsNoTracking());
+        var total = await q.CountAsync(ct);
+        var rows = Math.Min(total, MaxRows);
+        audit.Add(AuditService.Actions.AuditExported, detail: ExportDetail(filter, rows, total, MaxRows));
+        await db.SaveChangesAsync(ct);
 
-    private static string QueryHelpers(Dictionary<string, string?> p) =>
-        Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("/Admin/Audit", p.Where(x => !string.IsNullOrEmpty(x.Value))!);
-
-    private static DateTimeOffset Utc(DateOnly day) =>
-        new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), AppTime.Zone), TimeSpan.Zero);
-
-    private static string Like(string s)
-    {
-        s = s.Trim();
-        if (s.Length > 100) s = s[..100];
-        return "%" + s.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment")
+        {
+            FileNameStar = AuditCsv.FileName(time.GetUtcNow()),
+            FileName = AuditCsv.FileName(time.GetUtcNow()),
+        }.ToString();
+        Response.Headers.CacheControl = "no-store";
+        if (total > rows) Response.Headers["X-Export-Truncated"] = $"{rows}/{total}";
+        await AuditCsv.WriteAsync(Response.Body, q.OrderByDescending(e => e.Id).Take(rows).AsAsyncEnumerable(), ct);
+        return new EmptyResult();
     }
+
+    public static string ExportDetail(AuditFilter filter, int rows, int total, int max) =>
+        $"filtry: {filter.Describe()}; řádků: {rows}" + (total > rows ? $" z {total} (zkráceno na limit {max})" : "");
+
+    public string PageUrl(int page) => Filter.Url("/Admin/Audit", new Dictionary<string, string?> { ["strana"] = page.ToString() });
+    public string CsvUrl => Filter.Url("/Admin/Audit", new Dictionary<string, string?> { ["handler"] = "Csv" });
+    public string PrintUrl => Filter.Url("/Admin/AuditPrint");
 }

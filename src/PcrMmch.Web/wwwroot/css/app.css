@@ -186,3 +186,7 @@ select.filter{max-width:none;width:auto;min-width:160px;height:42px;font-size:1r
 .audit-table td{overflow-wrap:anywhere}
 .audit-table td.wrap{max-width:none}
 @media(max-width:1240px){.brand-logo-box{padding:5px;border-radius:10px}.brand .brand-logo{height:40px;max-width:46px}}
+
+.audit-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin:-4px 0 14px}
+.audit-actions .muted{margin-right:auto;font-size:.9375rem}
+.mb-14{margin-bottom:14px}
