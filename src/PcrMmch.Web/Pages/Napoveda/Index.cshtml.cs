@@ -35,7 +35,7 @@ public class IndexModel(
 
     public static string Size(long mb) => mb >= 1024 && mb % 1024 == 0 ? $"{mb / 1024} GB" : $"{mb:N0} MB";
 
-    public string Extensions => string.Join(", ", Storage.AllowedExtensions.Select(e => e.TrimStart('.').ToUpperInvariant()).Distinct());
+    public string Extensions => string.Join(", ", Storage.AllowedExtensions.Select(e => e.TrimStart('.').ToUpperInvariant()));
 
     public static string RoleAnchor(string role) => HelpGuides.Slugs[role];
 }

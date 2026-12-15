@@ -65,6 +65,10 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 
 - Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB
   na případ), `Storage:MinFreeSpaceMb` (5120 – rezerva volného místa, pod ní se upload odmítne s chybou 507).
+- Povolené formáty: `Storage:AllowedExtensions` (výchozí `.mp4 .mov .avi .mkv`). Seznam z konfigurace výchozí
+  **nahrazuje** (od 0.8.0; dříve se k němu připojoval), např. jen MP4 a MOV v `docker-compose.override.yml`:
+  `Storage__AllowedExtensions__0: ".mp4"`, `Storage__AllowedExtensions__1: ".mov"`. Jiné přípony než tyto čtyři
+  aplikace neumí ověřit podle obsahu – start s nimi skončí chybou validace konfigurace.
 - Upload: `POST /Pcr/Cases/{id}/Attachments?name=…`, tělo = obsah souboru (`application/octet-stream`), token
   antiforgery v hlavičce. Aplikace zvedá limit těla jen pro tento endpoint; ostatní požadavky mají 30 MB.
 - Apache: pro upload `LimitRequestBody 0` (Apache neumí limit nad 2 GB, limity vynucuje aplikace), jinde

@@ -168,8 +168,9 @@ public class OtherCityHelpTests(OtherCityHelpFactory app) : IClassFixture<OtherC
     {
         var html = await app.CreateBrowser().GetStringAsync("/Napoveda");
         Assert.Contains("Magistrát Syntetického města (MMCH)", html);
-        // Pole z konfigurace se k výchozímu seznamu připojí (chování ConfigurationBinderu) – nápověda formáty neopakuje.
-        Assert.Contains("Formáty MP4, MOV, AVI, MKV.", html);
+        // Seznam přípon z konfigurace výchozí seznam nahrazuje.
+        Assert.Contains("Formáty MP4, MOV.", html);
+        Assert.DoesNotContain("AVI", html);
         Assert.Contains("500 MB", html);
         Assert.Contains("1 GB", html);
     }

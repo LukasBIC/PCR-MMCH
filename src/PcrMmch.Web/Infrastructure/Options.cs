@@ -99,7 +99,30 @@ public class StorageOptions
     public long MaxCaseSizeMb { get; set; } = 16384;
     /// <summary>Minimální volné místo, které musí po nahrání zůstat (MB).</summary>
     public long MinFreeSpaceMb { get; set; } = 5120;
-    public string[] AllowedExtensions { get; set; } = [".mp4", ".mov", ".avi", ".mkv"];
+    /// <summary>Formáty, které aplikace umí ověřit podle obsahu (magické bajty).</summary>
+    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv"];
+
+    /// <summary>
+    /// Seznam z konfigurace (Storage:AllowedExtensions:0, :1, …). Je to samostatná vlastnost bez výchozí hodnoty:
+    /// ConfigurationBinder by prvky z konfigurace k poli s výchozí hodnotou připojil místo náhrady.
+    /// </summary>
+    [Microsoft.Extensions.Configuration.ConfigurationKeyName("AllowedExtensions")]
+    public string[]? ConfiguredExtensions { get; set; }
+
+    /// <summary>Povolené přípony: seznam z konfigurace výchozí nahrazuje (normalizovaný: malá písmena, s tečkou, bez duplicit).</summary>
+    public string[] AllowedExtensions =>
+        Normalize(ConfiguredExtensions) is { Length: > 0 } configured ? configured : SupportedExtensions;
+
+    /// <summary>Nastavené přípony, které aplikace neumí ověřit podle obsahu (start s nimi selže).</summary>
+    public string[] UnsupportedExtensions =>
+        Normalize(ConfiguredExtensions).Except(SupportedExtensions).ToArray();
+
+    private static string[] Normalize(string[]? list) => (list ?? [])
+        .Select(e => e.Trim().ToLowerInvariant())
+        .Where(e => e.Length > 0)
+        .Select(e => e.StartsWith('.') ? e : "." + e)
+        .Distinct()
+        .ToArray();
     /// <summary>Nedokončené uploady starší než tento počet hodin se uklízí.</summary>
     public int StaleUploadHours { get; set; } = 24;
 

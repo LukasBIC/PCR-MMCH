@@ -19,7 +19,10 @@ var cfg = builder.Configuration;
 
 // --- Konfigurace -------------------------------------------------------------------------------
 builder.Services.Configure<BrandingOptions>(cfg.GetSection(BrandingOptions.Section));
-builder.Services.Configure<StorageOptions>(cfg.GetSection(StorageOptions.Section));
+builder.Services.AddOptions<StorageOptions>().Bind(cfg.GetSection(StorageOptions.Section))
+    .Validate(o => o.UnsupportedExtensions.Length == 0,
+        $"Storage:AllowedExtensions obsahuje nepodporovanou příponu; podporované jsou {string.Join(", ", StorageOptions.SupportedExtensions)}.")
+    .ValidateOnStart();
 builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section));
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
