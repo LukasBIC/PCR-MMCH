@@ -61,6 +61,10 @@ services:
       Branding__EnvironmentLabel: ${APP_ENVIRONMENT_LABEL:-}
       # Logo/znak v hlavičce postranního panelu: cesta uvnitř kontejneru (soubor v DATA_DIR/branding/). Prázdné = ikona aplikace.
       Branding__LogoPath: ${APP_LOGO_PATH:-}
+      # Logo do PDF (PNG/JPEG); prázdné = APP_LOGO_PATH, je-li PNG/JPEG.
+      Branding__PdfLogoPath: ${APP_PDF_LOGO_PATH:-}
+      # Sekce „Účel a právní základ“ v protokolu; prázdné = výchozí text (zákon č. 250/2016 Sb.).
+      Protocol__Purpose: ${PROTOCOL_PURPOSE:-}
       Access__PcrVisibility: ${ACCESS_PCR_VISIBILITY:-Own}
       Access__PcrCanViewAfterSubmit: ${ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT:-true}
       Notifications__PublicBaseUrl: ${APP_PUBLIC_URL:-}

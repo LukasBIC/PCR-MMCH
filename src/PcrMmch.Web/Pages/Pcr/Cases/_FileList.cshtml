@@ -6,6 +6,8 @@
         <div class="meta">
             <b>@a.OriginalFileName</b>
             <small>@AppTime.FormatSize(a.Status == AttachmentStatus.Complete ? a.SizeBytes : a.DeclaredSize)@(a.Sha256 is null ? "" : " · SHA-256 " + a.Sha256[..8] + "…" + a.Sha256[^8..])</small>
+            @if (AppTime.AttachmentDetails(a) is { Length: > 0 } d) { <small>@d</small> }
+            @if (!string.IsNullOrWhiteSpace(a.Note)) { <small>Poznámka: @a.Note</small> }
         </div>
         @CaseDisplay.AttachmentTag(a)
     </div>

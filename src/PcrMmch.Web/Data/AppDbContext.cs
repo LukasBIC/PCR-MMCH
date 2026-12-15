@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.ToTable("users");
             e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(Services.Admin.UserAdminService.UnitMax);
+            e.Property(x => x.ServiceNumber).HasMaxLength(Services.Admin.UserAdminService.ServiceNumberMax);
         });
         b.Entity<AppRole>().ToTable("roles");
         b.Entity<IdentityUserRole<Guid>>().ToTable("user_roles");
@@ -60,6 +62,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.Sha256).HasMaxLength(64);
             e.Property(x => x.FailureReason).HasMaxLength(300);
+            e.Property(x => x.RecordingSource).HasMaxLength(Services.UploadService.RecordingSourceMax);
+            e.Property(x => x.Note).HasMaxLength(Services.UploadService.AttachmentNoteMax);
             e.HasIndex(x => x.StorageKey).IsUnique();
             e.HasOne(x => x.Case).WithMany(x => x.Attachments).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);
@@ -75,6 +79,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Number).HasMaxLength(40);
             e.Property(x => x.SubmittedByName).HasMaxLength(200);
             e.Property(x => x.SnapshotJson).HasColumnType("jsonb");
+            e.Property(x => x.ReceiptStorageKey).HasMaxLength(200);
+            e.Property(x => x.ReceiptSha256).HasMaxLength(64);
             e.Property(x => x.ProtocolStorageKey).HasMaxLength(200);
             e.Property(x => x.ProtocolSha256).HasMaxLength(64);
             e.HasOne(x => x.Case).WithOne(x => x.Handover).HasForeignKey<Handover>(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);

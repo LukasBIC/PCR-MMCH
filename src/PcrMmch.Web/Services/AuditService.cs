@@ -38,6 +38,9 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AttachmentDownloaded = "attachment.downloaded";
         public const string AttachmentPlayed = "attachment.played";
         public const string ProtocolDownloaded = "protocol.downloaded";
+        public const string AttachmentDetailsUpdated = "attachment.details_updated";
+        public const string ReceiptCreated = "receipt.created";
+        public const string ReceiptDownloaded = "receipt.downloaded";
         public const string CaseReceived = "case.received";
         public const string MmchInfoUpdated = "case.mmch_info_updated";
         public const string AccessDenied = "access.denied";

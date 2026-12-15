@@ -20,3 +20,22 @@
         }
     </select>
 </div>
+<div class="field full form-subhead">
+    <b>Profil předávajícího</b>
+    <small>Vyplňte u uživatelů @b.SenderShort – údaje se uvádějí v předávacím protokolu (při odeslání se zkopírují do neměnného snímku).</small>
+</div>
+<div class="field">
+    <label asp-for="Unit"></label>
+    <input asp-for="Unit" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.UnitMax" placeholder="Např. Obvodní oddělení Chomutov" />
+    <span asp-validation-for="Unit" class="field-validation-error"></span>
+</div>
+<div class="field">
+    <label asp-for="ServiceNumber"></label>
+    <input asp-for="ServiceNumber" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.ServiceNumberMax" />
+    <span asp-validation-for="ServiceNumber" class="field-validation-error"></span>
+</div>
+<div class="field">
+    <label asp-for="Phone"></label>
+    <input asp-for="Phone" type="tel" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.PhoneMax" />
+    <span asp-validation-for="Phone" class="field-validation-error"></span>
+</div>

@@ -41,6 +41,10 @@
             {
                 <div class="action-stack mt-18">
                     <a class="btn btn-secondary" asp-page="/Pcr/Cases/Detail" asp-page-handler="Protocol" asp-route-id="@c.Id">@Icons.Get("download") Stáhnout předávací protokol (PDF)</a>
+                    @if (Model.Handover.ReceiptStorageKey is not null)
+                    {
+                        <a class="btn btn-secondary" id="receipt-link" asp-page="/Pcr/Cases/Detail" asp-page-handler="Receipt" asp-route-id="@c.Id">@Icons.Get("download") Stáhnout potvrzení o převzetí (PDF)</a>
+                    }
                 </div>
             }
         </div>

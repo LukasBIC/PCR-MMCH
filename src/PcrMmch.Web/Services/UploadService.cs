@@ -36,6 +36,9 @@ public class UploadService(
     public long MaxFileBytes => O.MaxFileSizeMb * 1024 * 1024;
     public long MaxCaseBytes => O.MaxCaseSizeMb * 1024 * 1024;
 
+    public const int RecordingSourceMax = 300;
+    public const int AttachmentNoteMax = 1000;
+
     public string FinalPath(Attachment a) => Path.Combine(O.Root, a.StorageKey);
     public string TempPath(Guid attachmentId) => Path.Combine(O.TempDir, $"{attachmentId:N}.part");
 
@@ -190,6 +193,9 @@ public class UploadService(
             return await FailAsync(attachment, temp, 500, "Soubor se nepodařilo uložit.");
         }
 
+        // Délka z hlavičky kontejneru (čte jen strukturu souboru; neznámá → PČR ji může zadat ručně).
+        var duration = VideoDuration.TryRead(final);
+
         await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
             await LockCaseAsync(caseId, CancellationToken.None);
@@ -210,6 +216,8 @@ public class UploadService(
             current.Sha256 = sha256;
             current.ContentType = contentType;
             current.CompletedAt = time.GetUtcNow();
+            current.DurationSeconds = duration;
+            current.DurationManual = false;
             // Do auditu ne původní název (může obsahovat osobní údaje) – jen identifikátor, velikost a otisk.
             audit.Add(AuditService.Actions.AttachmentUploaded, caseId: caseId, target: $"attachment:{current.Id}",
                 detail: $"size={written}; sha256={sha256}; type={contentType}");
@@ -217,6 +225,53 @@ public class UploadService(
             await tx.CommitAsync(CancellationToken.None);
         }
         return new(201, "Soubor byl nahrán.", attachment.Id);
+    }
+
+    /// <summary>
+    /// Volitelné údaje o záznamu (čas pořízení, místo/zdroj, poznámka, ruční délka) – jen u dokončené přílohy
+    /// rozpracovaného případu. Ruční délku lze zadat, jen když ji nešlo zjistit ze souboru.
+    /// Do auditu jdou jen názvy změněných polí (hodnoty mohou obsahovat osobní údaje).
+    /// </summary>
+    public async Task<UploadResult> UpdateDetailsAsync(ClaimsPrincipal user, Guid caseId, Guid attachmentId,
+        DateTimeOffset? recordedAt, string? source, string? note, double? manualDuration, CancellationToken ct = default)
+    {
+        source = string.IsNullOrWhiteSpace(source) ? null : source.Trim();
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (source?.Length > RecordingSourceMax || note?.Length > AttachmentNoteMax)
+            return new(400, "Text je příliš dlouhý.");
+        if (manualDuration is <= 0 or >= VideoDuration.MaxSeconds)
+            return new(400, "Neplatná délka videa.");
+        if (recordedAt is { } r && r > time.GetUtcNow().AddDays(1))
+            return new(400, "Datum pořízení nemůže být v budoucnosti.");
+
+        var c = await access.FindForPcrAsync(user, caseId, ct: ct);
+        if (c is null)
+            return new(404, "Případ nebyl nalezen.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockCaseAsync(caseId, ct);
+        await db.Entry(c).ReloadAsync(ct);
+        if (!CaseAccessService.PcrCanEdit(c))
+            return new(409, "Případ už byl odeslán, údaje nelze měnit.");
+        var a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == attachmentId && x.CaseId == caseId, ct);
+        if (a is null || a.Status != AttachmentStatus.Complete)
+            return new(404, "Příloha nebyla nalezena.");
+
+        var changed = new List<string>();
+        if (a.RecordedAt != recordedAt) { a.RecordedAt = recordedAt; changed.Add("čas pořízení"); }
+        if (a.RecordingSource != source) { a.RecordingSource = source; changed.Add("místo/zdroj"); }
+        if (a.Note != note) { a.Note = note; changed.Add("poznámka"); }
+        if (a.DurationSeconds is null || a.DurationManual)
+        {
+            var d = manualDuration is null ? (double?)null : Math.Round(manualDuration.Value);
+            if (a.DurationSeconds != d) { a.DurationSeconds = d; a.DurationManual = d is not null; changed.Add("délka"); }
+        }
+        if (changed.Count == 0)
+            return new(200, "Beze změn.", a.Id);
+        audit.Add(AuditService.Actions.AttachmentDetailsUpdated, caseId: caseId, target: $"attachment:{a.Id}",
+            detail: "změněno: " + string.Join(", ", changed));
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new(200, "Údaje o záznamu byly uloženy.", a.Id);
     }
 
     /// <summary>Odebere přílohu rozpracovaného případu (záznam i soubory). Jen pro PČR s právem úprav.</summary>

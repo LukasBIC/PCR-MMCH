@@ -24,7 +24,7 @@ public class NewModel(UserAdminService service) : PageModel
     public async Task<IActionResult> OnPostAsync()
     {
         if (!ModelState.IsValid) return Page();
-        var r = await service.CreateAsync(UserName, Input.FullName, Input.Email, Input.Role);
+        var r = await service.CreateAsync(UserName, Input.FullName, Input.Email, Input.Role, Input.Profile);
         if (!r.Ok)
         {
             ModelState.AddModelError("", r.Error!);

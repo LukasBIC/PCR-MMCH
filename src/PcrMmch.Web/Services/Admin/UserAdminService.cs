@@ -6,6 +6,13 @@ using PcrMmch.Web.Domain;
 
 namespace PcrMmch.Web.Services.Admin;
 
+/// <summary>Profil předávajícího (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu.</summary>
+public record UserProfile(string? Unit, string? ServiceNumber, string? Phone)
+{
+    public UserProfile Normalized() => new(Clean(Unit), Clean(ServiceNumber), Clean(Phone));
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}
+
 public record UserAdminResult(bool Ok, string? Error = null, string? TemporaryPassword = null, Guid? UserId = null)
 {
     public static UserAdminResult Fail(string error) => new(false, error);
@@ -22,9 +29,13 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
     private string Actor => http.HttpContext?.User.Identity?.Name ?? "neznámý";
 
     public const int FullNameMax = 200;
+    public const int UnitMax = 200;
+    public const int ServiceNumberMax = 50;
+    public const int PhoneMax = 50;
 
-    public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role)
+    public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role, UserProfile? profile = null)
     {
+        profile = (profile ?? new(null, null, null)).Normalized();
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         userName = userName.Trim();
         if (await users.FindByNameAsync(userName) is not null)
@@ -40,6 +51,9 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             MustChangePassword = true,
             CreatedAt = time.GetUtcNow(),
             LockoutEnabled = true,
+            Unit = profile.Unit,
+            ServiceNumber = profile.ServiceNumber,
+            PhoneNumber = profile.Phone,
         };
         var res = await users.CreateAsync(user, password);
         if (!res.Succeeded)
@@ -51,7 +65,9 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         return new(true, TemporaryPassword: password, UserId: user.Id);
     }
 
-    public async Task<UserAdminResult> UpdateAsync(ClaimsPrincipal actor, Guid id, string fullName, string? email, string role, bool isActive)
+    /// <summary>Úprava uživatele; <paramref name="profile"/> null = profil předávajícího beze změny.</summary>
+    public async Task<UserAdminResult> UpdateAsync(ClaimsPrincipal actor, Guid id, string fullName, string? email, string role, bool isActive,
+        UserProfile? profile = null)
     {
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         var user = await users.FindByIdAsync(id.ToString());
@@ -68,6 +84,13 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         var changed = new List<string>();
         if (user.FullName != fullName.Trim()) { user.FullName = fullName.Trim(); changed.Add("jméno"); }
         if (user.Email != email) { user.Email = email; changed.Add("e-mail"); }
+        if (profile?.Normalized() is { } p)
+        {
+            // Do auditu jen názvy polí, ne hodnoty.
+            if (user.Unit != p.Unit) { user.Unit = p.Unit; changed.Add("útvar"); }
+            if (user.ServiceNumber != p.ServiceNumber) { user.ServiceNumber = p.ServiceNumber; changed.Add("služební číslo"); }
+            if (user.PhoneNumber != p.Phone) { user.PhoneNumber = p.Phone; changed.Add("telefon"); }
+        }
         var signOut = false;
         if (user.IsActive != isActive) { user.IsActive = isActive; changed.Add(isActive ? "aktivován" : "deaktivován"); signOut = !isActive; }
         if (currentRole != role) { changed.Add($"role {currentRole}→{role}"); signOut = true; }

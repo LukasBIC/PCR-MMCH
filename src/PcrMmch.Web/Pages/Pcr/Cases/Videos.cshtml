@@ -39,6 +39,7 @@
         }
         @foreach (var a in Model.Attachments)
         {
+            <div class="fileitem-wrap">
             <div class="fileitem">
                 <div class="fileicon">@Icons.Get("video")</div>
                 <div class="meta">
@@ -46,6 +47,7 @@
                     <small>
                         @AppTime.FormatSize(a.Status == AttachmentStatus.Complete ? a.SizeBytes : a.DeclaredSize)
                         @if (a.Sha256 is not null) { <text> · SHA-256 <code title="@a.Sha256">@a.Sha256[..12]…</code></text> }
+                        @if (a.DurationSeconds is not null) { <text> · délka @AppTime.FormatDuration(a.DurationSeconds)@(a.DurationManual ? " (ručně)" : "")</text> }
                         @if (a.FailureReason is not null) { <text> · @a.FailureReason</text> }
                     </small>
                 </div>
@@ -53,6 +55,42 @@
                 <form method="post" asp-page-handler="Remove" asp-route-attachmentId="@a.Id">
                     <button type="submit" class="btn btn-sm btn-secondary">@(a.Status == AttachmentStatus.Uploading ? "Zrušit" : "Odebrat")</button>
                 </form>
+            </div>
+            @if (a.Status == AttachmentStatus.Complete)
+            {
+                var filled = a.RecordedAt is not null || a.RecordingSource is not null || a.Note is not null || a.DurationManual;
+                <details class="file-details" id="udaje-@a.Id">
+                    <summary>Údaje o záznamu (volitelné)@(filled ? " · vyplněno" : "")</summary>
+                    <form method="post" asp-page-handler="Details" asp-route-attachmentId="@a.Id" class="form-grid">
+                        <div class="field">
+                            <label for="rec-@a.Id">Datum a čas pořízení</label>
+                            <input id="rec-@a.Id" name="recordedAt" type="datetime-local" value="@AppTime.ToLocalInput(a.RecordedAt)" />
+                        </div>
+                        <div class="field">
+                            <label for="dur-@a.Id">Délka videa</label>
+                            @if (a.DurationSeconds is not null && !a.DurationManual)
+                            {
+                                <input id="dur-@a.Id" value="@AppTime.FormatDuration(a.DurationSeconds)" disabled />
+                                <small>Zjištěno automaticky ze souboru.</small>
+                            }
+                            else
+                            {
+                                <input id="dur-@a.Id" name="duration" value="@(a.DurationSeconds is null ? "" : AppTime.FormatDuration(a.DurationSeconds))" placeholder="např. 4:05 nebo 1:02:03" maxlength="12" />
+                                <small>Ze souboru ji nešlo zjistit – můžete ji zadat ručně.</small>
+                            }
+                        </div>
+                        <div class="field full">
+                            <label for="src-@a.Id">Místo / zdroj záznamu</label>
+                            <input id="src-@a.Id" name="source" value="@a.RecordingSource" maxlength="@PcrMmch.Web.Services.UploadService.RecordingSourceMax" placeholder="např. kamera MKDS, adresa, služební vozidlo" />
+                        </div>
+                        <div class="field full">
+                            <label for="note-@a.Id">Poznámka</label>
+                            <textarea id="note-@a.Id" name="note" rows="2" maxlength="@PcrMmch.Web.Services.UploadService.AttachmentNoteMax">@a.Note</textarea>
+                        </div>
+                        <div class="field full"><button type="submit" class="btn btn-sm btn-secondary">@Icons.Get("check") Uložit údaje o záznamu</button></div>
+                    </form>
+                </details>
+            }
             </div>
         }
 

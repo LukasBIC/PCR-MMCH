@@ -112,6 +112,8 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
                 if (a.StorageKey.Length > 0) files.Add(Path.Combine(root, a.StorageKey));
                 a.OriginalFileName = Erased + Path.GetExtension(a.OriginalFileName);
                 a.FailureReason = null;
+                a.RecordingSource = null;
+                a.Note = null;
             }
             var totalBytes = c.Attachments.Where(a => a.Status == AttachmentStatus.Complete).Sum(a => a.SizeBytes);
             c.Title = Erased;
@@ -123,6 +125,9 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
             {
                 if (h.ProtocolStorageKey.Length > 0) files.Add(Path.Combine(root, h.ProtocolStorageKey));
                 h.ProtocolStorageKey = "";
+                // Potvrzení o převzetí: soubor pryč, otisk (ReceiptSha256) zůstává jako technický záznam.
+                if (!string.IsNullOrEmpty(h.ReceiptStorageKey)) files.Add(Path.Combine(root, h.ReceiptStorageKey));
+                h.ReceiptStorageKey = null;
                 h.SnapshotJson = Scrub(h.SnapshotJson);
             }
             var now = time.GetUtcNow();
@@ -160,7 +165,11 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
         }
         if (root["attachments"] is JsonArray atts)
             foreach (var a in atts.OfType<JsonObject>())
+            {
                 a["originalFileName"] = Erased + Path.GetExtension(a["originalFileName"]?.GetValue<string>() ?? "");
+                if (a.ContainsKey("recordingSource")) a["recordingSource"] = null;
+                if (a.ContainsKey("note")) a["note"] = null;
+            }
         root["purged"] = true;
         return root.ToJsonString(HandoverSnapshot.Json);
     }

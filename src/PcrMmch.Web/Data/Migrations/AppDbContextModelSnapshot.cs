@@ -267,9 +267,19 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("security_stamp");
 
+                    b.Property<string>("ServiceNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("service_number");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("two_factor_enabled");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("unit");
 
                     b.Property<string>("UserName")
                         .HasMaxLength(256)
@@ -318,16 +328,38 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("declared_size");
 
+                    b.Property<bool>("DurationManual")
+                        .HasColumnType("boolean")
+                        .HasColumnName("duration_manual");
+
+                    b.Property<double?>("DurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_seconds");
+
                     b.Property<string>("FailureReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("failure_reason");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
 
                     b.Property<string>("OriginalFileName")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("original_file_name");
+
+                    b.Property<DateTimeOffset?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RecordingSource")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("recording_source");
 
                     b.Property<string>("Sha256")
                         .HasMaxLength(64)
@@ -555,6 +587,20 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("protocol_storage_key");
+
+                    b.Property<DateTimeOffset?>("ReceiptCreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("receipt_created_at");
+
+                    b.Property<string>("ReceiptSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("receipt_sha256");
+
+                    b.Property<string>("ReceiptStorageKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("receipt_storage_key");
 
                     b.Property<long>("SequenceNumber")
                         .HasColumnType("bigint")

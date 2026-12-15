@@ -15,6 +15,20 @@ public class BrandingOptions
     /// <summary>Cesta k logu/znaku (SVG/PNG/WebP/JPEG) na disku. Prázdné = v hlavičce jen ikona aplikace.</summary>
     public string? LogoPath { get; set; }
 
+    /// <summary>
+    /// Logo/znak pro PDF (protokol, potvrzení o převzetí): PNG nebo JPEG. Prázdné = LogoPath, pokud je PNG/JPEG
+    /// (SVG do PDF vložit nelze). Bez použitelného souboru je hlavička PDF jen textová.
+    /// </summary>
+    public string? PdfLogoPath { get; set; }
+
+    public string? PdfLogoFile()
+    {
+        foreach (var p in new[] { PdfLogoPath, LogoPath })
+            if (!string.IsNullOrWhiteSpace(p) && File.Exists(p) && Path.GetExtension(p).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg")
+                return p;
+        return null;
+    }
+
     /// <summary>Je nastavené a existuje vlastní logo s podporovanou příponou?</summary>
     public bool HasLogo() => !string.IsNullOrWhiteSpace(LogoPath) && File.Exists(LogoPath)
         && Path.GetExtension(LogoPath).ToLowerInvariant() is ".svg" or ".png" or ".webp" or ".jpg" or ".jpeg";
@@ -60,6 +74,7 @@ public class StorageOptions
 
     public string FilesDir => Path.Combine(Root, "files");
     public string ProtocolsDir => Path.Combine(Root, "protocols");
+    public string ReceiptsDir => Path.Combine(Root, "receipts");
     public string TempDir => Path.Combine(Root, "tmp");
     public string KeysDir => Path.Combine(Root, "keys");
     public string MailDropDir => Path.Combine(Root, "maildrop");
@@ -162,3 +177,15 @@ public class DatabaseOptions
     public string? AppRolePassword { get; set; }
 }
 
+/// <summary>Texty předávacího protokolu.</summary>
+public class ProtocolOptions
+{
+    public const string Section = "Protocol";
+    public const string DefaultPurpose =
+        "Předání podkladů (videozáznamů) pro řízení o přestupku podle zákona č. 250/2016 Sb., o odpovědnosti za přestupky a řízení o nich.";
+
+    /// <summary>Sekce „Účel a právní základ“. Prázdné = <see cref="DefaultPurpose"/>.</summary>
+    public string? Purpose { get; set; }
+
+    public string EffectivePurpose => string.IsNullOrWhiteSpace(Purpose) ? DefaultPurpose : Purpose.Trim();
+}
