@@ -12,6 +12,21 @@ public static class AppTime
 
     public static int CurrentYear(TimeProvider time) => ToLocal(time.GetUtcNow()).Year;
 
+    /// <summary>Dnešní místní datum (Europe/Prague).</summary>
+    public static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(ToLocal(time.GetUtcNow()).DateTime);
+
+    public static string FormatDate(DateOnly? d) => d is null ? "—" : d.Value.ToString("d. M. yyyy", Culture);
+
+    /// <summary>
+    /// Datum skartace: den a měsíc odeslání na MMCH (místní datum) v roce skartace; 29. 2. v nepřestupném roce = 28. 2.
+    /// </summary>
+    public static DateOnly ShredDate(DateTimeOffset submittedAt, int shredYear)
+    {
+        var local = ToLocal(submittedAt);
+        var day = Math.Min(local.Day, DateTime.DaysInMonth(shredYear, local.Month));
+        return new DateOnly(shredYear, local.Month, day);
+    }
+
     /// <summary>Např. „10. 11. 2026 · 09:42“.</summary>
     public static string Format(DateTimeOffset? utc) =>
         utc is null ? "—" : ToLocal(utc.Value).ToString("d. M. yyyy · HH:mm", Culture);

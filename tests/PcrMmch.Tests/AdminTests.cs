@@ -20,13 +20,16 @@ public static class AdminHelpers
     }
 
     /// <summary>Odeslaný případ se skutečnými soubory a protokolem; volitelně převzatý a s rokem skartace v minulosti.</summary>
-    public static async Task<Case> SubmittedCaseAsync(this AppFactory app, bool received = true, int? shredYear = null)
+    public static async Task<Case> SubmittedCaseAsync(this AppFactory app, bool received = true, int? shredYear = null, DateOnly? shredDate = null)
     {
         var (_, client, c) = await app.ReadyDraftAsync(files: 2);
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
-        var year = shredYear ?? DateTime.UtcNow.Year - 1;
+        var year = shredYear ?? shredDate?.Year ?? DateTime.UtcNow.Year - 1;
+        var submittedAt = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.SubmittedAt).SingleAsync());
+        var date = shredDate ?? PcrMmch.Web.Infrastructure.AppTime.ShredDate(submittedAt, year);
         await app.Db(db => db.Cases.Where(x => x.Id == c.Id).ExecuteUpdateAsync(x => x
             .SetProperty(p => p.ShredYear, year)
+            .SetProperty(p => p.ShredDate, date)
             .SetProperty(p => p.Status, received ? CaseStatus.Received : CaseStatus.Submitted)));
         return (await app.GetCaseAsync(c.Id))!;
     }
@@ -64,14 +67,18 @@ public class AdminAccessTests(AppFactory app) : IClassFixture<AppFactory>
     {
         var c = await app.SubmittedCaseAsync();
         var (_, admin) = await app.AdminAsync();
-        foreach (var page in new[] { "/", "/Admin/Retention", "/Admin/Retention?stav=kandidati" })
+        foreach (var page in new[] { "/", "/Admin/Retention", "/Admin/Retention?stav=termin" })
         {
             var html = await admin.GetStringAsync(page);
             Assert.DoesNotContain(c.OffenderInfo, html);
             Assert.DoesNotContain(c.Title, html);
             Assert.DoesNotContain("kamera_1.mp4", html);
         }
-        Assert.Contains(c.CaseNumber, await admin.GetStringAsync("/Admin/Retention"));
+        var number = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.Number).SingleAsync());
+        var retention = await admin.GetStringAsync("/Admin/Retention");
+        Assert.Contains(number, retention);
+        Assert.DoesNotContain(c.CaseNumber, retention); // jen technické údaje
+        Assert.DoesNotContain("handler=Purge", retention);
         // Ani přímé adresy případů a videí.
         foreach (var u in new[] { $"/Mmch/Cases/{c.Id}", $"/Pcr/Cases/{c.Id}" })
             Assert.Equal(HttpStatusCode.Redirect, (await admin.GetAsync(u)).StatusCode);
@@ -212,138 +219,6 @@ public class AdminUserTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains("Přihlášení", await admin.GetStringAsync($"/Admin/Audit?od={today}&do={today}&uzivatel={me.UserName}"));
         Assert.Contains("Žádné události", await admin.GetStringAsync($"/Admin/Audit?od=2000-01-01&do=2000-01-02"));
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/Admin/Audit?strana=99999")).StatusCode);
-    }
-}
-
-public class AdminRetentionTests(AppFactory app) : IClassFixture<AppFactory>
-{
-    [Fact]
-    public async Task Kandidati_podle_vychoziho_pravidla_a_pozastaveni()
-    {
-        var old = await app.SubmittedCaseAsync();                                         // převzatý, rok skartace loni
-        var notReceived = await app.SubmittedCaseAsync(received: false);                    // nepřevzatý
-        var thisYear = await app.SubmittedCaseAsync(shredYear: DateTime.UtcNow.Year);      // letos – AfterShredYear ještě ne
-        var ids = await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().Candidates().Select(c => c.Id).ToListAsync());
-        Assert.Contains(old.Id, ids);
-        Assert.DoesNotContain(notReceived.Id, ids);
-        Assert.DoesNotContain(thisYear.Id, ids);
-
-        var (_, admin) = await app.AdminAsync();
-        Assert.Contains("Kandidát výmazu", await admin.GetStringAsync("/Admin/Retention?stav=kandidati"));
-
-        // Pozastavení vyžaduje důvod.
-        var noReason = await admin.PostFormAsync($"/Admin/Retention?handler=Hold&id={old.Id}", new() { ["Reason"] = " " }, tokenFrom: "/Admin/Retention");
-        Assert.Equal(HttpStatusCode.Redirect, noReason.StatusCode);
-        Assert.False((await app.GetCaseAsync(old.Id))!.RetentionHold);
-
-        await admin.PostFormAsync($"/Admin/Retention?handler=Hold&id={old.Id}", new() { ["Reason"] = "Probíhající řízení (syntetické)" }, tokenFrom: "/Admin/Retention");
-        var held = (await app.GetCaseAsync(old.Id))!;
-        Assert.True(held.RetentionHold);
-        Assert.DoesNotContain(old.Id, await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().Candidates().Select(c => c.Id).ToListAsync()));
-        var ev = Assert.Single(await app.AuditForCaseAsync(old.Id), e => e.Action == AuditService.Actions.RetentionHoldChanged);
-        Assert.DoesNotContain("řízení", ev.Detail);
-
-        await admin.PostFormAsync($"/Admin/Retention?handler=Release&id={old.Id}", new(), tokenFrom: "/Admin/Retention");
-        Assert.False((await app.GetCaseAsync(old.Id))!.RetentionHold);
-    }
-
-    [Fact]
-    public async Task Vymaz_je_ve_vychozim_stavu_vypnuty_a_nic_nesmaze()
-    {
-        var c = await app.SubmittedCaseAsync();
-        var (_, admin) = await app.AdminAsync();
-        Assert.DoesNotContain("handler=Purge", await admin.GetStringAsync("/Admin/Retention?stav=kandidati"));
-
-        var res = await admin.PostFormAsync($"/Admin/Retention?handler=Purge&id={c.Id}", new() { ["Confirm"] = "true" }, tokenFrom: "/Admin/Retention");
-        Assert.Contains("Ruční výmaz je vypnutý", await admin.GetStringAsync(res.Headers.Location!.OriginalString));
-        var after = (await app.GetCaseAsync(c.Id))!;
-        Assert.Null(after.PurgedAt);
-        Assert.Equal(c.OffenderInfo, after.OffenderInfo);
-        Assert.Equal(0, await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().PurgeAllCandidatesAsync()));
-    }
-}
-
-public class AdminPurgeTests(ManualPurgeAppFactory app) : IClassFixture<ManualPurgeAppFactory>
-{
-    [Fact]
-    public async Task Rucni_vymaz_odstrani_soubory_a_osobni_udaje_a_ponecha_technicky_zaznam()
-    {
-        var c = await app.SubmittedCaseAsync();
-        var mmch = await app.CreateUserAsync("mmch.purge", Roles.Mmch);
-        await app.WithScopeAsync(sp => sp.GetRequiredService<MmchCaseService>()
-            .SaveInfoAsync(UploadClient.Principal(mmch, Roles.Mmch), c.Id, "ESPIS-1", "Poznámka s osobním údajem", 0));
-        var before = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
-        var files = before.Attachments.Select(a => Path.Combine(app.StorageRoot, a.StorageKey)).Append(Path.Combine(app.StorageRoot, before.Handover!.ProtocolStorageKey)).ToList();
-        Assert.All(files, f => Assert.True(File.Exists(f)));
-
-        var (_, admin) = await app.AdminAsync();
-        Assert.Contains("handler=Purge", await admin.GetStringAsync("/Admin/Retention?stav=kandidati"));
-        // Bez potvrzení nic.
-        await admin.PostFormAsync($"/Admin/Retention?handler=Purge&id={c.Id}", new(), tokenFrom: "/Admin/Retention");
-        Assert.Null((await app.GetCaseAsync(c.Id))!.PurgedAt);
-
-        await admin.PostFormAsync($"/Admin/Retention?handler=Purge&id={c.Id}", new() { ["Confirm"] = "true" }, tokenFrom: "/Admin/Retention");
-        var after = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).Include(x => x.MmchInfo).AsNoTracking().FirstAsync(x => x.Id == c.Id));
-        Assert.NotNull(after.PurgedAt);
-        Assert.All(files, f => Assert.False(File.Exists(f)));
-        Assert.Equal(RetentionService.Erased, after.OffenderInfo);
-        Assert.Equal(RetentionService.Erased, after.Title);
-        Assert.Null(after.Description);
-        Assert.Equal(c.CaseNumber, after.CaseNumber);
-        Assert.All(after.Attachments, a => Assert.StartsWith(RetentionService.Erased, a.OriginalFileName));
-        Assert.All(after.Attachments, a => Assert.NotNull(a.Sha256));
-        Assert.Null(after.MmchInfo!.Note);
-        Assert.Equal("ESPIS-1", after.MmchInfo.EspisNumber);
-        // Technický záznam o předání zůstává.
-        Assert.Equal(before.Handover.Number, after.Handover!.Number);
-        Assert.Equal(before.Handover.ProtocolSha256, after.Handover.ProtocolSha256);
-        Assert.DoesNotContain(c.OffenderInfo, after.Handover.SnapshotJson);
-        Assert.DoesNotContain("kamera_1", after.Handover.SnapshotJson);
-        Assert.Contains(before.Handover.Number, after.Handover.SnapshotJson);
-        Assert.Contains(before.Attachments.First().Sha256!, after.Handover.SnapshotJson);
-
-        var ev = Assert.Single(await app.AuditForCaseAsync(c.Id), e => e.Action == AuditService.Actions.RetentionPurged);
-        Assert.Contains("ručně", ev.Detail);
-        Assert.Contains(await app.AuditForCaseAsync(c.Id), e => e.Action == AuditService.Actions.CaseSubmitted); // audit zůstává
-
-        // MMCH: detail bez videí a protokolu, PČR detail funguje.
-        var mmchClient = await app.LoggedInAsync(mmch);
-        Assert.Contains("Soubory případu byly skartovány", await mmchClient.GetStringAsync($"/Mmch/Cases/{c.Id}?tab=videa"));
-        Assert.Equal(HttpStatusCode.NotFound, (await mmchClient.GetAsync($"/Mmch/Cases/{c.Id}?handler=Protocol")).StatusCode);
-
-        // Opakovaný výmaz neprojde.
-        var again = await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().PurgeManuallyAsync(UploadClient.Principal(mmch, Roles.Admin), c.Id));
-        Assert.Equal(PurgeResult.NotEligible, again);
-    }
-
-    [Fact]
-    public async Task Pozastaveny_ani_budouci_pripad_nelze_vymazat()
-    {
-        var held = await app.SubmittedCaseAsync();
-        var future = await app.SubmittedCaseAsync(shredYear: DateTime.UtcNow.Year + 3);
-        await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().SetHoldAsync(held.Id, true, "Syntetický důvod"));
-        foreach (var id in new[] { held.Id, future.Id })
-        {
-            var r = await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().PurgeManuallyAsync(UploadClient.Principal(new AppUser { Id = Guid.NewGuid() }, Roles.Admin), id));
-            Assert.Equal(PurgeResult.NotEligible, r);
-            Assert.Null((await app.GetCaseAsync(id))!.PurgedAt);
-        }
-    }
-}
-
-public class AdminAutoPurgeTests(AutoPurgeAppFactory app) : IClassFixture<AutoPurgeAppFactory>
-{
-    [Fact]
-    public async Task Automaticky_vymaz_podle_alternativniho_pravidla()
-    {
-        // StartOfShredYear + IncludeNotReceived: letošní nepřevzatý případ je kandidátem, příští rok ne.
-        var thisYear = await app.SubmittedCaseAsync(received: false, shredYear: DateTime.UtcNow.Year);
-        var nextYear = await app.SubmittedCaseAsync(shredYear: DateTime.UtcNow.Year + 1);
-        var n = await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().PurgeAllCandidatesAsync());
-        Assert.True(n >= 1);
-        Assert.NotNull((await app.GetCaseAsync(thisYear.Id))!.PurgedAt);
-        Assert.Null((await app.GetCaseAsync(nextYear.Id))!.PurgedAt);
-        Assert.Contains(await app.AuditForCaseAsync(thisYear.Id), e => e.Action == AuditService.Actions.RetentionPurged && e.Detail!.Contains("automaticky"));
     }
 }
 

@@ -69,6 +69,8 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Storage:Root", StorageRoot);
         builder.UseSetting("Security:RequireHttpsCookies", "false");
         builder.UseSetting("Notifications:BackgroundDelivery", "false");
+        // Skartační úloha v testech neběží na pozadí – volá se přímo (ShredJob.RunAsync).
+        builder.UseSetting("Shred:BackgroundJob", "false");
         // Testy se přihlašují mnohokrát ze stejné „adresy“; limit pokusů ověřuje vlastní továrna.
         builder.UseSetting("Security:LoginAttemptsPerWindow", "0");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command", "None");
@@ -321,23 +323,15 @@ public class OtherCityAppFactory : AppFactory
     }
 }
 
-/// <summary>Ruční výmaz povolen (výchozí je vypnutý).</summary>
-public class ManualPurgeAppFactory : AppFactory
+/// <summary>Skartace zapnutá (SHRED_ENABLED=true) v režimu jednoho účtu; úloha se v testech volá přímo.</summary>
+public class ShredAppFactory : AppFactory
 {
     protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
     {
-        ["Retention:ManualPurgeEnabled"] = "true",
-    };
-}
-
-/// <summary>Automatický výmaz povolen (worker čeká 15 minut, v testech se volá služba přímo) a jiné pravidlo kandidátů.</summary>
-public class AutoPurgeAppFactory : AppFactory
-{
-    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
-    {
-        ["Retention:AutoPurgeEnabled"] = "true",
-        ["Retention:EligibleFrom"] = "StartOfShredYear",
-        ["Retention:IncludeNotReceived"] = "true",
+        ["Shred:Enabled"] = "true",
+        // Týdenní souhrn „dnes“, ať ho test zastihne.
+        ["Shred:DigestDay"] = PcrMmch.Web.Infrastructure.AppTime.ToLocal(DateTimeOffset.UtcNow).DayOfWeek.ToString(),
+        ["Notifications:Recipients:0"] = "mmch-skartace@example.invalid",
     };
 }
 
@@ -461,6 +455,12 @@ public class SeparateDbRoleAppFactory : AppFactory
     public string AppConnectionString => new Npgsql.NpgsqlConnectionStringBuilder(Db.ConnectionString)
         { Username = AppRole, Password = AppRolePassword }.ToString();
 
+    public string ShredRole { get; } = "t_shred_" + Guid.NewGuid().ToString("N")[..12];
+    public string ShredRolePassword { get; } = "Test-" + Guid.NewGuid().ToString("N");
+
+    public string ShredConnectionString => new Npgsql.NpgsqlConnectionStringBuilder(Db.ConnectionString)
+        { Username = ShredRole, Password = ShredRolePassword }.ToString();
+
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
@@ -468,12 +468,16 @@ public class SeparateDbRoleAppFactory : AppFactory
         builder.UseSetting("ConnectionStrings:Default", AppConnectionString);
         builder.UseSetting("Database:AppRole", AppRole);
         builder.UseSetting("Database:AppRolePassword", AppRolePassword);
+        builder.UseSetting("Database:ShredRole", ShredRole);
+        builder.UseSetting("Database:ShredRolePassword", ShredRolePassword);
+        builder.UseSetting("Shred:Enabled", "true");
     }
 
     protected override async Task AfterDropAsync()
     {
         Npgsql.NpgsqlConnection.ClearAllPools();
         await Db.AdminExecuteAsync($"DROP ROLE IF EXISTS \"{AppRole}\"");
+        await Db.AdminExecuteAsync($"DROP ROLE IF EXISTS \"{ShredRole}\"");
     }
 }
 

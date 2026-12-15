@@ -50,6 +50,8 @@ public class DatabaseRoleTests(SeparateDbRoleAppFactory app) : IClassFixture<Sep
     [InlineData("DELETE FROM shred_year_changes", "42501")]
     [InlineData("UPDATE offense_kind_changes SET reason = 'x'", "42501")]
     [InlineData("DELETE FROM offense_kind_changes", "42501")]
+    [InlineData("DELETE FROM mmch_case_info", "42501")]
+    [InlineData("DELETE FROM outbox_emails", "42501")]
     [InlineData("INSERT INTO \"__EFMigrationsHistory\" VALUES ('x', 'y')", "42501")]
     [InlineData("CREATE TABLE cizi (id int)", "42501")]
     [InlineData("CREATE ROLE dalsi_role", "42501")]
@@ -69,11 +71,48 @@ public class DatabaseRoleTests(SeparateDbRoleAppFactory app) : IClassFixture<Sep
         Assert.Equal(0, await CliCommands.RunAsync(app.Services, ["migrate"], o, new StringWriter()));
         Assert.Contains($"Aplikační role '{app.AppRole}'", o.ToString());
         Assert.DoesNotContain(app.AppRolePassword, o.ToString());
+        Assert.Contains($"Skartační role '{app.ShredRole}'", o.ToString());
+        Assert.DoesNotContain(app.ShredRolePassword, o.ToString());
 
         // Vlastník nesmí být zároveň aplikační rolí.
         await Assert.ThrowsAsync<ArgumentException>(() => DatabaseRoles.ApplyAsync(app.Db.ConnectionString, "spatne-jmeno", "x"));
         var owner = new NpgsqlConnectionStringBuilder(app.Db.ConnectionString).Username!;
         var ex = await Assert.ThrowsAsync<PostgresException>(() => DatabaseRoles.ApplyAsync(app.Db.ConnectionString, owner, "x"));
         Assert.Contains("vlastník", ex.MessageText);
+    }
+
+    [Fact]
+    public async Task Odeslany_pripad_smaze_jen_skartacni_role()
+    {
+        var c = await app.SubmittedCaseAsync();
+        // Aplikační role: trigger (DELETE na cases a přílohách má kvůli rozpracovaným případům).
+        await using (var conn = new NpgsqlConnection(app.AppConnectionString))
+        {
+            await conn.OpenAsync();
+            // Ani nastavení relace z režimu jednoho účtu nepomůže – rozhoduje skartační role.
+            await using var cmd = new NpgsqlCommand("SELECT set_config('pcrmmch.shred_job', 'on', false); DELETE FROM cases WHERE id = @id", conn);
+            cmd.Parameters.AddWithValue("id", c.Id);
+            var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+            Assert.Contains("skartační", ex.MessageText);
+        }
+        // Skartační role nesmí měnit audit ani číst účty.
+        await using (var conn = new NpgsqlConnection(app.ShredConnectionString))
+        {
+            await conn.OpenAsync();
+            foreach (var sql in new[] { "UPDATE audit_events SET detail = 'x'", "DELETE FROM audit_events", "SELECT count(*) FROM users", "UPDATE cases SET title = 'x'" })
+            {
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+                Assert.Equal("42501", ex.SqlState);
+            }
+        }
+
+        // Úloha (SHRED_ENABLED=true) maže pod skartační rolí.
+        var run = await app.WithScopeAsync(sp => sp.GetRequiredService<PcrMmch.Web.Services.Admin.ShredJob>().RunAsync());
+        Assert.False(run.DryRun);
+        Assert.Null(run.Error);
+        Assert.Equal(0, run.Failed);
+        Assert.Null(await app.GetCaseAsync(c.Id));
+        Assert.Contains(await app.AuditForCaseAsync(c.Id), e => e.Action == AuditService.Actions.RetentionPurged);
     }
 }

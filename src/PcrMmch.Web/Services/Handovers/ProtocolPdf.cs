@@ -66,7 +66,10 @@ public static class ProtocolPdf
         w.KeyValue("Přestupce", s.Case.OffenderInfo);
         if (!string.IsNullOrWhiteSpace(s.Case.Description))
             w.KeyValue("Popis případu", s.Case.Description.Trim());
-        w.KeyValue("Rok skartace", s.Case.ShredYear.ToString());
+        if (s.Case.ShredDate is { } shred)
+            w.KeyValue("Datum skartace", AppTime.FormatDate(shred));
+        else
+            w.KeyValue("Rok skartace", s.Case.ShredYear.ToString());
         if (!string.IsNullOrWhiteSpace(s.Purpose))
             w.KeyValue("Účel a právní základ", s.Purpose.Trim());
 

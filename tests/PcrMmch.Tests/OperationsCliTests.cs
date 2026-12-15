@@ -60,9 +60,11 @@ public class OperationsCliTests(AppFactory app) : IClassFixture<AppFactory>
         var c = await app.SubmittedCaseAsync();
         var r = await RunAsync("retention-report");
         Assert.Equal(0, r.Code);
-        Assert.Contains("DRY-RUN – nic se nemaže", r.Out);
-        Assert.Contains(c.CaseNumber, r.Out);
+        Assert.Contains("Jen výpis – nic se nemaže", r.Out);
+        Assert.Contains("Dry-run", r.Out);
+        var number = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.Number).SingleAsync());
+        Assert.Contains(number, r.Out);
         Assert.DoesNotContain(c.OffenderInfo, r.Out);
-        Assert.Null((await app.GetCaseAsync(c.Id))!.PurgedAt);
+        Assert.NotNull(await app.GetCaseAsync(c.Id));
     }
 }

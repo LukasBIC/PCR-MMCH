@@ -197,6 +197,8 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
             db.MmchCaseInfos.Add(info);
         }
         info.ShredYearOverride = year;
+        // Datum skartace se přepočítá: den a měsíc odeslání v novém roce.
+        if (c.Handover is { } ho) c.ShredDate = Infrastructure.AppTime.ShredDate(ho.SubmittedAt, year);
         info.UpdatedAt = now;
         info.UpdatedById = uid;
         db.ShredYearChanges.Add(new ShredYearChange { CaseId = c.Id, OldYear = old, NewYear = year, Reason = reason, ChangedAt = now, ChangedById = uid });

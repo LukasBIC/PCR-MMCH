@@ -184,21 +184,26 @@ public class SmtpOptions
     public string FromName { get; set; } = "Předávání videozáznamů";
 }
 
-public class RetentionOptions
+/// <summary>
+/// Skartace (od 0.9.1): datum skartace = den a měsíc odeslání v roce skartace. Výmaz provádí jen denní úloha
+/// (žádné tlačítko). Bez <see cref="Enabled"/> běží úloha v režimu dry-run (jen výpis do logu).
+/// </summary>
+public class ShredOptions
 {
-    public const string Section = "Retention";
-    /// <summary>
-    /// Kdy se případ stává kandidátem výmazu vzhledem k roku skartace:
-    /// "AfterShredYear" = od 1. 1. roku následujícího po roku skartace,
-    /// "StartOfShredYear" = od 1. 1. roku skartace.
-    /// PRAVIDLO NENÍ SCHVÁLENO – viz docs/OTEVRENE_OTAZKY.md.
-    /// </summary>
-    public string EligibleFrom { get; set; } = "AfterShredYear";
-    /// <summary>Automatický výmaz. Musí zůstat vypnutý do stanovení pravidla.</summary>
-    public bool AutoPurgeEnabled { get; set; }
-    /// <summary>Ruční výmaz administrátorem z obrazovky skartace.</summary>
-    public bool ManualPurgeEnabled { get; set; }
-    public bool IncludeNotReceived { get; set; }
+    public const string Section = "Shred";
+    /// <summary>Skutečný výmaz (SHRED_ENABLED). Výchozí false = dry-run do logu.</summary>
+    public bool Enabled { get; set; }
+    /// <summary>Místní čas denního běhu (HH:mm).</summary>
+    public string RunAt { get; set; } = "03:00";
+    /// <summary>Kolik dní předem se případ objeví v přehledu „K výmazu“ a v týdenním souhrnu.</summary>
+    public int WarnDays { get; set; } = 30;
+    /// <summary>Den týdne souhrnného e-mailu MMCH (Monday…Sunday).</summary>
+    public DayOfWeek DigestDay { get; set; } = DayOfWeek.Monday;
+    public bool DigestEnabled { get; set; } = true;
+    /// <summary>Spuštění úlohy na pozadí (testy ji volají přímo).</summary>
+    public bool BackgroundJob { get; set; } = true;
+
+    public TimeOnly RunAtTime => TimeOnly.TryParse(RunAt, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : new TimeOnly(3, 0);
 }
 
 public class SecurityOptions
@@ -233,6 +238,12 @@ public class DatabaseOptions
     public string? AppRole { get; set; }
     /// <summary>Heslo aplikační role – nastaví se při každém migrate (tím se dá i rotovat).</summary>
     public string? AppRolePassword { get; set; }
+    /// <summary>
+    /// Skartační role: jediná smí mazat odeslané případy, předání, evidenci a historii (trigger + granty).
+    /// Používá ji jen skartační úloha. Bez hesla se role nezaloží a úloha běží jen jako dry-run.
+    /// </summary>
+    public string ShredRole { get; set; } = "pcrmmch_shred";
+    public string? ShredRolePassword { get; set; }
 }
 
 /// <summary>Texty předávacího protokolu.</summary>

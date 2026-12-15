@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ShredYearChange> ShredYearChanges => Set<ShredYearChange>();
     public DbSet<OffenseKindChange> OffenseKindChanges => Set<OffenseKindChange>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<ShredRun> ShredRuns => Set<ShredRun>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -48,6 +49,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.RetentionHoldReason).HasMaxLength(1000);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.ShredYear);
+            e.HasIndex(x => x.ShredDate);
             e.HasIndex(x => x.OffenseKind);
             e.HasIndex(x => x.CreatedById);
             e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
@@ -129,6 +131,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.IpAddress).HasMaxLength(64);
             e.HasIndex(x => x.At);
             e.HasIndex(x => x.CaseId);
+        });
+
+        b.Entity<ShredRun>(e =>
+        {
+            e.ToTable("shred_runs");
+            e.Property(x => x.Error).HasMaxLength(2000);
+            e.HasIndex(x => x.StartedAt);
         });
 
         b.Entity<OutboxEmail>(e =>

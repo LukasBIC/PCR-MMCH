@@ -275,9 +275,9 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.OK, (await fresh.GetAsync($"/Mmch/Cases/{c.Id}")).StatusCode);
         Assert.Contains("Dopravní přestupky", await admin.GetStringAsync("/Admin/Users"));
 
-        // Admin: skartační přehled jen s počty podle druhu, k obsahu případů přístup nemá.
+        // Admin: skartační přehled bez druhu u jednotlivých případů, k obsahu případů přístup nemá.
         var retention = await admin.GetStringAsync("/Admin/Retention");
-        Assert.Contains("id=\"kandidati-druh\"", retention);
+        Assert.Contains("id=\"skartace-pocty\"", retention);
         Assert.DoesNotContain("Dopravní</", retention);   // druh jen jako počty, ne u jednotlivých případů
         Assert.NotEqual(HttpStatusCode.OK, (await admin.GetAsync($"/Mmch/Cases/{c.Id}")).StatusCode);
     }

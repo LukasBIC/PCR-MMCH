@@ -74,7 +74,7 @@ public class ShredYearTests(AppFactory app) : IClassFixture<AppFactory>
         // Seznam MMCH ukazuje platný rok a hledání podle roku najde upravený rok.
         var list = await mmch.GetStringAsync($"/Mmch/Cases?q={Year + 12}");
         Assert.Contains(stored.CaseNumber, list);
-        Assert.Contains("upraveno MMCH", list);
+        Assert.Contains("rok upraven MMCH", list);
 
         // Opakované odeslání stejného roku nic nepřidá.
         await ChangeAsync(mmch, c.Id, (Year + 12).ToString(), "znovu");
@@ -189,30 +189,28 @@ public class ShredYearTests(AppFactory app) : IClassFixture<AppFactory>
     [Fact]
     public async Task Skartace_pocita_s_upravenym_rokem_a_vymaz_zustava_vypnuty()
     {
-        // Převzatý případ s rokem skartace v minulosti = kandidát výmazu.
+        // Převzatý případ s datem skartace v minulosti = po termínu.
         var c = await app.SubmittedCaseAsync(received: true, shredYear: Year - 2);
-        async Task<bool> IsCandidate() => await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().Candidates().AnyAsync(x => x.Id == c.Id));
-        Assert.True(await IsCandidate());
+        async Task<bool> IsDue() => await app.WithScopeAsync(sp => sp.GetRequiredService<RetentionService>().Due().AnyAsync(x => x.Id == c.Id));
+        Assert.True(await IsDue());
 
         var (mmch, _) = await MmchAsync();
         Assert.Equal(HttpStatusCode.Redirect, (await ChangeAsync(mmch, c.Id, (Year + 3).ToString(), "Prodloužení (syntetické)")).StatusCode);
-        Assert.False(await IsCandidate());
+        Assert.False(await IsDue());
+        Assert.Equal(Year + 3, (await app.GetCaseAsync(c.Id))!.ShredDate!.Value.Year);
 
-        // Skartační přehled admina: platný rok, poznámka o úpravě, případ není mezi kandidáty.
+        // Skartační přehled admina: poznámka o úpravě, případ není po termínu.
         var number = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.Number).SingleAsync());
         var (_, admin) = await app.AdminAsync();
-        var all = await admin.GetStringAsync("/Admin/Retention");
-        Assert.Contains($"upraveno MMCH · původně {Year - 2}", all);
-        Assert.DoesNotContain(number, await admin.GetStringAsync("/Admin/Retention?stav=kandidati"));
+        Assert.Contains("rok upraven MMCH", await admin.GetStringAsync("/Admin/Retention"));
+        Assert.DoesNotContain(number, await admin.GetStringAsync("/Admin/Retention?stav=termin"));
 
-        // Přehled MMCH: „Rok skartace dosažen“ už případ nepočítá (kontrola přes výpis dry-run).
         var o = new StringWriter();
         await CliCommands.RunAsync(app.Services, ["retention-report"], o, new StringWriter());
         Assert.DoesNotContain(number, o.ToString());
 
-        // Výmaz zůstává vypnutý.
-        var purge = await admin.PostFormAsync($"/Admin/Retention?handler=Purge&id={c.Id}", new() { ["Confirm"] = "true" }, tokenFrom: "/Admin/Retention");
-        Assert.Equal(HttpStatusCode.Redirect, purge.StatusCode);
-        Assert.Null((await app.GetCaseAsync(c.Id))!.PurgedAt);
+        // Výmaz je ve výchozím stavu vypnutý (dry-run) – úloha nic nesmaže.
+        await app.WithScopeAsync(sp => sp.GetRequiredService<ShredJob>().RunAsync());
+        Assert.NotNull(await app.GetCaseAsync(c.Id));
     }
 }

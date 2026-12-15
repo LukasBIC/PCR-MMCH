@@ -573,10 +573,10 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
     }
 }
 
-public class ReceiptPurgeTests(ManualPurgeAppFactory app) : IClassFixture<ManualPurgeAppFactory>
+public class ReceiptPurgeTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
 {
     [Fact]
-    public async Task Skartace_smaze_potvrzeni_o_prevzeti_a_ponecha_jeho_otisk()
+    public async Task Skartace_smaze_i_potvrzeni_o_prevzeti()
     {
         var c = await app.SubmittedCaseAsync(received: false);
         var mmch = await app.CreateUserAsync($"mmch.{Guid.NewGuid():N}"[..20], Roles.Mmch);
@@ -586,11 +586,8 @@ public class ReceiptPurgeTests(ManualPurgeAppFactory app) : IClassFixture<Manual
         var receipt = Path.Combine(app.StorageRoot, h.ReceiptStorageKey!);
         Assert.True(File.Exists(receipt));
 
-        var (_, admin) = await app.AdminAsync();
-        await admin.PostFormAsync($"/Admin/Retention?handler=Purge&id={c.Id}", new() { ["Confirm"] = "true" }, tokenFrom: "/Admin/Retention");
-        var after = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
+        await app.WithScopeAsync(sp => sp.GetRequiredService<PcrMmch.Web.Services.Admin.ShredJob>().RunAsync());
         Assert.False(File.Exists(receipt));
-        Assert.Null(after.ReceiptStorageKey);
-        Assert.Equal(h.ReceiptSha256, after.ReceiptSha256);
+        Assert.False(await app.Db(db => db.Handovers.AnyAsync(x => x.CaseId == c.Id)));
     }
 }

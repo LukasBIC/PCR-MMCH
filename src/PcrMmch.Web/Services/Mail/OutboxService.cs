@@ -180,6 +180,60 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         return mail;
     }
 
+    /// <summary>
+    /// Týdenní souhrn případů ke skartaci (po termínu a do <paramref name="warnDays"/> dní) pro příjemce MMCH podle druhu.
+    /// Jen čísla předání, druh, datum skartace a stav – bez údajů o případu a přestupci.
+    /// </summary>
+    public void EnqueueShredDigest(IReadOnlyList<Admin.ShredDigestItem> items, DateOnly today, int warnDays)
+    {
+        var baseUrl = notifications.Value.PublicBaseUrl;
+        var link = string.IsNullOrWhiteSpace(baseUrl) ? "v aplikaci: Přehled → K výmazu" : $"{baseUrl.TrimEnd('/')}/Mmch/Skartace";
+        var now = time.GetUtcNow();
+        // Stejná sada příjemců = jedna zpráva (příjemci se mohou pro druhy překrývat).
+        foreach (var group in items.GroupBy(i => string.Join(", ", RecipientsFor(i.Kind))))
+        {
+            var lines = group.Select(i =>
+            {
+                var state = i.Hold ? "skartace pozastavena"
+                    : i.ShredDate <= today ? (i.Status == CaseStatus.Received ? "PO TERMÍNU – bude vymazáno při nejbližším běhu" : "PO TERMÍNU – nepřevzato, výmaz se neprovede")
+                    : $"za {i.ShredDate.DayNumber - today.DayNumber} dní";
+                return $"- {i.Number} · {CaseDisplay.KindLabel(i.Kind)} · datum skartace {AppTime.FormatDate(i.ShredDate)} · {state}";
+            });
+            var body = $"""
+                Dobrý den,
+
+                souhrn případů, u kterých nastal termín skartace nebo nastane do {warnDays} dní:
+
+                {string.Join(Environment.NewLine, lines)}
+
+                Po termínu systém případ automaticky vymaže (videa, protokol, potvrzení i evidenci). Výmaz zablokuje
+                pozastavení skartace (požádejte administrátora) nebo dosud nepotvrzené převzetí.
+
+                Přehled: {link}
+
+                Zpráva neobsahuje osobní údaje. Byla vygenerována automaticky, neodpovídejte na ni.
+                """;
+            var mail = new OutboxEmail
+            {
+                Id = Guid.NewGuid(),
+                Kind = OutboxKind.ShredDigest,
+                CreatedAt = now,
+                To = group.Key,
+                Subject = $"Skartace: {group.Count()} případů po termínu nebo do {warnDays} dní",
+                Body = body,
+                Status = OutboxStatus.Pending,
+                NextAttemptAt = now,
+            };
+            if (group.Key.Length == 0)
+            {
+                mail.Status = OutboxStatus.Failed;
+                mail.LastError = "Nejsou nastaveni příjemci avíz MMCH.";
+            }
+            db.OutboxEmails.Add(mail);
+        }
+        signal.Notify();
+    }
+
     /// <summary>Začátek řádku s odkazem v avízu o předání; zbytek řádku se skládá při odeslání.</summary>
     public const string LinkLinePrefix = "Detail předání (po přihlášení): ";
     public const string LinkPlaceholder = "[odkaz doplní aplikace při odeslání]";

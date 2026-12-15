@@ -80,16 +80,15 @@ public static class CliCommands
             {
                 if (await PendingMigrationsAsync(sp, stderr)) return 3;
                 var retention = sp.GetRequiredService<Admin.RetentionService>();
-                var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.RetentionOptions>>().Value;
-                var rows = await retention.Candidates().OrderBy(Case.ShredYearEffective)
-                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.CaseNumber,
-                        ShredYear = c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear, c.Status })
+                var job = sp.GetRequiredService<Admin.ShredJob>();
+                var rows = await retention.DueOrUpcoming(sp.GetRequiredService<AppDbContext>().Cases).OrderBy(c => c.ShredDate)
+                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.ShredDate, c.Status, c.RetentionHold })
                     .ToListAsync();
-                await stdout.WriteLineAsync($"DRY-RUN – nic se nemaže. Pravidlo: EligibleFrom={o.EligibleFrom} (rok skartace ≤ {retention.EligibleUpToYear()}), " +
-                                            $"IncludeNotReceived={o.IncludeNotReceived}, ruční výmaz={o.ManualPurgeEnabled}, automatický={o.AutoPurgeEnabled}");
+                await stdout.WriteLineAsync($"Jen výpis – nic se nemaže. Režim úlohy: {Admin.ShredJob.ModeText(job.Mode)}; dnes {Infrastructure.AppTime.FormatDate(retention.Today)}; " +
+                                            $"upozornění {retention.Options.WarnDays} dní předem.");
                 foreach (var r in rows)
-                    await stdout.WriteLineAsync($"{r.Number}\t{r.CaseNumber}\t{r.ShredYear}\t{(r.Status == CaseStatus.Received ? "převzato" : "nepřevzato")}");
-                await stdout.WriteLineAsync($"Kandidátů výmazu: {rows.Count}");
+                    await stdout.WriteLineAsync($"{r.Number}\t{Infrastructure.AppTime.FormatDate(r.ShredDate)}\t{Admin.RetentionService.StateTag(retention.StateOf(r.Status, r.RetentionHold, r.ShredDate)).Text}");
+                await stdout.WriteLineAsync($"Po termínu nebo do {retention.Options.WarnDays} dní: {rows.Count}");
                 return 0;
             }
             default:
@@ -142,7 +141,7 @@ public static class CliCommands
         {
             try
             {
-                await DatabaseRoles.ApplyAsync(ownerCs!, appRole, dbo.AppRolePassword!);
+                await DatabaseRoles.ApplyAsync(ownerCs!, appRole, dbo.AppRolePassword!, dbo.ShredRole?.Trim(), dbo.ShredRolePassword);
             }
             catch (Npgsql.PostgresException ex)
             {
@@ -151,6 +150,9 @@ public static class CliCommands
             }
             Npgsql.NpgsqlConnection.ClearAllPools(); // případné staré heslo v poolu
             await stdout.WriteLineAsync($"Aplikační role '{appRole}' a její oprávnění nastaveny.");
+            await stdout.WriteLineAsync(string.IsNullOrEmpty(dbo.ShredRolePassword)
+                ? "Skartační role není nastavená (chybí SHRED_DB_PASSWORD) – skartace poběží jen jako dry-run."
+                : $"Skartační role '{dbo.ShredRole}' nastavena (jen ta smí mazat odeslané případy).");
         }
         await SeedRolesAsync(sp);
         await stdout.WriteLineAsync("Hotovo.");

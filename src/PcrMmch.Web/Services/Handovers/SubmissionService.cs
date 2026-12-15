@@ -77,7 +77,8 @@ public class SubmissionService(
                 new SnapshotParty(b.RecipientName, b.RecipientShort),
                 new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName,
                     submitter.Unit, submitter.ServiceNumber, submitter.PhoneNumber, submitter.Email),
-                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt, c.OffenseKind),
+                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt, c.OffenseKind,
+                    AppTime.ShredDate(now, c.ShredYear)),
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,
@@ -109,6 +110,7 @@ public class SubmissionService(
                 ProtocolSha256 = Convert.ToHexStringLower(SHA256.HashData(pdf)),
             });
             c.Status = CaseStatus.Submitted;
+            c.ShredDate = AppTime.ShredDate(now, c.ShredYear);
             c.UpdatedAt = now;
             outbox.EnqueueHandoverNotice(snapshot);
             audit.Add(AuditService.Actions.CaseSubmitted, caseId: c.Id, target: number,

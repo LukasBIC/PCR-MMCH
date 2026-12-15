@@ -94,8 +94,14 @@ services:
       Seal__TsaUrl: ${SEAL_TSA_URL:-}
       Seal__TsaUsername: ${SEAL_TSA_USERNAME:-}
       Seal__TsaPassword: ${SEAL_TSA_PASSWORD:-}
-      Retention__AutoPurgeEnabled: "false"
-      Retention__ManualPurgeEnabled: "false"
+      # Skartace (docs/OPERATIONS.md): denní úloha; bez SHRED_ENABLED=true jen dry-run do logu.
+      # Maže pod samostatnou DB rolí pcrmmch_shred (heslo SHRED_DB_PASSWORD, roli založí migrate).
+      Shred__Enabled: ${SHRED_ENABLED:-false}
+      Shred__RunAt: ${SHRED_RUN_AT:-03:00}
+      Shred__WarnDays: ${SHRED_WARN_DAYS:-30}
+      Database__AppRole: pcrmmch_app
+      Database__ShredRole: pcrmmch_shred
+      Database__ShredRolePassword: ${SHRED_DB_PASSWORD:-}
     volumes:
       - ${DATA_DIR:?Nastavte DATA_DIR v .env}:/data
     ports:
@@ -126,6 +132,8 @@ services:
       ConnectionStrings__Default: *app-db
       Database__AppRole: pcrmmch_app
       Database__AppRolePassword: ${APP_DB_PASSWORD}
+      Database__ShredRole: pcrmmch_shred
+      Database__ShredRolePassword: ${SHRED_DB_PASSWORD:-}
     networks: [backend]
     read_only: true
     tmpfs:

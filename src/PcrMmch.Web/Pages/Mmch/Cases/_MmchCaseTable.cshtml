@@ -4,7 +4,7 @@
 <div class="table-wrap">
     <table>
         <thead>
-        <tr><th>Číslo jednací</th><th>Druh</th><th>Název případu</th><th>Přestupce</th><th>Videa</th><th>Rok skartace</th><th>Stav</th><th>Akce</th></tr>
+        <tr><th>Číslo jednací</th><th>Druh</th><th>Název případu</th><th>Přestupce</th><th>Videa</th><th>Datum skartace</th><th>Stav</th><th>Akce</th></tr>
         </thead>
         <tbody>
         @if (Model.Count == 0)
@@ -20,7 +20,7 @@
                 <td><strong>@c.Title</strong></td>
                 <td>@c.OffenderInfo</td>
                 <td>@c.Attachments.Count<small>@AppTime.FormatSize(c.Attachments.Sum(a => a.SizeBytes))</small></td>
-                <td>@c.EffectiveShredYear@if (c.MmchInfo?.ShredYearOverride is not null) {<small>upraveno @b.RecipientShort</small>}</td>
+                <td>@AppTime.FormatDate(c.ShredDate)@if (c.MmchInfo?.ShredYearOverride is not null) {<small>rok upraven @b.RecipientShort</small>}</td>
                 <td>@CaseDisplay.StatusTag(c, b)</td>
                 <td><a class="btn btn-secondary btn-sm" href="@href">Otevřít @Icons.Get("arrow")</a></td>
             </tr>

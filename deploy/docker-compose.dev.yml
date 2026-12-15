@@ -28,6 +28,10 @@ x-app: &app
     Notifications__SecurityRecipients__0: bezpecnost-avizo@example.invalid
     Smtp__Mode: Smtp
     Smtp__Host: mailpit
+    # Skartace ve vývoji: role existuje, úloha ale jen vypisuje (dry-run), dokud se nezapne Shred__Enabled.
+    Database__AppRole: pcrmmch_app
+    Database__ShredRole: pcrmmch_shred
+    Database__ShredRolePassword: dev-shred-only-synthetic
     Smtp__Port: "1025"
     Smtp__Security: None
     Smtp__From: pcr-mmch-dev@example.invalid
