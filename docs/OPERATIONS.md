@@ -15,7 +15,7 @@ Zkratka `dc` = `docker compose -p pcr-mmch` (produkční projekt; vývoj má vla
 | Verze | `curl -s http://127.0.0.1:8080/health/live` (`{"status","version","revision","display"}`), patička aplikace |
 | Provozní stav, volné místo, fronta avíz | administrace → Správa systému (dashboard) |
 | Selhaná avíza | administrace → Fronta avíz, filtr „Selhalo“ |
-| Kandidáti skartace | administrace → Skartační přehled; nebo `dc run --rm app retention-report` |
+| Skartace (po termínu, do 30 dní, poslední běh úlohy) | administrace → Skartační přehled; nebo `dc run --rm app retention-report` (jen výpis) |
 
 ## Healthchecky
 
@@ -44,7 +44,7 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 |---|---|---|
 | Úklid uploadů | při startu a každou hodinu | uploady starší než `Storage:StaleUploadHours` (24 h) → Failed, mazání dočasných souborů |
 | Fronta avíz | každých 30 s a hned po odeslání případu | doručení s opakováním 1, 2, 4 … 60 min, max. `Notifications:MaxAttempts` (20) |
-| Skartace | 15 min po startu, pak denně | jen pokud `Retention:AutoPurgeEnabled=true` (v produkci napevno vypnuto) |
+| Skartace | denně v `SHRED_RUN_AT` (výchozí 3:00 místního času) | bez `SHRED_ENABLED=true` jen dry-run do logu; v `Shred:DigestDay` (pondělí) navíc týdenní souhrn MMCH |
 
 ## Nápověda
 
@@ -89,7 +89,7 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   audit `case.offense_kind_changed` (starý → nový druh, důvod). PČR opravu nevidí.
 - **Změna skupin uživatele** je bezpečnostně významná: audit `user.groups_changed` (stav před → po), bezpečnostní avízo
   na `NOTIFY_SECURITY_RECIPIENTS` a odhlášení uživatele do 1 minuty (security stamp). Přístup se mění okamžitě.
-- Administrátor obsah případů dál nevidí; skartační přehled ukazuje u kandidátů výmazu jen **počty podle druhu**.
+- Administrátor obsah případů dál nevidí; skartační přehled ukazuje jen technické údaje (číslo předání, data, stav) bez druhu a ČJ.
   Export i tisk auditu mají sloupec / údaj „Druh přestupku“ (aktuální platný druh případu v okamžiku exportu).
 - Avíza o předání: `NOTIFY_TRAFFIC_RECIPIENTS` pro dopravní, `NOTIFY_GENERAL_RECIPIENTS` pro obecné; prázdné =
   `NOTIFY_RECIPIENTS`. „Neurčeno“ dostanou příjemci obou skupin. Avízo uvádí druh přestupku (není to osobní údaj).
@@ -180,18 +180,30 @@ důkazního materiálu) – obnovit soubor ze zálohy a prošetřit audit.
 
 ## Skartace
 
-Pravidlo **není schválené** (otázka 3). Ruční i automatický výmaz jsou v produkci vypnuté.
+Pravidlo schválené pro 0.9.1 (otázka 3):
 
-- Skartační přehled (administrace) a `dc run --rm app retention-report` ukazují kandidáty bez mazání (dry-run).
-- Pozastavení skartace u případu (s povinným důvodem) a jeho zrušení jsou auditované.
-- **Rok skartace může upravit pracovník MMCH** v detailu případu (interní evidence, povinný důvod, rok od
-  letoška do +50 let). Původní rok PČR zůstává v údajích PČR i ve snímku a protokolu předání; PČR úpravu nevidí.
-  Skartační přehled, `retention-report` i kandidáti výmazu počítají s **platným** rokem (úprava MMCH, jinak PČR).
-  Každá změna je v tabulce `shred_year_changes` (aplikace do ní smí jen přidávat) a v auditu
-  (`case.shred_year_changed`: starý a nový rok, důvod, uživatel, čas).
-- Výmaz smaže videa, protokol, potvrzení o převzetí a osobní údaje (včetně místa/zdroje a poznámek k záznamům);
-  ponechá ČJ, číslo předání, otisky, interní číslo eSPIS a audit.
-- Výmaz nemaže zálohy – viz docs/BACKUP_RESTORE.md.
+- **Datum skartace** = den a měsíc odeslání na MMCH (místní čas) v roce skartace; 29. 2. v nepřestupném roce → 28. 2.
+  Ukládá se jako přesné datum (`cases.shred_date`), zobrazuje se v seznamech a detailu PČR i MMCH a v protokolu
+  (nové protokoly; staré PDF se nemění). U případů odeslaných před 0.9.1 ho dopočítala migrace `Skartace`.
+- **Rok skartace může upravit pracovník MMCH** v detailu případu (povinný důvod); datum se přepočítá. Původní rok
+  PČR zůstává v údajích PČR, snímku a protokolu. Změny jsou v `shred_year_changes` a v auditu (`case.shred_year_changed`).
+- **Výmaz provádí jen systém** – denní úloha v `SHRED_RUN_AT` (výchozí 3:00). Žádný uživatel nemá tlačítko pro výmaz.
+  Úloha vezme převzaté a nepozastavené případy s datem skartace dnes nebo dříve a **každý v jedné transakci** smaže:
+  přílohy, předání (snímek JSON, otisky), interní evidenci MMCH, historii změn roku a druhu, frontu avíz k případu
+  a záznam případu; po potvrzení transakce soubory videí, protokolu a potvrzení o převzetí z disku.
+- **Zůstane jen audit**: nový záznam `retention.purged` „Skartace provedena“ (uživatel „systém (skartace)“, číslo
+  předání, ČJ, druh, datum odeslání a skartace, počet souborů – bez jmen a údajů o přestupci). Starší auditní záznamy
+  o případu zůstávají, jen už nemají na co odkazovat (`audit_events.case_id` nemá cizí klíč).
+- **Pojistky:** pozastavení skartace (administrace, povinný důvod, audit) výmaz zablokuje. Případ, který MMCH
+  nepřevzalo, se **nesmaže** – hlásí se na přehledu MMCH, ve stránce „K výmazu“, ve skartačním přehledu a v logu.
+- **Upozornění:** stránka MMCH „K výmazu“ (podle skupin uživatele) ukazuje případy po termínu a do `SHRED_WARN_DAYS`
+  (30) dní; týdenní souhrnný e-mail (pondělí) jde příjemcům avíz podle druhu přestupku – bez osobních údajů.
+- **Zapnutí:** `SHRED_ENABLED=false` (výchozí) = dry-run: úloha jen zapíše do logu, co by smazala, a uloží běh
+  (`shred_runs`, zobrazen v administraci). Zapnutí po schválení: `SHRED_ENABLED=true` a `SHRED_DB_PASSWORD`
+  v `.env`, `dc run --rm migrate`, `dc up -d app`. Bez skartační role skartační přehled hlásí „chybí skartační DB role“.
+- **Kontrola před zapnutím:** `dc run --rm app retention-report` vypíše případy po termínu a do 30 dní (číslo předání,
+  datum, stav); v logu aplikace po 3:00 hledejte „Skartace (dry-run“.
+- **Výmaz nemaže zálohy** – data zůstávají v zálohách serveru do jejich expirace (docs/BACKUP_RESTORE.md).
 
 ## Aktualizace aplikace
 
@@ -242,7 +254,8 @@ Kontejner databáze běží jako uid 999 bez capabilities, s read-only kořenov�
 | Role | Kdo ji používá | Oprávnění |
 |---|---|---|
 | `pcrmmch` (vlastník, `POSTGRES_PASSWORD`) | `db`, jednorázová služba `migrate`, zálohy (`pg_dump`) | vlastní schéma a tabulky |
-| `pcrmmch_app` (`APP_DB_PASSWORD`) | aplikace (`app`, `create-admin`, `verify-storage` …) | SELECT/INSERT/UPDATE/DELETE; `audit_events` jen SELECT/INSERT; `handovers` bez DELETE; historie migrací jen SELECT; žádné vlastnictví |
+| `pcrmmch_app` (`APP_DB_PASSWORD`) | aplikace (`app`, `create-admin`, `verify-storage` …) | SELECT/INSERT/UPDATE/DELETE; `audit_events` jen SELECT/INSERT; `handovers`, `mmch_case_info`, `outbox_emails`, historie změn bez DELETE; odeslaný případ a jeho přílohy smazat nemůže (trigger); historie migrací jen SELECT; žádné vlastnictví |
+| `pcrmmch_shred` (`SHRED_DB_PASSWORD`) | jen skartační úloha v aplikaci | SELECT/DELETE na případech, přílohách, předáních, evidenci MMCH, historii změn a frontě avíz; INSERT do auditu; jako jediná projde triggery, které jinak mazání odeslaných dat odmítnou |
 
 Aplikace tak nemůže vypnout triggery ani měnit schéma – ani při zneužití. `dc run --rm migrate` roli
 založí, nastaví jí heslo z `APP_DB_PASSWORD` a znovu přidělí oprávnění (i k novým tabulkám).
@@ -250,6 +263,8 @@ založí, nastaví jí heslo z `APP_DB_PASSWORD` a znovu přidělí oprávnění
 - **Přechod existující instalace (≤ 0.2.0):** do `.env` doplnit `APP_DB_PASSWORD` (`openssl rand -hex 32`),
   nasadit nový image a spustit `dc run --rm migrate` **před** `dc up -d`.
 - **Změna hesla aplikační role:** změnit `APP_DB_PASSWORD` v `.env`, `dc run --rm migrate`, `dc up -d app`.
+- **Skartační role:** `dc run --rm migrate` ji založí, je-li `SHRED_DB_PASSWORD` vyplněné (jinak funkce
+  `pcrmmch_shred_role()` vrací prázdnou hodnotu a mazat odeslaná data nesmí nikdo). Změna hesla stejně jako u aplikační role.
 - Granty se ze zálohy neobnovují (`pg_restore --no-privileges`); po obnově je nastaví `migrate` v `restore.sh`.
 
 Užitečné dotazy (jen čtení; stavy se ukládají jako čísla podle výčtů v `src/PcrMmch.Web/Domain/Entities.cs`):

@@ -182,9 +182,9 @@ Uživatelské rozhraní záměrně neukazuje technické názvy voleb. Přehled p
 | „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`), podle druhu `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` |
 | „Odesílání je vypnuto“, „Způsob doručení: Vypnuto / Poštovní (SMTP) server / Ukládání do souborů“ | `Smtp:Mode` = `None` / `Smtp` / `Pickup` (`SMTP_MODE`) |
 | „Není nastaven poštovní (SMTP) server“ | `Smtp:Host` (`SMTP_HOST`) |
-| Skartace: „až po skončení roku skartace“ / „už od začátku roku skartace“ | `Retention:EligibleFrom` = `AfterShredYear` / `StartOfShredYear` |
-| Skartace: „případy převzaté MMCH“ / „všechny předané případy“ | `Retention:IncludeNotReceived` = `false` / `true` |
-| „Ruční výmaz je vypnutý“ | `Retention:ManualPurgeEnabled` |
+| Skartační úloha: „Dry-run – jen výpis do logu“ / „Zapnuto – úloha maže“ | `Shred:Enabled` (`SHRED_ENABLED`) |
+| „Zapnuto, ale chybí skartační DB role“ | `Database:ShredRolePassword` (`SHRED_DB_PASSWORD`), pak `migrate` |
+| Čas úlohy, „Do 30 dní“, den týdenního souhrnu | `Shred:RunAt` (`SHRED_RUN_AT`), `Shred:WarnDays` (`SHRED_WARN_DAYS`), `Shred:DigestDay` |
 
 ## Apache – reverzní proxy s HTTPS
 

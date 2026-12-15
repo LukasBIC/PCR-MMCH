@@ -6,7 +6,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 |---|---|---|
 | 1 | Viditelnost uvnitř PČR: jen vlastní případy, nebo celá skupina? | `Access:PcrVisibility` = `Own` |
 | 2 | Smí PČR po odeslání číst metadata a protokol? (prototyp: ano, videa ne) | `Access:PcrCanViewAfterSubmit` = `true` |
-| 3 | Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje | `Retention:EligibleFrom`, `AutoPurgeEnabled=false`, `ManualPurgeEnabled=false` |
+| 3 | ~~Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje~~ **Rozhodnuto (0.9.1):** datum = den a měsíc odeslání v roce skartace, maže automaticky systém (jen převzaté, nepozastavené) | `SHRED_ENABLED` (výchozí false = dry-run), `SHRED_DB_PASSWORD`, `SHRED_RUN_AT`, `SHRED_WARN_DAYS` |
 | 4 | SMTP server, odesílatel a příjemci avíz MMCH | `Smtp:*`, `Notifications:Recipients` – neurčeno |
 | 5 | HTTPS certifikát (interní PKI / jiná CA) a jeho obnova | neurčeno |
 | 6 | Očekávaný počet a velikost videí, max. velikost souboru | `Storage:MaxFileSizeMb=4096`, `MaxCaseSizeMb=16384` – předběžně |
@@ -32,14 +32,8 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
   jako provozní úlohu.
 - **Audit zobrazení:** `case.viewed` se zapisuje při každém otevření detailu (i přepnutí záložky);
   přehrání (`attachment.played`) jen při začátku přehrávání, ne u každého Range požadavku.
-- **Výmaz (skartace) – co přesně maže:** videozáznamy, PDF protokol, název případu, údaje o přestupci, popis,
-  interní poznámku MMCH a původní názvy souborů (i ve snímku předání). Ponechává ČJ, číslo předání, čas,
-  předávajícího, počty, velikosti, SHA-256, číslo eSPIS a audit. Zadavatel má potvrdit, že ČJ a eSPIS smí zůstat.
-- **Pravidlo kandidátů:** `Retention:EligibleFrom` = `AfterShredYear` (od 1. 1. roku po roce skartace, výchozí)
-  nebo `StartOfShredYear`; `Retention:IncludeNotReceived` (výchozí false = jen převzaté případy). Rozpracované
-  (neodeslané) případy se skartací neřeší. Kdo výmaz schvaluje, není určeno – ruční výmaz smí jen Admin a jen při
-  `Retention:ManualPurgeEnabled=true`; automatický běží jednou denně (poprvé 15 min po startu) při `AutoPurgeEnabled=true`.
-- **Skartační přehled pro MMCH:** prototyp ho ukazuje i v menu MMCH; zatím je jen v administraci (technické údaje
-  bez obsahu). Rozhodnout, zda ho MMCH potřebuje.
+- **Skartace (rozhodnuto pro 0.9.1, docs/OPERATIONS.md):** maže se celý případ včetně ČJ, eSPIS a snímku; zůstává
+  jen auditní záznam „Skartace provedena“ (číslo předání, ČJ, druh, data). Otevřené zůstává: kdy správce zapne
+  `SHRED_ENABLED=true` a jak dlouho se drží zálohy (data v nich zůstávají do expirace).
 - **Zakládání administrátorů přes web:** administrátor může v aplikaci založit dalšího administrátora; systém
   hlídá, aby zůstal aspoň jeden aktivní a aby se admin nemohl vyřadit sám. Případně omezit jen na CLI.
