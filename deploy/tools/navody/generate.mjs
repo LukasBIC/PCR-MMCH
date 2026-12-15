@@ -372,6 +372,7 @@ async function run(browser, info) {
     souhrn chodí i e-mailem jednou týdně. Po termínu případ <b>automaticky vymaže systém</b> – videa, protokol, potvrzení, evidenci i historii.
     Nepřevzatý případ se nevymaže, dokud převzetí nepotvrdíte. Data zůstávají v zálohách serveru do jejich expirace.`,
     await shot(mmch, { area: mmch.locator('main') }));
+  await mmch.goto(`${APP}/Mmch/Cases`);
 
   const m2 = chapter('mmch', 'Detail, videa a převzetí', '');
   await mmch.locator('tr', { hasText: 'UKAZKA-1/2026' }).getByRole('link').first().click();
