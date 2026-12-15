@@ -6,7 +6,7 @@
 # Proměnné nasazení – upravte zde. Názvy mají předponu PCR_MMCH_, protože Define platí pro celý Apache.
 # ---------------------------------------------------------------------------------------------
 # DNS jméno, pod kterým klienti aplikaci otevírají (musí být i v APP_ALLOWED_HOSTS a v APP_PUBLIC_URL).
-Define PCR_MMCH_SERVER_NAME   policie.chomutov.cz
+Define PCR_MMCH_SERVER_NAME   zaznamy-pcr.chomutov.cz
 # Certifikát (PEM, včetně mezilehlých certifikátů za serverovým) a soukromý klíč (root:root 0600).
 # Otázka 5: certifikát zatím není znám – cesty jsou zástupné.
 Define PCR_MMCH_CERT_FILE     /etc/ssl/pcr-mmch/fullchain.pem

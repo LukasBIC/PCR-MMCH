@@ -68,7 +68,7 @@ Docker síť aplikace má pevnou podsíť `DOCKER_SUBNET` (výchozí 172.30.80.0
 
 ## Certifikát a DNS
 
-- DNS jméno pro klienty (např. `policie.chomutov.cz` nebo samostatné jméno aplikace) a odpovídající
+- DNS jméno pro klienty (produkce: `zaznamy-pcr.chomutov.cz`, dřívější `policie.chomutov.cz` jen přesměrovává) a odpovídající
   certifikát (otázka 5). Jméno musí být v `APP_ALLOWED_HOSTS`.
 
 ## Účty a adresáře

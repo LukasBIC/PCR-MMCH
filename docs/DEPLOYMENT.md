@@ -158,7 +158,8 @@ provede správce serveru, až bude znám certifikát (otázka 5) a DNS jméno.
 
 | Proměnná (`Define`) | Význam | Výchozí v návrhu |
 |---|---|---|
-| `PCR_MMCH_SERVER_NAME` | DNS jméno pro klienty; musí odpovídat certifikátu, `APP_ALLOWED_HOSTS` a `APP_PUBLIC_URL` | `policie.chomutov.cz` |
+| `PCR_MMCH_SERVER_NAME` | DNS jméno pro klienty; musí odpovídat certifikátu, `APP_ALLOWED_HOSTS` a `APP_PUBLIC_URL` | `zaznamy-pcr.chomutov.cz` |
+| `PCR_MMCH_OLD_NAME` | jen `pcr-mmch.conf`: dřívější jméno, `ServerAlias` s přesměrováním 301 na nové; musí být v SAN certifikátu | `policie.chomutov.cz` |
 | `PCR_MMCH_CERT_FILE` | certifikát v PEM včetně mezilehlých (fullchain) | `/etc/ssl/pcr-mmch/fullchain.pem` (zástupné) |
 | `PCR_MMCH_KEY_FILE` | soukromý klíč, `root:root 0600` | `/etc/ssl/pcr-mmch/privkey.pem` (zástupné) |
 | `PCR_MMCH_BACKEND` | publikovaný port aplikace (`APP_HTTP_PORT`) | `http://127.0.0.1:8080` |
@@ -210,7 +211,7 @@ Současně v `deploy/.env` (server jako vyvojar): `APP_ALLOWED_HOSTS=<jméno>`, 
 ### Kontrola po aktivaci – server jako vyvojar
 
 ```bash
-N=policie.chomutov.cz
+N=zaznamy-pcr.chomutov.cz
 curl -sI http://$N/ | head -3                         # 301 na https://
 curl -s -o /dev/null -w '%{http_code}\n' https://$N/Account/Login        # 200 (500 = aplikace nevěří X-Forwarded-Proto,
                                                                           #  zkontrolovat DOCKER_GATEWAY)
@@ -223,6 +224,34 @@ Z klientské stanice: `/health/ready` musí vrátit 403, přihlášení a upload
 **Vrácení:** `a2dissite pcr-mmch && systemctl reload apache2` (moduly mohou zůstat zapnuté, výchozí web
 se nemění). Prohlížeče, které web už navštívily, si HSTS pamatují do vypršení `max-age` (nejvýš 1 den) a do
 té doby jméno přes HTTP neotevřou.
+
+### Změna jména (15. 12. 2026): policie.chomutov.cz → zaznamy-pcr.chomutov.cz
+
+- `deploy/apache/pcr-mmch.conf`: `ServerName zaznamy-pcr.chomutov.cz`, staré jméno jako `ServerAlias`.
+  Na `:80` obě jména přesměrují rovnou na `https://zaznamy-pcr.chomutov.cz/…`; na `:443` staré jméno
+  přesměruje `mod_rewrite` (301, cesta i query string zůstávají) dřív, než se požadavek předá aplikaci.
+  Proto je potřeba `a2enmod rewrite`.
+- Certifikát musí mít v SAN obě jména (a IP 10.0.19.4), jinak prohlížeč u staré adresy přesměrování
+  přes HTTPS nezobrazí. Self-signed certifikát je nový, klienti ho musí znovu přijmout nebo importovat.
+- `deploy/.env`: `APP_PUBLIC_URL=https://zaznamy-pcr.chomutov.cz` (odkazy v nových avízech);
+  `APP_ALLOWED_HOSTS` obsahuje nové i staré jméno, aby přechod nezávisel na pořadí kroků
+  (Apache předá aplikaci jen nové jméno). Staré jméno lze z `APP_ALLOWED_HOSTS` později odebrat.
+- Avíza odeslaná dříve odkazují na starou adresu – díky přesměrování fungují dál.
+- HSTS zůstává vypnuté (self-signed certifikát).
+
+Nový self-signed certifikát se SAN pro obě jména (server jako root):
+
+```bash
+umask 077; T=$(mktemp -d)
+openssl req -x509 -newkey rsa:3072 -sha256 -days 365 -nodes \
+  -keyout "$T/pcr-mmch.key" -out "$T/pcr-mmch.crt" -subj "/CN=zaznamy-pcr.chomutov.cz" \
+  -addext "subjectAltName=DNS:zaznamy-pcr.chomutov.cz,DNS:policie.chomutov.cz,IP:10.0.19.4" \
+  -addext "basicConstraints=critical,CA:FALSE" -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+  -addext "extendedKeyUsage=serverAuth"
+install -o root -g root -m 0644 "$T/pcr-mmch.crt" /etc/ssl/certs/pcr-mmch.crt
+install -o root -g root -m 0600 "$T/pcr-mmch.key" /etc/ssl/private/pcr-mmch.key
+rm -rf "$T"
+```
 
 ### Obnova certifikátu
 
