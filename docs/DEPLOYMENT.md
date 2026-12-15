@@ -118,6 +118,37 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 - Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „© OIT MMCH 2026“), pro jiné město
   např. proměnnou prostředí `Branding__Copyright`.
 
+## Vzhled a texty pro jiné město
+
+Hlavička postranního panelu: logo/znak, pod ním název aplikace a směr předání „předávající → přijímající“.
+Pod 1240 px je panel sbalený na ikony a zůstává jen logo.
+
+| Klíč | Význam | Výchozí |
+|---|---|---|
+| `Branding:LogoPath` (`APP_LOGO_PATH`) | soubor loga/znaku uvnitř kontejneru (SVG/PNG/WebP/JPEG); prázdné nebo neexistující = ikona aplikace | prázdné |
+| `Branding:AppTitle` | název aplikace v hlavičce | Předávání videozáznamů |
+| `Branding:SenderNameCompact` | krátký název předávající organizace v hlavičce (prázdné = `SenderName`) | Policie ČR |
+| `Branding:SenderName` | plný název předávající organizace (protokol, detail případu) | Policie České republiky |
+| `Branding:RecipientName` | přijímající organizace | Magistrát města Chomutova |
+| `Branding:Colors:*` | barvy `#RRGGBB` | barvy MMCH |
+
+Logo v produkci: `install -m 0644 logo.svg "$DATA_DIR/branding/logo.svg"` a v `.env`
+`APP_LOGO_PATH=/data/branding/logo.svg`, pak `docker compose up -d` (znovuvytvoří jen kontejner aplikace).
+
+### Upozornění v administraci a odpovídající konfigurace
+
+Uživatelské rozhraní záměrně neukazuje technické názvy voleb. Přehled pro správce serveru:
+
+| Text v aplikaci | Konfigurace |
+|---|---|
+| „E-mailová upozornění na změny účtů nejsou nastavena“ (přehled admina, fronta avíz) | `Notifications:SecurityRecipients` (`NOTIFY_SECURITY_RECIPIENTS`) |
+| „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`) |
+| „Odesílání je vypnuto“, „Způsob doručení: Vypnuto / Poštovní (SMTP) server / Ukládání do souborů“ | `Smtp:Mode` = `None` / `Smtp` / `Pickup` (`SMTP_MODE`) |
+| „Není nastaven poštovní (SMTP) server“ | `Smtp:Host` (`SMTP_HOST`) |
+| Skartace: „až po skončení roku skartace“ / „už od začátku roku skartace“ | `Retention:EligibleFrom` = `AfterShredYear` / `StartOfShredYear` |
+| Skartace: „případy převzaté MMCH“ / „všechny předané případy“ | `Retention:IncludeNotReceived` = `false` / `true` |
+| „Ruční výmaz je vypnutý“ | `Retention:ManualPurgeEnabled` |
+
 ## Apache – reverzní proxy s HTTPS
 
 Návrh: `deploy/apache/pcr-mmch.conf.example`. **Zatím nic není v `/etc` ani zapnuté** – následující kroky

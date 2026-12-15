@@ -28,6 +28,7 @@ public class RetentionModel(AppDbContext db, RetentionService retention, IOption
     public int Held { get; private set; }
     public int Purged { get; private set; }
     public int EligibleUpTo => retention.EligibleUpToYear();
+    public bool FromStartOfShredYear => string.Equals(options.Value.EligibleFrom, "StartOfShredYear", StringComparison.OrdinalIgnoreCase);
 
     public async Task OnGetAsync()
     {
@@ -80,7 +81,7 @@ public class RetentionModel(AppDbContext db, RetentionService retention, IOption
         TempData["Message"] = r switch
         {
             PurgeResult.Purged => "Soubory a osobní údaje případu byly vymazány. Technický záznam o předání a audit zůstávají.",
-            PurgeResult.Disabled => "Ruční výmaz je vypnutý (Retention:ManualPurgeEnabled=false).",
+            PurgeResult.Disabled => "Ruční výmaz je vypnutý. Zapnout ho může správce serveru v konfiguraci aplikace až po schválení pravidla výmazu.",
             PurgeResult.NotEligible => "Případ není kandidátem výmazu (pozastaven, rok skartace nenastal nebo už je vymazán).",
             _ => "Případ nebyl nalezen.",
         };

@@ -15,29 +15,21 @@
 @media(max-width:620px){.env-bar{font-size:.875rem;height:auto;min-height:35px}.topbar{padding:0 13px}.topbar h1{font-size:1.0625rem}.topright{gap:7px}.role-select{max-width:128px;padding:8px}.user{padding-left:7px}.content{padding:22px 13px}.page-title{align-items:start;flex-direction:column}.page-title h2{font-size:1.5rem}.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{min-height:110px;padding:15px}.stat b{font-size:1.625rem}.stat-top .iconbox{height:29px;width:29px;flex-basis:29px}.section-head{padding:17px}.body-pad{padding:15px}.form-card{padding:18px}.form-grid{grid-template-columns:1fr}.wizard-steps{padding:12px}.wizard-step{font-size:0;flex:1}.wizard-step:after{margin:0 8px}.wizard-step .bubble{font-size:.9375rem}.review-grid{grid-template-columns:1fr}.definition{grid-template-columns:1fr;gap:3px}.login-demo{grid-template-columns:1fr}.login-hero{padding:25px;min-height:220px}.login-hero h2{font-size:1.5rem}.login-panel{padding:25px}.principles{grid-template-columns:1fr}.flow-arrow{display:none}.pcr-banner{align-items:start;flex-direction:column}.form-footer{flex-wrap:wrap}.form-footer small{width:100%}.role-select{font-size:.875rem}.avatar{height:30px;width:30px}}
 @media print{.env-bar,.sidebar,.topbar,.page-actions,.modal-footer,.xbtn{display:none!important}.modal-root{position:static;background:none;padding:0}.modal{box-shadow:none;max-height:none;width:100%;border-radius:0}.modal-header{display:none}.modal-body{padding:0}.protocol{border:0;box-shadow:none}.app,.main{display:block}.content{display:none}}
 
-/* MMCH identity, configurable for other recipient municipalities */
+/* Identita organizace (barvy z Branding:Colors) */
 body::before{content:"";height:5px;display:block;background:linear-gradient(to right,var(--brand-orange) 0 25%,var(--brand-lime) 25% 50%,var(--brand-primary) 50% 75%,var(--brand-light) 75% 100%)}
 .env-bar{background:#e9f2f5;color:#42667c;border-color:#d3e4ec}
 .sidebar{min-height:calc(100vh - 39px);height:calc(100vh - 39px)}
-.municipality-identity{margin:15px 12px 0;padding:17px 14px;background:#ffffff0d;border:1px solid #ffffff1b;border-radius:11px}
-.municipality-overline{font-size:.875rem;letter-spacing:1.2px;color:#b0cad8;font-weight:700}
-.municipality-logo-row{display:flex;gap:12px;align-items:center;margin-top:12px}
-.municipality-logo-row img{width:47px;height:47px;object-fit:contain;border-radius:9px;background:#ffffff;padding:7px;flex:0 0 47px}
-.municipality-logo-row span{font-weight:750;font-size:.9375rem;color:#fff;line-height:1.35;overflow-wrap:anywhere}
 .four-stripe{display:flex;gap:4px;align-items:center}
 .four-stripe i{width:4px;height:24px;border-radius:3px;background:var(--brand-orange)}
 .four-stripe i:nth-child(2){background:var(--brand-lime)}
 .four-stripe i:nth-child(3){background:var(--brand-primary)}
 .four-stripe i:nth-child(4){background:var(--brand-light)}
-.brand-icon{border-color:#ffffff48;background:#ffffff1e}
 .btn-primary{background:var(--brand-primary-strong)}
 .btn-primary:hover{background:#164863}
 .topbar{border-top:3px solid #e8f1f6}
 .card{border-color:var(--border)}
 .tag.blue{color:var(--brand-primary-strong)}
-@media(max-width:900px){.municipality-identity{margin:10px 5px 0;padding:7px}.municipality-overline,.municipality-logo-row span{display:none}.municipality-logo-row{margin:0}.municipality-logo-row img{width:38px;height:38px;flex:0 0 38px}.four-stripe{display:none}}
-@media(max-width:620px){.municipality-identity{margin:6px 4px}.municipality-logo-row img{width:36px;height:36px;flex-basis:36px}}
-@media print{body::before,.municipality-identity{display:none!important}}
+@media print{body::before{display:none!important}}
 
 .card,.table-wrap{min-width:0;max-width:100%}
 @media(max-width:1240px){.split{grid-template-columns:minmax(0,1fr)}}
@@ -133,12 +125,42 @@ td{font-size:1rem}
 .stat-top{font-size:1rem}
 .side-bottom{font-size:1rem;color:#c3d4e8}
 .side-bottom .app-footer{color:#b4c8df}
-.brand-sub{font-size:.9375rem;color:#bcd0e6}
-.municipality-overline{font-size:.875rem;color:#c0d5e2}
-.municipality-logo-row span{font-size:1rem}
 .mono,.fileitem code{font-size:.9375rem}
 /* Přehledy s tabulkou a boční kartou: pod 1600 px tabulka na celou šířku, boční karta pod ní */
 @media(max-width:1600px){.split-dash{grid-template-columns:1fr}.split-dash .quick-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}}
 .field input[type=checkbox],.check-row input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:0 0 18px}
 .filters .check-row{margin:0 0 8px}
 select.filter{max-width:none;width:auto;min-width:160px;height:42px;font-size:1rem}
+
+/* Hlavička postranního panelu: logo/znak z konfigurace (jinak ikona aplikace), název aplikace, směr předání */
+.brand{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px 22px 20px;border-bottom:1px solid #ffffff1c;color:#fff;text-decoration:none}
+.brand:hover .brand-title{text-decoration:underline;text-underline-offset:3px}
+.brand:focus-visible{outline:3px solid #a3c0fa;outline-offset:-3px}
+.brand-logo{display:block;height:56px;width:auto;max-width:100%;object-fit:contain}
+.brand-icon{height:44px;width:44px;flex:0 0 44px;border:0;border-radius:12px;background:var(--brand-primary-strong);box-shadow:inset 0 -3px 0 var(--brand-lime);display:grid;place-items:center;color:#fff}
+.brand-icon svg{width:24px;height:24px}
+.brand-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.brand-title{font-weight:800;font-size:1.125rem;line-height:1.25;color:#fff}
+.brand-sub{font-size:.9375rem;line-height:1.4;color:#bcd0e6;overflow-wrap:anywhere}
+.side-caption{padding-top:20px}
+/* Pod 1240 px sbalený panel: jen logo (nebo ikona) a ikony navigace */
+@media(max-width:1240px){.sidebar{width:72px;flex-basis:72px}.brand{align-items:center;padding:16px 8px}.brand-logo{height:44px}.brand-text,.side-caption,.nav a span,.side-bottom{display:none}.nav{padding:15px 8px}.nav a{justify-content:center;padding:11px}.nav a svg{width:21px;height:21px}}
+/* Přehled admina: karty v řádku stejně vysoké (žádné díry), varování s nadpisem */
+.split-even{align-items:stretch}
+.retention-warning strong{display:block;margin-bottom:3px}
+/* Jednotná šířka: obsah i horní lišta zarovnané do stejného vycentrovaného sloupce (max. 1490 px) */
+/* Široké monitory (~2100 px): obsah až 1840 px, aby se tabulky nemačkaly a po stranách nezůstávaly pruhy */
+.content{max-width:1840px}
+.topbar{padding-inline:max(38px,calc((100% - 1840px) / 2 + 38px))}
+/* Přehled s tabulkou a boční kartou: vedle sebe až od 1900 px, jinak tabulka přes celou šířku a karta pod ní */
+@media(max-width:1900px){.split-dash{grid-template-columns:1fr}.split-dash .quick-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}}
+@media(max-width:1240px){.topbar{padding-inline:24px}}
+@media(max-width:620px){.topbar{padding-inline:13px}}
+/* Průvodce PČR: na širokých monitorech nejvýš 1280 px, aby formulářová pole nebyla přes celou obrazovku */
+.wizard{max-width:1280px}
+.single{margin-inline:auto}
+.hint>svg:first-child{float:left;margin:3px 8px 0 0}
+.kv-left{grid-template-columns:minmax(140px,220px) minmax(0,1fr)}.kv-left b{text-align:left;overflow-wrap:anywhere}
+@media(max-width:1240px) and (min-width:621px){.stats:not(.stats-4){grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+/* Auditní log: filtr operací dost široký i pro nejdelší popisky (ostatní pole užší) */
+@media(min-width:1241px){.filters{grid-template-columns:minmax(330px,1.6fr) repeat(4,minmax(0,1fr)) auto}}

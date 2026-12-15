@@ -61,9 +61,44 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         foreach (var step in new[] { "Edit", "Videos", "Review" })
         {
             var html = step == "Review" ? review : await client.GetStringAsync($"/Pcr/Cases/{c.Id}/{step}");
-            Assert.Contains("<a href=\"/Pcr/Cases/New\" class=\"active\" aria-current=\"page\">", html);
+            Assert.Contains("<a href=\"/Pcr/Cases/New\" class=\"active\" aria-current=\"page\" title=\"Nové předání\">", html);
         }
     }
+
+    [Fact]
+    public async Task Hlavicka_panelu_bez_loga_ma_ikonu_aplikace_a_smer_predani()
+    {
+        var pcr = await app.CreateUserAsync("layout.hlavicka.pcr", Roles.Pcr);
+        var home = await (await app.LoggedInAsync(pcr)).GetStringAsync("/");
+        Assert.Contains("class=\"brand-icon\"", home);
+        Assert.DoesNotContain("brand-logo", home);
+        Assert.Contains("Policie ČR → Magistrát města Chomutova", home);
+        Assert.DoesNotContain("PŘIJÍMAJÍCÍ ORGANIZACE", home);
+        Assert.DoesNotContain("municipality", home);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Admin/Retention")]
+    [InlineData("/Admin/Outbox")]
+    [InlineData("/Admin/Audit")]
+    [InlineData("/Admin/Users")]
+    public async Task Administrace_nezobrazuje_technicke_konfiguracni_klice(string url)
+    {
+        var (_, admin) = await app.AdminAsync();
+        var html = await admin.GetStringAsync(url);
+        foreach (var key in new[] { "Notifications:", "Retention:", "Smtp:", "SMTP_MODE", "EligibleFrom", "<code>" })
+            Assert.DoesNotContain(key, html);
+    }
+
+    [Theory]
+    [InlineData("user.created", "role=Mmch; zdroj=web", "Uživatel MMCH · administrace")]
+    [InlineData("admin.bootstrapped", "role=Admin; zdroj=cli", "Administrátor · příkazová řádka na serveru")]
+    [InlineData("user.role_changed", "Pcr→Mmch", "Uživatel PČR → Uživatel MMCH")]
+    [InlineData("user.role_changed", "žádná→Admin", "bez role → Administrátor")]
+    [InlineData("user.password_reset", null, "nové dočasné heslo, změna při přihlášení")]
+    public void Zmeny_uctu_na_prehledu_jsou_cesky(string action, string? detail, string expected) =>
+        Assert.Equal(expected, PcrMmch.Web.Infrastructure.AuditDisplay.AccountChangeDetail(action, detail, new PcrMmch.Web.Infrastructure.BrandingOptions()));
 
     [Fact]
     public async Task Styly_pouzivaji_rem_a_zakladni_velikost_prohlizece()
@@ -101,5 +136,18 @@ public class OtherCityLayoutTests(OtherCityAppFactory app) : IClassFixture<Other
         var login = await app.CreateBrowser().GetStringAsync("/Account/Login");
         Assert.Contains("© Syntetické město 2027", login);
         Assert.DoesNotContain("OIT MMCH", login);
+    }
+
+    [Fact]
+    public async Task Hlavicka_panelu_ukazuje_logo_a_nazvy_z_konfigurace()
+    {
+        var user = await app.CreateUserAsync("jinemesto.hlavicka", Roles.Mmch);
+        var home = await (await app.LoggedInAsync(user)).GetStringAsync("/");
+        Assert.Contains("<img class=\"brand-logo\" src=\"/branding/logo\"", home);
+        Assert.DoesNotContain("class=\"brand-icon\"", home);
+        Assert.Contains("Policie Synt → Magistrát Syntetického města", home);
+        var logo = await app.CreateBrowser().GetAsync("/branding/logo");
+        Assert.Equal("image/svg+xml", logo.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("Syntetický znak", await logo.Content.ReadAsStringAsync());
     }
 }

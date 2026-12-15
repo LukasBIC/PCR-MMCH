@@ -60,7 +60,8 @@ public class SecurityNoticeTests(SecurityNoticeAppFactory app) : IClassFixture<S
         var html = await client.GetStringAsync("/");
         Assert.Contains("Bezpečnostně významné změny účtů", html);
         Assert.Contains("Změna role uživatele", html);
-        Assert.Contains("Mmch→Pcr", html);
+        Assert.Contains("Uživatel MMCH → Uživatel PČR", html); // srozumitelně, ne „Mmch→Pcr“
+        Assert.DoesNotContain("zdroj=", html);
         Assert.DoesNotContain("Nejsou nastaveni příjemci bezpečnostních avíz", html);
     }
 
@@ -88,7 +89,9 @@ public class SecurityNoticeWithoutRecipientsTests(AppFactory app) : IClassFixtur
         var n = await app.WithScopeAsync(sp => sp.GetRequiredService<AppDbContext>().OutboxEmails.AsNoTracking()
             .SingleAsync(m => m.Kind == OutboxKind.Security && m.Subject.EndsWith("– avizo.bezadres")));
         Assert.Equal(OutboxStatus.Failed, n.Status);
-        Assert.Contains("SecurityRecipients", n.LastError);
-        Assert.Contains("Nejsou nastaveni příjemci bezpečnostních avíz", await client.GetStringAsync("/"));
+        Assert.Contains("Nejsou nastaveni příjemci upozornění na změny účtů", n.LastError);
+        var home = await client.GetStringAsync("/");
+        Assert.Contains("E-mailová upozornění na změny účtů nejsou nastavena", home);
+        Assert.DoesNotContain("Notifications:", home);
     }
 }

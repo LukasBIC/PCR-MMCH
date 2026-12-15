@@ -46,7 +46,7 @@ public class ConfiguredMailTransport(IOptions<SmtpOptions> smtp, IOptions<Storag
                         "auto" => SecureSocketOptions.Auto,
                         _ => SecureSocketOptions.StartTls,
                     };
-                    await client.ConnectAsync(O.Host ?? throw new InvalidOperationException("Není nastaven Smtp:Host."), O.Port, security, ct);
+                    await client.ConnectAsync(O.Host ?? throw new InvalidOperationException("Není nastaven poštovní (SMTP) server."), O.Port, security, ct);
                     if (!string.IsNullOrEmpty(O.UserName))
                         await client.AuthenticateAsync(O.UserName, O.Password ?? "", ct);
                     await client.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(message), ct);
@@ -54,7 +54,7 @@ public class ConfiguredMailTransport(IOptions<SmtpOptions> smtp, IOptions<Storag
                 }
                 break;
             default:
-                throw new InvalidOperationException("Odesílání e-mailů je vypnuto (Smtp:Mode=None).");
+                throw new InvalidOperationException("Odesílání e-mailů je vypnuto.");
         }
     }
 }

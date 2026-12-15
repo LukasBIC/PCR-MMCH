@@ -59,6 +59,8 @@ services:
       Security__TrustedProxyNetworks__0: ${DOCKER_GATEWAY:-172.30.80.1}/32
       Security__RequireHttpsCookies: ${APP_REQUIRE_HTTPS_COOKIES:-true}
       Branding__EnvironmentLabel: ${APP_ENVIRONMENT_LABEL:-}
+      # Logo/znak v hlavičce postranního panelu: cesta uvnitř kontejneru (soubor v DATA_DIR/branding/). Prázdné = ikona aplikace.
+      Branding__LogoPath: ${APP_LOGO_PATH:-}
       Access__PcrVisibility: ${ACCESS_PCR_VISIBILITY:-Own}
       Access__PcrCanViewAfterSubmit: ${ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT:-true}
       Notifications__PublicBaseUrl: ${APP_PUBLIC_URL:-}

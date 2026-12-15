@@ -41,4 +41,30 @@ public static class AuditDisplay
     };
 
     public static string Label(string action) => Labels.TryGetValue(action, out var l) ? l : action;
+
+    /// <summary>
+    /// Srozumitelný popis změny účtu pro přehled administrátora (auditní log ukazuje detail beze změny):
+    /// „role=Mmch; zdroj=cli“ → „Uživatel MMCH · příkazová řádka na serveru“, „Mmch→Pcr“ → „Uživatel MMCH → Uživatel PČR“.
+    /// </summary>
+    public static string AccountChangeDetail(string action, string? detail, BrandingOptions b)
+    {
+        string Role(string r) => PcrMmch.Web.Pages.Admin.Users.IndexModel.RoleLabel(
+            PcrMmch.Web.Domain.Roles.All.FirstOrDefault(x => string.Equals(x, r.Trim(), StringComparison.OrdinalIgnoreCase)) ?? r.Trim(), b);
+        if (action == A.PasswordReset) return "nové dočasné heslo, změna při přihlášení";
+        if (string.IsNullOrWhiteSpace(detail)) return "";
+        if (action == A.UserRoleChanged && detail.Split('→') is [var from, var to])
+            return $"{(from.Trim() == "žádná" ? "bez role" : Role(from))} → {Role(to)}";
+        var parts = detail.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2) switch
+            {
+                ["role", var r] => Role(r),
+                ["zdroj", "cli"] => "příkazová řádka na serveru",
+                ["zdroj", "web"] => "administrace",
+                _ => p,
+            });
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Kdo změnu provedl: „cli“ (příkaz na serveru) srozumitelně, jinak přihlašovací jméno.</summary>
+    public static string Actor(string userName) => userName == "cli" ? "příkaz na serveru" : userName;
 }

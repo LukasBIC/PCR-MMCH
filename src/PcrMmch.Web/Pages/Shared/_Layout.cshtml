@@ -35,22 +35,20 @@
 }
 <div class="app">
     <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-row">
-                <div class="brand-icon">@Icons.Get("video")</div>
-                <div>
-                    <div class="brand-title">Předávání<br>videozáznamů</div>
-                    <div class="brand-sub">@b.SenderShort ↔ @b.RecipientShort</div>
-                </div>
-            </div>
-        </div>
-        <div class="municipality-identity">
-            <span class="municipality-overline">PŘIJÍMAJÍCÍ ORGANIZACE</span>
-            <div class="municipality-logo-row">
-                <img src="/branding/logo" alt="Symbol organizace" />
-                <span>@b.LegalEntity</span>
-            </div>
-        </div>
+        <a class="brand" href="/" title="@b.AppTitle – @b.SidebarSenderName → @b.RecipientName">
+            @if (b.HasLogo())
+            {
+                <img class="brand-logo" src="/branding/logo" alt="Znak – @b.LegalEntity" />
+            }
+            else
+            {
+                <span class="brand-icon" aria-hidden="true">@Icons.Get("video")</span>
+            }
+            <span class="brand-text">
+                <span class="brand-title">@b.AppTitle</span>
+                <span class="brand-sub">@b.SidebarSenderName → @b.RecipientName</span>
+            </span>
+        </a>
         <div class="side-caption">Pracovní prostředí</div>
         <nav class="nav" aria-label="Hlavní navigace">
             @if (!mustChange)
@@ -58,7 +56,7 @@
                 foreach (var item in nav)
                 {
                     var active = item == activeItem;
-                    <a href="@item.Href" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)">@Icons.Get(item.Icon)<span>@item.Label</span></a>
+                    <a href="@item.Href" class="@(active ? "active" : "")" aria-current="@(active ? "page" : null)" title="@item.Label">@Icons.Get(item.Icon)<span>@item.Label</span></a>
                 }
             }
         </nav>
