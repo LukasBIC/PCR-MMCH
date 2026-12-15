@@ -36,6 +36,15 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
 
     [BindProperty] public long InfoVersion { get; set; }
 
+    /// <summary>Nový rok skartace (úprava MMCH). Původní rok PČR zůstává v údajích PČR i ve snímku předání.</summary>
+    [BindProperty] public int? NewShredYear { get; set; }
+    [BindProperty] public string? ShredYearReason { get; set; }
+    /// <summary>Chyba formuláře roku skartace (zvlášť, aby se nemíchala s interní evidencí).</summary>
+    public string? ShredYearError { get; private set; }
+
+    /// <summary>Historie změn roku skartace (nejnovější první) se jmény pracovníků.</summary>
+    public IReadOnlyList<(ShredYearChange Change, string? ByName)> ShredYearChanges { get; private set; } = [];
+
     public Attachment? Playing => Prehrat is { } p ? Attachments.FirstOrDefault(a => a.Id == p) : null;
 
     public async Task<IActionResult> OnGetAsync(Guid id)
@@ -84,6 +93,37 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         return Page();
     }
 
+    public async Task<IActionResult> OnPostShredYearAsync(Guid id)
+    {
+        // Nečíselný vstup: chyba bindingu → srozumitelná hláška místo technické.
+        var notNumber = ModelState.TryGetValue(nameof(NewShredYear), out var st) && st.Errors.Count > 0;
+        ModelState.Remove(nameof(NewShredYear));
+        var (r, error) = notNumber
+            ? (MmchResult.Invalid, "Rok skartace musí být celé číslo, např. 2040.")
+            : await mmch.ChangeShredYearAsync(User, id, NewShredYear, ShredYearReason, InfoVersion);
+        switch (r)
+        {
+            case MmchResult.NotFound:
+                return NotFound();
+            case MmchResult.Ok:
+                TempData["Message"] = $"Rok skartace byl změněn na {NewShredYear}.";
+                return RedirectToPage(new { id });
+            case MmchResult.AlreadyDone:
+                TempData["Message"] = "Rok skartace se nezměnil (zadaný rok už platí).";
+                return RedirectToPage(new { id });
+            case MmchResult.Conflict:
+                ShredYearError = "Interní evidenci mezitím změnil jiný pracovník. Zkontrolujte aktuální rok skartace a změnu zopakujte.";
+                break;
+            default:
+                ShredYearError = error ?? "Rok skartace nelze změnit.";
+                break;
+        }
+        if (await LoadAsync(id) is { } stop) return stop;
+        EspisNumber = Case.MmchInfo?.EspisNumber;
+        Note = Case.MmchInfo?.Note;
+        return Page();
+    }
+
     /// <summary>Stažení PDF protokolu (kontrolovaný endpoint, ověření SHA-256, audit).</summary>
     public async Task<IActionResult> OnGetProtocolAsync(Guid id)
     {
@@ -113,6 +153,11 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         ReceivedByName = c.ReceivedById is { } r ? names.GetValueOrDefault(r) : null;
         InfoUpdatedByName = c.MmchInfo is { } i ? names.GetValueOrDefault(i.UpdatedById) : null;
         CreatedByName = names.GetValueOrDefault(c.CreatedById);
+
+        var changes = await db.ShredYearChanges.AsNoTracking().Where(x => x.CaseId == c.Id).OrderByDescending(x => x.Id).ToListAsync();
+        var changers = changes.Select(x => x.ChangedById).Distinct().ToList();
+        var changerNames = await db.Users.Where(u => changers.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
+        ShredYearChanges = changes.Select(x => (x, changerNames.GetValueOrDefault(x.ChangedById))).ToList();
         return null;
     }
 }

@@ -37,7 +37,9 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
     public IQueryable<Case> Candidates()
     {
         var upTo = EligibleUpToYear();
-        var q = db.Cases.Where(c => c.PurgedAt == null && !c.RetentionHold && c.ShredYear <= upTo);
+        // Platný rok: úprava MMCH (mmch_case_info.shred_year_override), jinak rok od PČR.
+        var q = db.Cases.Where(c => c.PurgedAt == null && !c.RetentionHold
+            && (c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear) <= upTo);
         return O.IncludeNotReceived
             ? q.Where(c => c.Status != CaseStatus.Draft)
             : q.Where(c => c.Status == CaseStatus.Received);
@@ -48,7 +50,7 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
         if (c.PurgedAt is not null) return RetentionState.Purged;
         if (c.Status == CaseStatus.Draft) return RetentionState.NotTransferred;
         if (c.RetentionHold) return RetentionState.Held;
-        if (c.ShredYear > EligibleUpToYear()) return RetentionState.NotYet;
+        if (c.EffectiveShredYear > EligibleUpToYear()) return RetentionState.NotYet; // vyžaduje načtené MmchInfo
         if (c.Status == CaseStatus.Submitted && !O.IncludeNotReceived) return RetentionState.NotYet;
         return RetentionState.Candidate;
     }
@@ -127,7 +129,7 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
             c.PurgedAt = now;
             c.UpdatedAt = now;
             audit.Add(AuditService.Actions.RetentionPurged, caseId: c.Id, target: c.Handover?.Number ?? c.CaseNumber,
-                detail: $"{mode}; souborů={files.Count}; bytes={totalBytes}; rok skartace={c.ShredYear}");
+                detail: $"{mode}; souborů={files.Count}; bytes={totalBytes}; rok skartace={c.EffectiveShredYear}");
             await db.SaveChangesAsync();
             await tx.CommitAsync();
         }

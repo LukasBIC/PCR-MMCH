@@ -13,9 +13,10 @@
         <p class="subtitle">Kontrola případů podle roku skartace. Výpis kandidátů je jen náhled (dry-run) – nic nemaže.</p>
     </div>
 </div>
-<div class="hint warn">@Icons.Get("warning")<strong>Pravidlo výmazu zatím není schválené</strong>Rok skartace je plánovací údaj, ne automatický pokyn k odstranění. Kandidáti se počítají podle konfigurace
-    (<code>Retention:EligibleFrom=@o.EligibleFrom</code>, tj. rok skartace nejvýše @Model.EligibleUpTo@(o.IncludeNotReceived ? ", včetně nepřevzatých" : ", jen převzaté případy")).
-    Výmaz v aplikaci nemaže okamžitě zálohy – viz dokumentace záloh.</div>
+<div class="hint warn">@Icons.Get("warning")<strong>Pravidlo výmazu zatím není schválené</strong>Rok skartace je plánovací údaj, ne automatický pokyn k odstranění. Za kandidáty výmazu se nyní považují
+    @(o.IncludeNotReceived ? "všechny předané případy" : $"případy převzaté {b.RecipientShort}") s rokem skartace @Model.EligibleUpTo nebo dřívějším
+    (@(Model.FromStartOfShredYear ? "už od začátku roku skartace" : "až po skončení roku skartace")).
+    Výmaz v aplikaci nemaže okamžitě zálohy.</div>
 <div class="grid stats stats-4 mt-18">
     <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.Candidates</b><small>Rok skartace nejvýše @Model.EligibleUpTo</small></div>
     <div class="card stat"><div class="stat-top"><span>Pozastavené skartace</span><div class="iconbox">@Icons.Get("lock")</div></div><b>@Model.Held</b><small>Evidované výjimky</small></div>
@@ -48,7 +49,7 @@
                     <tr>
                         <td><strong>@(r.HandoverNumber ?? "—")</strong></td>
                         <td>@r.CaseNumber</td>
-                        <td>@r.ShredYear</td>
+                        <td>@r.ShredYear@if (r.PcrShredYear is { } orig) {<small>upraveno @b.RecipientShort · původně @orig</small>}</td>
                         <td>@r.Files<small>@AppTime.FormatSize(r.Bytes)</small></td>
                         <td><span class="tag @tag.Css">@tag.Text</span>@if (r.PurgedAt is { } p) {<small>@AppTime.Format(p)</small>}@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}<small>@(r.Status == CaseStatus.Received ? $"Převzato {b.RecipientShort}" : "Nepřevzato")</small></td>
                         <td>

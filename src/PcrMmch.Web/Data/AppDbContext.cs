@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<Handover> Handovers => Set<Handover>();
     public DbSet<MmchCaseInfo> MmchCaseInfos => Set<MmchCaseInfo>();
+    public DbSet<ShredYearChange> ShredYearChanges => Set<ShredYearChange>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
 
@@ -88,6 +89,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Note).HasMaxLength(4000);
             e.HasOne<Case>().WithOne(x => x.MmchInfo).HasForeignKey<MmchCaseInfo>(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.ShredYearOverride);
+        });
+
+        b.Entity<ShredYearChange>(e =>
+        {
+            e.ToTable("shred_year_changes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasMaxLength(Services.MmchCaseService.ShredYearReasonMaxLength);
+            e.HasOne<Case>().WithMany(x => x.ShredYearChanges).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ChangedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.CaseId, x.ChangedAt });
         });
 
         b.Entity<AuditEvent>(e =>

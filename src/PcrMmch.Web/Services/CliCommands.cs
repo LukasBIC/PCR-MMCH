@@ -81,8 +81,10 @@ public static class CliCommands
                 if (await PendingMigrationsAsync(sp, stderr)) return 3;
                 var retention = sp.GetRequiredService<Admin.RetentionService>();
                 var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.RetentionOptions>>().Value;
-                var rows = await retention.Candidates().OrderBy(c => c.ShredYear)
-                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.CaseNumber, c.ShredYear, c.Status }).ToListAsync();
+                var rows = await retention.Candidates().OrderBy(Case.ShredYearEffective)
+                    .Select(c => new { Number = c.Handover != null ? c.Handover.Number : "—", c.CaseNumber,
+                        ShredYear = c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear, c.Status })
+                    .ToListAsync();
                 await stdout.WriteLineAsync($"DRY-RUN – nic se nemaže. Pravidlo: EligibleFrom={o.EligibleFrom} (rok skartace ≤ {retention.EligibleUpToYear()}), " +
                                             $"IncludeNotReceived={o.IncludeNotReceived}, ruční výmaz={o.ManualPurgeEnabled}, automatický={o.AutoPurgeEnabled}");
                 foreach (var r in rows)

@@ -287,13 +287,27 @@ public class MailPickupAppFactory : AppFactory
     };
 }
 
-/// <summary>Copyright jiného města (konfigurovatelnost patičky).</summary>
+/// <summary>Jiné město: copyright, logo a názvy organizací z konfigurace.</summary>
 public class OtherCityAppFactory : AppFactory
 {
+    private readonly string logoPath = Path.Combine(Path.GetTempPath(), "pcrmmch-logo-" + Guid.NewGuid().ToString("N") + ".svg");
+
+    public OtherCityAppFactory() =>
+        File.WriteAllText(logoPath, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\" aria-label=\"Syntetický znak\"><rect width=\"10\" height=\"10\"/></svg>");
+
     protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
     {
         ["Branding:Copyright"] = "© Syntetické město 2027",
+        ["Branding:LogoPath"] = logoPath,
+        ["Branding:SenderNameCompact"] = "Policie Synt",
+        ["Branding:RecipientName"] = "Magistrát Syntetického města",
     };
+
+    protected override async Task AfterDropAsync()
+    {
+        File.Delete(logoPath);
+        await base.AfterDropAsync();
+    }
 }
 
 /// <summary>Ruční výmaz povolen (výchozí je vypnutý).</summary>

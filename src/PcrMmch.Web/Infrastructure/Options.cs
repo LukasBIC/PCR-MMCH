@@ -10,8 +10,16 @@ public class BrandingOptions
     public string LegalEntity { get; set; } = "Statutární město Chomutov";
     public string SenderName { get; set; } = "Policie České republiky";
     public string SenderShort { get; set; } = "PČR";
-    /// <summary>Cesta k logu (SVG/PNG) na disku. Prázdné = neutrální piktogram.</summary>
+    /// <summary>Kratší tvar názvu předávající organizace pro hlavičku postranního panelu. Prázdné = <see cref="SenderName"/>.</summary>
+    public string? SenderNameCompact { get; set; } = "Policie ČR";
+    /// <summary>Cesta k logu/znaku (SVG/PNG/WebP/JPEG) na disku. Prázdné = v hlavičce jen ikona aplikace.</summary>
     public string? LogoPath { get; set; }
+
+    /// <summary>Je nastavené a existuje vlastní logo s podporovanou příponou?</summary>
+    public bool HasLogo() => !string.IsNullOrWhiteSpace(LogoPath) && File.Exists(LogoPath)
+        && Path.GetExtension(LogoPath).ToLowerInvariant() is ".svg" or ".png" or ".webp" or ".jpg" or ".jpeg";
+
+    public string SidebarSenderName => string.IsNullOrWhiteSpace(SenderNameCompact) ? SenderName : SenderNameCompact;
     public string NetworkLabel { get; set; } = "Privátní síť MAN";
     public string AppTitle { get; set; } = "Předávání videozáznamů";
     /// <summary>Volitelný pruh nad aplikací, např. „VÝVOJOVÉ PROSTŘEDÍ · SYNTETICKÁ DATA“. Prázdné = nezobrazit.</summary>

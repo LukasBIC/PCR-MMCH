@@ -19,7 +19,7 @@
                 <td><strong>@c.Title</strong></td>
                 <td>@c.OffenderInfo</td>
                 <td>@c.Attachments.Count<small>@AppTime.FormatSize(c.Attachments.Sum(a => a.SizeBytes))</small></td>
-                <td>@c.ShredYear</td>
+                <td>@c.EffectiveShredYear@if (c.MmchInfo?.ShredYearOverride is not null) {<small>upraveno @b.RecipientShort</small>}</td>
                 <td>@CaseDisplay.StatusTag(c, b)</td>
                 <td><a class="btn btn-secondary btn-sm" href="@href">Otevřít @Icons.Get("arrow")</a></td>
             </tr>

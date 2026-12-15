@@ -45,6 +45,14 @@ public class OutboxModel(AppDbContext db, OutboxService outbox, IOptions<SmtpOpt
         return RedirectToPage(new { stav = Stav });
     }
 
+    /// <summary>Srozumitelný popis režimu doručování (technický název volby patří jen do dokumentace).</summary>
+    public static string ModeLabel(string? mode) => mode?.Trim().ToLowerInvariant() switch
+    {
+        "smtp" => "Poštovní (SMTP) server",
+        "pickup" => "Ukládání do souborů (vývoj)",
+        _ => "Vypnuto",
+    };
+
     public static (string Text, string Css) StatusTag(OutboxStatus s) => s switch
     {
         OutboxStatus.Pending => ("Čeká na odeslání", "amber"),

@@ -96,7 +96,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         if (recipients.Length == 0)
         {
             mail.Status = OutboxStatus.Failed;
-            mail.LastError = "Nejsou nastaveni příjemci bezpečnostních avíz (Notifications:SecurityRecipients).";
+            mail.LastError = "Nejsou nastaveni příjemci upozornění na změny účtů.";
             log.LogWarning("Bezpečnostní avízo nelze doručit: nejsou nastaveni příjemci");
         }
         db.OutboxEmails.Add(mail);
@@ -146,7 +146,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         {
             // Předání se nesmí zablokovat – zpráva se uloží jako selhaná a je vidět v provozním přehledu.
             mail.Status = OutboxStatus.Failed;
-            mail.LastError = "Nejsou nastaveni příjemci avíz (Notifications:Recipients).";
+            mail.LastError = "Nejsou nastaveni příjemci avíz o předání.";
             log.LogWarning("Avízo k předání {Number} nelze doručit: nejsou nastaveni příjemci", s.HandoverNumber);
         }
         db.OutboxEmails.Add(mail);

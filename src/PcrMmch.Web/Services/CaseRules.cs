@@ -9,9 +9,12 @@ public static class CaseRules
     /// <summary>Jak daleko dopředu smí být rok skartace (ochrana proti překlepům typu 20310).</summary>
     public const int MaxYearsAhead = 100;
 
-    public static string? ValidateShredYear(int year, int currentYear) =>
+    /// <summary>Horní mez pro úpravu roku skartace pracovníkem MMCH.</summary>
+    public const int MmchMaxYearsAhead = 50;
+
+    public static string? ValidateShredYear(int year, int currentYear, int maxYearsAhead = MaxYearsAhead) =>
         year < currentYear ? $"Rok skartace nesmí být v minulosti (nejdříve {currentYear})."
-        : year > currentYear + MaxYearsAhead ? $"Rok skartace může být nejpozději {currentYear + MaxYearsAhead}."
+        : year > currentYear + maxYearsAhead ? $"Rok skartace může být nejpozději {currentYear + maxYearsAhead}."
         : null;
 
     /// <summary>Důvody, proč případ zatím nejde odeslat. Prázdný seznam = připraveno.</summary>

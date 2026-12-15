@@ -11,25 +11,23 @@
         <p class="subtitle">Avíza o novém předání pro @BrandingOpts.Value.RecipientShort. Výpadek SMTP předání neblokuje, zprávy se odesílají s opakováním.</p>
     </div>
 </div>
-<div class="grid split">
-    <div class="grid stats stats-4">
-        <div class="card stat"><div class="stat-top"><span>Čeká na odeslání</span><div class="iconbox">@Icons.Get("history")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Pending)</b><small>Včetně opakování po chybě</small></div>
-        <div class="card stat"><div class="stat-top"><span>Selhalo</span><div class="iconbox">@Icons.Get("warning")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Failed)</b><small>Po @Model.MaxAttempts pokusech nebo bez příjemců</small></div>
-        <div class="card stat"><div class="stat-top"><span>Odesláno</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Sent)</b><small>Celkem</small></div>
-        <div class="card stat"><div class="stat-top"><span>Doručování</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@(Model.DeliveryEnabled ? "Zapnuto" : "Vypnuto")</b><small>Smtp:Mode = @Model.Mode</small></div>
-    </div>
-    <div class="card">
-        <div class="section-head"><h3>Konfigurace avíz</h3></div>
-        <div class="body-pad kv">
-            <span>Příjemci</span><b>@(Model.Recipients.Length == 0 ? "nenastaveni" : string.Join(", ", Model.Recipients))</b>
-            <span>Odkaz v avízu</span><b>@(string.IsNullOrWhiteSpace(Model.PublicBaseUrl) ? "nenastaven" : Model.PublicBaseUrl)</b>
-            <span>Režim</span><b>@Model.Mode</b>
-        </div>
+<div class="grid stats stats-4">
+    <div class="card stat"><div class="stat-top"><span>Čeká na odeslání</span><div class="iconbox">@Icons.Get("history")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Pending)</b><small>Včetně opakování po chybě</small></div>
+    <div class="card stat"><div class="stat-top"><span>Selhalo</span><div class="iconbox">@Icons.Get("warning")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Failed)</b><small>Po @Model.MaxAttempts pokusech nebo bez příjemců</small></div>
+    <div class="card stat"><div class="stat-top"><span>Odesláno</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Counts.GetValueOrDefault(OutboxStatus.Sent)</b><small>Celkem</small></div>
+    <div class="card stat"><div class="stat-top"><span>Doručování</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@(Model.DeliveryEnabled ? "Zapnuto" : "Vypnuto")</b><small>@PcrMmch.Web.Pages.Admin.OutboxModel.ModeLabel(Model.Mode)</small></div>
+</div>
+<div class="card">
+    <div class="section-head"><h3>Nastavení avíz</h3></div>
+    <div class="body-pad kv kv-left">
+        <span>Příjemci</span><b>@(Model.Recipients.Length == 0 ? "nenastaveni" : string.Join(", ", Model.Recipients))</b>
+        <span>Odkaz v avízu</span><b>@(string.IsNullOrWhiteSpace(Model.PublicBaseUrl) ? "nenastaven" : Model.PublicBaseUrl)</b>
+        <span>Způsob doručení</span><b>@PcrMmch.Web.Pages.Admin.OutboxModel.ModeLabel(Model.Mode)</b>
     </div>
 </div>
 @if (!Model.DeliveryEnabled)
 {
-    <div class="hint warn mt-18">@Icons.Get("warning")<strong>Odesílání je vypnuto</strong>Zprávy zůstávají ve frontě, dokud se nenastaví <code>SMTP_MODE=Smtp</code> (viz docs/DEPLOYMENT.md).</div>
+    <div class="hint warn mt-18">@Icons.Get("warning")<strong>Odesílání je vypnuto</strong>Zprávy zůstávají ve frontě a odešlou se, jakmile správce serveru nastaví poštovní (SMTP) server.</div>
 }
 <div class="card mt-18">
     <div class="body-pad">

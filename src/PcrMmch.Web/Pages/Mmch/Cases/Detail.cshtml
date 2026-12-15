@@ -1,6 +1,7 @@
 @page "/Mmch/Cases/{id:guid}"
 @model PcrMmch.Web.Pages.Mmch.Cases.DetailModel
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject TimeProvider Time
 @{
     var b = BrandingOpts.Value;
     var c = Model.Case;
@@ -12,7 +13,8 @@
     {
         ("Číslo jednací", c.CaseNumber), ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
-        ("Rok skartace", c.ShredYear.ToString()), ("Předávající organizace", b.SenderName),
+        ("Rok skartace", c.MmchInfo?.ShredYearOverride is null ? c.ShredYear.ToString() : $"{c.EffectiveShredYear} (upraveno {b.RecipientShort}, původně {c.ShredYear} od {b.SenderShort})"),
+        ("Předávající organizace", b.SenderName),
         ("Číslo předání", h?.Number ?? "—"), ("Datum a čas předání", AppTime.Format(h?.SubmittedAt)),
         ("Identifikace předávajícího", h?.SubmittedByName ?? "—"),
     };
@@ -89,6 +91,10 @@
         {
             <div class="body-pad">
                 <div class="audit-timeline">
+                    @foreach (var (ch, by) in Model.ShredYearChanges)
+                    {
+                        <div class="audit-item"><b>Rok skartace změněn z @ch.OldYear na @ch.NewYear</b><small>@AppTime.Format(ch.ChangedAt) · @by · důvod: @ch.Reason</small></div>
+                    }
                     @if (c.MmchInfo is { } info)
                     {
                         <div class="audit-item"><b>Interní evidence @b.RecipientShort naposledy upravena</b><small>@AppTime.Format(info.UpdatedAt) · @Model.InfoUpdatedByName</small></div>
@@ -136,6 +142,26 @@
                                 <small>Viditelné jen pro @b.RecipientShort, @b.SenderShort tyto údaje nevidí.</small>
                             </div>
                             <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("check") Uložit interní údaje</button>
+                        </form>
+                        <form method="post" asp-page-handler="ShredYear" asp-route-id="@c.Id" class="mt-18" id="rok-skartace">
+                            <h4>Rok skartace</h4>
+                            @if (Model.ShredYearError is { } yerr)
+                            {
+                                <div class="alert alert-error" role="alert">@yerr</div>
+                            }
+                            <input type="hidden" asp-for="InfoVersion" id="InfoVersionYear" />
+                            @{ var nowYear = AppTime.CurrentYear(Time); }
+                            <p class="form-note">Platí <strong>@c.EffectiveShredYear</strong>@if (Model.ShredYearChanges.Count > 0) { var (last, lastBy) = Model.ShredYearChanges[0];<text> – změněno @AppTime.Format(last.ChangedAt) · @lastBy (původně @c.ShredYear od @b.SenderShort)</text>} else {<text> (zadáno @b.SenderShort)</text>}.</p>
+                            <div class="field">
+                                <label for="NewShredYear">Nový rok skartace</label>
+                                <input id="NewShredYear" name="NewShredYear" type="number" inputmode="numeric" min="@nowYear" max="@(nowYear + PcrMmch.Web.Services.CaseRules.MmchMaxYearsAhead)" value="@Model.NewShredYear" required />
+                            </div>
+                            <div class="field mt-13">
+                                <label for="ShredYearReason">Důvod změny <span class="req">*</span></label>
+                                <textarea id="ShredYearReason" name="ShredYearReason" rows="2" maxlength="@PcrMmch.Web.Services.MmchCaseService.ShredYearReasonMaxLength" required placeholder="Např. prodloužení kvůli probíhajícímu řízení">@Model.ShredYearReason</textarea>
+                                <small>Původní rok od @b.SenderShort zůstává v předávacím protokolu. @b.SenderShort změnu nevidí. Změna se zapisuje do auditu.</small>
+                            </div>
+                            <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("calendar") Změnit rok skartace</button>
                         </form>
                     }
                 </div>
