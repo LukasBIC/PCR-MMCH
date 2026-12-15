@@ -1,0 +1,51 @@
+@page
+@model PcrMmch.Web.Pages.Admin.AuditPrintModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    Layout = "_PrintLayout";
+    ViewData["Title"] = "Tisk auditního logu";
+}
+<div class="print-toolbar">
+    <a class="btn btn-secondary btn-sm" href="@Model.Filter.Url("/Admin/Audit")">@Icons.Get("back") Zpět na auditní log</a>
+    <button type="button" class="btn btn-primary btn-sm" id="print-now">@Icons.Get("file") Vytisknout</button>
+    <span class="muted">Tisková verze: A4 na šířku. Čísla stran doplní prohlížeč.</span>
+</div>
+<header class="print-head">
+    <div class="print-app">@b.AppTitle · @b.SenderShort → @b.RecipientName</div>
+    <h1>Auditní log – tisková sestava</h1>
+    <dl>
+        <dt>Filtry</dt><dd id="tisk-filtry">@Model.Filter.Describe()</dd>
+        <dt>Počet záznamů</dt><dd>@Model.Events.Count@if (Model.Total > Model.Events.Count) {<text> z @Model.Total</text>}</dd>
+        <dt>Vytiskl</dt><dd id="tisk-kdo">@Model.PrintedBy · @PcrMmch.Web.Services.Admin.AuditCsv.FormatTime(Model.PrintedAt)</dd>
+    </dl>
+    @if (Model.Total > Model.Events.Count)
+    {
+        <div class="alert alert-error" role="alert" id="tisk-limit">Sestava obsahuje jen nejnovějších @Model.Events.Count.ToString("N0", AppTime.Culture) z @Model.Total.ToString("N0", AppTime.Culture) záznamů (limit). Zužte filtr, např. podle data.</div>
+    }
+</header>
+<table class="print-table">
+    <thead><tr><th>Datum a čas</th><th>Uživatel</th><th>Operace</th><th>Objekt</th><th>Podrobnosti</th><th>IP adresa</th><th>Výsledek</th></tr></thead>
+    <tbody>
+    @if (Model.Events.Count == 0)
+    {
+        <tr><td colspan="7">Žádné události neodpovídají zadání.</td></tr>
+    }
+    @foreach (var e in Model.Events)
+    {
+        <tr class="@(e.Success ? "" : "fail")">
+            <td>@PcrMmch.Web.Services.Admin.AuditCsv.FormatTime(e.At)</td>
+            <td>@e.UserName</td>
+            <td>@AuditDisplay.Label(e.Action)<small>@e.Action</small></td>
+            <td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)@if (e.CaseId is { } cid) {<small>případ @cid</small>}</td>
+            <td>@e.Detail</td>
+            <td>@AuditDisplay.Ip(e.IpAddress)</td>
+            <td>@(e.Success ? "Úspěch" : "Neúspěch")</td>
+        </tr>
+    }
+    </tbody>
+</table>
+<footer class="print-foot">Konec sestavy · @Model.Events.Count záznamů · vytištěno @PcrMmch.Web.Services.Admin.AuditCsv.FormatTime(Model.PrintedAt)</footer>
+@section Scripts {
+    <script src="~/js/print.js" asp-append-version="true"></script>
+}

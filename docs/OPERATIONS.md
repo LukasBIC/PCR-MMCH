@@ -62,6 +62,19 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   Klienti za společným NATem sdílejí limit – při potížích zvýšit. Relace končí po 30 min nečinnosti
   a nejpozději po `Security:SessionAbsoluteHours` (10 h) od přihlášení heslem.
 
+## Export a tisk auditu
+
+- Administrace → Auditní log: tlačítka **Export CSV** a **Tisk** použijí aktuální filtry a berou všechny odpovídající
+  záznamy (ne jen zobrazenou stránku), nejnovější první, nejvýše `Audit:ExportMaxRows` (výchozí 50 000). Při
+  překročení stránka upozorní, výstup obsahuje nejnovější záznamy do limitu (CSV hlavička `X-Export-Truncated`).
+- CSV: UTF-8 s BOM, oddělovač středník, CRLF, české záhlaví, čas `dd.MM.yyyy HH:mm:ss` (Europe/Prague), soubor
+  `audit_RRRRMMDD-HHMM.csv`. Hodnoty začínající `= + - @`, tabulátorem nebo CR mají na začátku apostrof (ochrana
+  proti CSV injection v tabulkovém procesoru).
+- Tisk: samostatná tisková verze (A4 na šířku, bez menu), hlavička s filtry, kdo a kdy tiskl; čísla stran
+  „Strana N / M“ doplní prohlížeč (Chromium/Edge; Firefox vlastní zápatí prohlížeče).
+- Export i otevření tiskové verze se zapisují do auditu (`audit.exported`, `audit.printed`: filtry a počet řádků),
+  ještě před přenosem dat. Jen role Admin.
+
 ## Fronta avíz
 
 - Stav v administraci → Fronta avíz. Selhané avízo (např. dlouhý výpadek SMTP nebo chybějící příjemci) lze po

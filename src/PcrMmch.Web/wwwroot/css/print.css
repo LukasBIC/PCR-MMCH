@@ -1,0 +1,41 @@
+/* Tisková verze auditu – na obrazovce náhled, při tisku A4 na šířku bez prvků aplikace. */
+body.print-page{background:#fff}
+body.print-page::before{display:none}
+.print-sheet{max-width:1400px;margin:0 auto;padding:24px 28px 40px;color:var(--ink)}
+.print-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.print-head h1{font-size:1.375rem;margin:4px 0 12px}
+.print-app{color:var(--muted);font-size:.9375rem;font-weight:650}
+.print-head dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 14px;font-size:.9375rem}
+.print-head dt{color:var(--muted)}
+.print-head dd{margin:0;font-weight:650}
+.print-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.8125rem}
+.print-table th{background:#f1f4f7;color:#3d4b57;font-size:.75rem;padding:6px;text-align:left;border-bottom:1px solid #b9c6d0;white-space:normal}
+.print-table td{padding:5px 6px;border-bottom:1px solid #dde4ea;vertical-align:top;overflow-wrap:anywhere}
+.print-table td small{display:block;color:var(--muted);font-size:.6875rem;margin-top:2px}
+.print-table th:nth-child(1){width:11%}.print-table th:nth-child(2){width:10%}.print-table th:nth-child(3){width:15%}
+.print-table th:nth-child(4){width:15%}.print-table th:nth-child(5){width:31%}.print-table th:nth-child(6){width:10%}.print-table th:nth-child(7){width:8%}
+.print-table tr.fail td{background:#fff4f3}
+.print-foot{margin-top:12px;font-size:.8125rem;color:var(--muted)}
+
+@page{size:A4 landscape;margin:12mm 10mm 14mm}
+@page{@bottom-right{content:"Strana " counter(page) " / " counter(pages);font-size:8pt;color:#555}}
+@page{@bottom-left{content:"Auditní log – tisková sestava";font-size:8pt;color:#555}}
+
+@media print{
+  .print-toolbar{display:none!important}
+  .print-sheet{max-width:none;padding:0}
+  .print-head h1{font-size:14pt}
+  .print-table{font-size:7.5pt}
+  .print-table th{font-size:7pt}
+  .print-table thead{display:table-header-group}
+  .print-table tr{break-inside:avoid}
+  .print-table tr.fail td{background:none;font-weight:600}
+  a{color:inherit;text-decoration:none}
+}
+
+/* Obecný styl buněk aplikace (td{font-size}) nepřebíjí velikost tiskové tabulky; bez zvýraznění řádku pod myší. */
+.print-table td,.print-table th{font-size:inherit}
+.print-table th{font-size:.92em}
+.print-table tbody tr:hover{background:none}
+html:has(body.print-page){background:#fff}
+.print-table td small{font-size:.85em}
