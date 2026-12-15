@@ -190,3 +190,5 @@ select.filter{max-width:none;width:auto;min-width:160px;height:42px;font-size:1r
 .audit-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin:-4px 0 14px}
 .audit-actions .muted{margin-right:auto;font-size:.9375rem}
 .mb-14{margin-bottom:14px}
+.fileitem-wrap{margin-top:11px}.fileitem-wrap>.fileitem{margin-top:0}.file-details{border:1px solid var(--border);border-top:0;border-radius:0 0 11px 11px;margin:-6px 0 0;padding:12px 16px 14px;background:#fbfcfe}.file-details summary{cursor:pointer;font-size:.9375rem;font-weight:700;color:#365b94}.file-details[open] summary{margin-bottom:14px}.file-details .form-grid{gap:14px}
+.form-subhead{margin-top:6px;padding-top:16px;border-top:1px solid var(--border)}.form-subhead b{font-size:1rem;color:#2d405c}

@@ -27,6 +27,22 @@ public class VideosModel(AppDbContext db, CaseAccessService access, AuditService
         return Page();
     }
 
+    /// <summary>Volitelné údaje o záznamu (čas pořízení, místo/zdroj, poznámka, ruční délka).</summary>
+    public async Task<IActionResult> OnPostDetailsAsync(Guid id, Guid attachmentId, string? recordedAt, string? source, string? note, string? duration)
+    {
+        if (await LoadAsync(id, requireEditable: true) is { } stop) return stop;
+        var when = AppTime.ParseLocalInput(recordedAt);
+        var length = AppTime.ParseDuration(duration);
+        if ((!string.IsNullOrWhiteSpace(recordedAt) && when is null) || (!string.IsNullOrWhiteSpace(duration) && length is null))
+        {
+            TempData["Message"] = "Údaje o záznamu nebyly uloženy: neplatné datum nebo délka (zadejte např. 4:05 nebo 1:02:03).";
+            return RedirectToPage(new { id });
+        }
+        var r = await uploads.UpdateDetailsAsync(User, id, attachmentId, when, source, note, length);
+        TempData["Message"] = r.Message;
+        return RedirectToPage(new { id });
+    }
+
     public async Task<IActionResult> OnPostRemoveAsync(Guid id, Guid attachmentId)
     {
         if (await LoadAsync(id, requireEditable: true) is { } stop) return stop;

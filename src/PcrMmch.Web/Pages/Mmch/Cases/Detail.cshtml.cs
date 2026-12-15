@@ -56,11 +56,18 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         return Page();
     }
 
+    [BindProperty] public string? ReceiveEspis { get; set; }
+
     public async Task<IActionResult> OnPostReceiveAsync(Guid id)
     {
-        var r = await mmch.ReceiveAsync(User, id);
+        var r = await mmch.ReceiveAsync(User, id, ReceiveEspis);
         if (r == MmchResult.NotFound) return NotFound();
-        TempData["Message"] = r == MmchResult.Ok ? "Převzetí případu bylo potvrzeno." : "Případ už byl převzat.";
+        TempData["Message"] = r switch
+        {
+            MmchResult.Ok => "Převzetí případu bylo potvrzeno, potvrzení o převzetí (PDF) je ke stažení.",
+            MmchResult.Invalid => $"Číslo eSPIS může mít nejvýše {MmchCaseService.EspisMaxLength} znaků.",
+            _ => "Případ už byl převzat.",
+        };
         return RedirectToPage(new { id });
     }
 
@@ -135,6 +142,19 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
             return StatusCode(StatusCodes.Status500InternalServerError);
         await audit.WriteAsync(AuditService.Actions.ProtocolDownloaded, caseId: id, target: h.Number);
         return PhysicalFile(path, "application/pdf", $"Predavaci-protokol-{h.Number}.pdf");
+    }
+
+    /// <summary>Stažení potvrzení o převzetí (kontrolovaný endpoint, ověření SHA-256, audit).</summary>
+    public async Task<IActionResult> OnGetReceiptAsync(Guid id)
+    {
+        if (await LoadAsync(id) is { } stop) return stop;
+        if (Case.Handover is not { } h || Case.PurgedAt is not null || h.ReceiptStorageKey is null)
+            return NotFound();
+        var path = await submission.VerifiedReceiptPathAsync(h);
+        if (path is null)
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        await audit.WriteAsync(AuditService.Actions.ReceiptDownloaded, caseId: id, target: h.Number);
+        return PhysicalFile(path, "application/pdf", $"Potvrzeni-o-prevzeti-{h.Number}.pdf");
     }
 
     private async Task<IActionResult?> LoadAsync(Guid id)

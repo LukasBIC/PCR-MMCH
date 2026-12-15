@@ -56,7 +56,7 @@ public class StorageVerifier(AppDbContext db, IOptions<StorageOptions> storage)
         }
 
         var handovers = await db.Handovers.AsNoTracking()
-            .Select(h => new { h.Number, h.ProtocolStorageKey, h.ProtocolSha256, Purged = db.Cases.Any(c => c.Id == h.CaseId && c.PurgedAt != null) })
+            .Select(h => new { h.Number, h.ProtocolStorageKey, h.ProtocolSha256, h.ReceiptStorageKey, h.ReceiptSha256, Purged = db.Cases.Any(c => c.Id == h.CaseId && c.PurgedAt != null) })
             .ToListAsync(ct);
         var checkedProt = 0;
         foreach (var h in handovers.Where(h => h.ProtocolStorageKey.Length > 0))
@@ -70,7 +70,18 @@ public class StorageVerifier(AppDbContext db, IOptions<StorageOptions> storage)
                 problems.Add(new("sha256", $"protocol:{h.Number}", "kontrolní součet protokolu nesouhlasí"));
         }
 
-        foreach (var dir in new[] { storage.Value.FilesDir, storage.Value.ProtocolsDir })
+        foreach (var h in handovers.Where(h => !string.IsNullOrEmpty(h.ReceiptStorageKey)))
+        {
+            var path = Path.GetFullPath(Path.Combine(root, h.ReceiptStorageKey!));
+            referenced.Add(path);
+            checkedProt++;
+            if (!File.Exists(path)) { problems.Add(new("missing", $"receipt:{h.Number}", h.ReceiptStorageKey!)); continue; }
+            var sha = await HashAsync(path, ct);
+            if (!string.Equals(sha, h.ReceiptSha256, StringComparison.OrdinalIgnoreCase))
+                problems.Add(new("sha256", $"receipt:{h.Number}", "kontrolní součet potvrzení o převzetí nesouhlasí"));
+        }
+
+        foreach (var dir in new[] { storage.Value.FilesDir, storage.Value.ProtocolsDir, storage.Value.ReceiptsDir })
         {
             if (!Directory.Exists(dir)) { problems.Add(new("missing-dir", Path.GetFileName(dir), dir)); continue; }
             foreach (var f in Directory.EnumerateFiles(dir))

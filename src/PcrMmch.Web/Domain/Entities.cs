@@ -18,6 +18,13 @@ public class AppUser : IdentityUser<Guid>
     public bool MustChangePassword { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
+
+    // Profil předávajícího (uživatel PČR; vyplňuje administrátor). Telefon a e-mail jsou ve sloupcích Identity
+    // (PhoneNumber, Email). Údaje se při odeslání zkopírují do neměnného snímku předání a do protokolu.
+    /// <summary>Útvar (např. obvodní oddělení).</summary>
+    public string? Unit { get; set; }
+    /// <summary>Služební číslo.</summary>
+    public string? ServiceNumber { get; set; }
 }
 
 public class AppRole : IdentityRole<Guid>
@@ -122,6 +129,17 @@ public class Attachment
     public Guid UploadedById { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+
+    // Volitelné údaje o záznamu (průvodce PČR, krok 2) – součást snímku a protokolu.
+    /// <summary>Délka videa v sekundách (zjištěná z hlavičky souboru, nebo zadaná ručně).</summary>
+    public double? DurationSeconds { get; set; }
+    /// <summary>Délku zadal uživatel (z hlavičky souboru ji nešlo zjistit).</summary>
+    public bool DurationManual { get; set; }
+    /// <summary>Datum a čas pořízení záznamu (UTC).</summary>
+    public DateTimeOffset? RecordedAt { get; set; }
+    /// <summary>Místo nebo zdroj záznamu (např. kamera, adresa).</summary>
+    public string? RecordingSource { get; set; }
+    public string? Note { get; set; }
 }
 
 /// <summary>Neměnný záznam o předání. Vzniká právě jednou pro případ.</summary>
@@ -140,6 +158,11 @@ public class Handover
     public string SnapshotJson { get; set; } = "";
     public string ProtocolStorageKey { get; set; } = "";
     public string ProtocolSha256 { get; set; } = "";
+
+    // Potvrzení o převzetí (PDF) – vzniká při převzetí MMCH; SHA-256 po zápisu nelze změnit (trigger).
+    public string? ReceiptStorageKey { get; set; }
+    public string? ReceiptSha256 { get; set; }
+    public DateTimeOffset? ReceiptCreatedAt { get; set; }
 }
 
 /// <summary>Interní evidence MMCH – oddělená od původních údajů PČR.</summary>

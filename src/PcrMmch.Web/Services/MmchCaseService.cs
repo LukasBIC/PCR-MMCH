@@ -2,6 +2,9 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
+using Microsoft.Extensions.Options;
+using PcrMmch.Web.Infrastructure;
+using PcrMmch.Web.Services.Handovers;
 
 namespace PcrMmch.Web.Services;
 
@@ -11,33 +14,93 @@ public enum MmchResult { Ok, AlreadyDone, NotFound, Conflict, Invalid }
 /// Úkony MMCH nad přijatým případem: potvrzení převzetí a interní evidence (eSPIS, poznámka).
 /// Interní evidence je v samostatné tabulce mmch_case_info, údaje PČR se nikdy nemění.
 /// </summary>
-public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time)
+public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time,
+    IOptions<BrandingOptions> branding, IOptions<StorageOptions> storage, Mail.OutboxService outbox, ILogger<MmchCaseService> log)
 {
+    private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
+
     public const int EspisMaxLength = 100;
     public const int NoteMaxLength = 4000;
     public const int ShredYearReasonMaxLength = 500;
 
-    public async Task<MmchResult> ReceiveAsync(ClaimsPrincipal user, Guid caseId, CancellationToken ct = default)
+    /// <summary>
+    /// Potvrzení převzetí. Volitelně se zároveň uloží číslo eSPIS (uvede se v potvrzení). V téže transakci vznikne
+    /// PDF „Potvrzení o převzetí“ (dočasný soubor → atomický přesun → jen pro čtení) a jeho SHA-256 se zapíše k předání.
+    /// </summary>
+    public async Task<MmchResult> ReceiveAsync(ClaimsPrincipal user, Guid caseId, string? espis = null, CancellationToken ct = default)
     {
+        espis = Normalize(espis);
+        if (espis?.Length > EspisMaxLength)
+            return MmchResult.Invalid;
         if (await access.FindForMmchAsync(user, caseId, ct: ct) is null)
             return await DeniedAsync(caseId, "receive", ct);
 
+        string? receiptPath = null;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
-        db.ChangeTracker.Clear();
-        var c = await db.Cases.Include(x => x.Handover).FirstAsync(x => x.Id == caseId, ct);
-        if (c.Status != CaseStatus.Submitted)
-            return MmchResult.AlreadyDone;
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
+            db.ChangeTracker.Clear();
+            var c = await db.Cases.Include(x => x.Handover).Include(x => x.MmchInfo).FirstAsync(x => x.Id == caseId, ct);
+            if (c.Status != CaseStatus.Submitted || c.Handover is not { } h)
+                return MmchResult.AlreadyDone;
 
-        var now = time.GetUtcNow();
-        c.Status = CaseStatus.Received;
-        c.ReceivedAt = now;
-        c.ReceivedById = CaseAccessService.UserId(user);
-        c.UpdatedAt = now;
-        audit.Add(AuditService.Actions.CaseReceived, caseId: c.Id, target: c.Handover?.Number);
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return MmchResult.Ok;
+            var now = time.GetUtcNow();
+            var userId = CaseAccessService.UserId(user);
+            if (espis is not null && c.MmchInfo?.EspisNumber != espis)
+            {
+                var info = c.MmchInfo;
+                if (info is null)
+                {
+                    info = new MmchCaseInfo { CaseId = c.Id };
+                    db.MmchCaseInfos.Add(info);
+                }
+                info.EspisNumber = espis;
+                info.UpdatedAt = now.AddTicks(-(now.UtcTicks % 10));
+                info.UpdatedById = userId;
+                audit.Add(AuditService.Actions.MmchInfoUpdated, caseId: c.Id, detail: "změněno: eSPIS (při převzetí)");
+            }
+
+            c.Status = CaseStatus.Received;
+            c.ReceivedAt = now;
+            c.ReceivedById = userId;
+            c.UpdatedAt = now;
+            audit.Add(AuditService.Actions.CaseReceived, caseId: c.Id, target: h.Number);
+
+            // Potvrzení o převzetí (PDF) – ze snímku předání, bez osobních údajů přestupce.
+            var receiver = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+            var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
+            var b = branding.Value;
+            var pdf = ReceiptPdf.Render(new ReceiptData(h.Number, snap.Case.CaseNumber, snap.Sender, snap.Recipient,
+                h.SubmittedAt, now, receiver.FullName, receiver.UserName ?? "", c.MmchInfo?.EspisNumber ?? espis,
+                h.ProtocolSha256, snap.Attachments.Count, snap.TotalBytes, outbox.HandoverUrlOrNull(c.Id)),
+                b, AppVersion.Display, b.PdfLogoFile());
+            var key = $"receipts/{h.Id:N}.pdf";
+            receiptPath = Path.Combine(storage.Value.Root, key);
+            Directory.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
+            var temp = Path.Combine(storage.Value.TempDir, $"{h.Id:N}.receipt.part");
+            await File.WriteAllBytesAsync(temp, pdf, ct);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temp, ReadOnly0440);
+            File.Move(temp, receiptPath, overwrite: false);
+            h.ReceiptStorageKey = key;
+            h.ReceiptSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
+            h.ReceiptCreatedAt = now;
+            audit.Add(AuditService.Actions.ReceiptCreated, caseId: c.Id, target: h.Number, detail: $"sha256={h.ReceiptSha256}");
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            receiptPath = null; // potvrzeno – soubor zůstává
+            return MmchResult.Ok;
+        }
+        finally
+        {
+            if (receiptPath is not null && File.Exists(receiptPath))
+            {
+                try { File.Delete(receiptPath); }
+                catch (IOException ex) { log.LogError("Potvrzení o převzetí bez záznamu se nepodařilo smazat: {Error}", ex.Message); }
+            }
+        }
     }
 
     /// <summary>

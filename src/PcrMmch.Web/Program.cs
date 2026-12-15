@@ -24,6 +24,7 @@ builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section))
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
 builder.Services.Configure<RetentionOptions>(cfg.GetSection(RetentionOptions.Section));
+builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Section));
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();

@@ -24,7 +24,7 @@ public record SubmitResult(SubmitStatus Status, string? HandoverNumber = null, I
 public class SubmissionService(
     AppDbContext db, CaseAccessService access, AuditService audit, OutboxService outbox, OutboxSignal outboxSignal,
     UploadService uploads, IOptions<StorageOptions> storage, IOptions<BrandingOptions> branding,
-    TimeProvider time, ILogger<SubmissionService> log)
+    IOptions<ProtocolOptions> protocol, TimeProvider time, ILogger<SubmissionService> log)
 {
     private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
 
@@ -75,13 +75,16 @@ public class SubmissionService(
                 HandoverSnapshot.CurrentSchema, number, now,
                 new SnapshotParty(b.SenderName, b.SenderShort),
                 new SnapshotParty(b.RecipientName, b.RecipientShort),
-                new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName),
+                new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName,
+                    submitter.Unit, submitter.ServiceNumber, submitter.PhoneNumber, submitter.Email),
                 new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt),
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
-                    a.CompletedAt ?? a.CreatedAt)).ToList());
+                    a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
+                protocol.Value.EffectivePurpose,
+                outbox.HandoverUrlOrNull(c.Id));
 
             // PDF protokol: dočasný soubor → atomický přesun → jen pro čtení.
-            var pdf = ProtocolPdf.Render(snapshot, b, AppVersion.Display);
+            var pdf = ProtocolPdf.Render(snapshot, b, AppVersion.Display, b.PdfLogoFile());
             var protocolKey = $"protocols/{handoverId:N}.pdf";
             protocolPath = Path.Combine(storage.Value.Root, protocolKey);
             var temp = Path.Combine(storage.Value.TempDir, $"{handoverId:N}.pdf.part");
@@ -131,16 +134,23 @@ public class SubmissionService(
     }
 
     /// <summary>Cesta k PDF protokolu po ověření SHA-256 (neměnnost). Null = soubor chybí nebo byl změněn.</summary>
-    public async Task<string?> VerifiedProtocolPathAsync(HandoverEntity h, CancellationToken ct = default)
+    public Task<string?> VerifiedProtocolPathAsync(HandoverEntity h, CancellationToken ct = default) =>
+        VerifiedPathAsync(h.ProtocolStorageKey, h.ProtocolSha256, "Protokol", h.Number, ct);
+
+    /// <summary>Cesta k PDF potvrzení o převzetí po ověření SHA-256. Null = nevzniklo, chybí nebo bylo změněno.</summary>
+    public Task<string?> VerifiedReceiptPathAsync(HandoverEntity h, CancellationToken ct = default) =>
+        VerifiedPathAsync(h.ReceiptStorageKey, h.ReceiptSha256, "Potvrzení o převzetí", h.Number, ct);
+
+    private async Task<string?> VerifiedPathAsync(string? key, string? sha256, string what, string number, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(h.ProtocolStorageKey)) return null;
-        var path = Path.Combine(storage.Value.Root, h.ProtocolStorageKey);
+        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(sha256)) return null;
+        var path = Path.Combine(storage.Value.Root, key);
         if (!File.Exists(path)) return null;
         await using var fs = File.OpenRead(path);
         var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct));
-        if (hash != h.ProtocolSha256)
+        if (hash != sha256)
         {
-            log.LogError("Protokol {Number} nesouhlasí s uloženým SHA-256 – možná změna souboru", h.Number);
+            log.LogError("{What} {Number} nesouhlasí s uloženým SHA-256 – možná změna souboru", what, number);
             return null;
         }
         return path;

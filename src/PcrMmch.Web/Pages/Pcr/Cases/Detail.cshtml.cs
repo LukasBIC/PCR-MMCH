@@ -43,4 +43,18 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         await Audit.WriteAsync(AuditService.Actions.ProtocolDownloaded, caseId: id, target: h.Number);
         return PhysicalFile(path, "application/pdf", $"Predavaci-protokol-{h.Number}.pdf");
     }
+
+    /// <summary>Stažení potvrzení o převzetí MMCH (bez osobních údajů přestupce; ověření SHA-256, audit).</summary>
+    public async Task<IActionResult> OnGetReceiptAsync(Guid id)
+    {
+        if (await LoadAsync(id, requireEditable: false) is { } stop) return stop;
+        var h = await Db.Handovers.AsNoTracking().FirstOrDefaultAsync(x => x.CaseId == id);
+        if (h?.ReceiptStorageKey is null || Case.PurgedAt is not null)
+            return NotFound();
+        var path = await submission.VerifiedReceiptPathAsync(h);
+        if (path is null)
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        await Audit.WriteAsync(AuditService.Actions.ReceiptDownloaded, caseId: id, target: h.Number);
+        return PhysicalFile(path, "application/pdf", $"Potvrzeni-o-prevzeti-{h.Number}.pdf");
+    }
 }

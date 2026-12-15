@@ -30,7 +30,13 @@
     </div>
     @if (h is not null && c.PurgedAt is null)
     {
-        <div class="page-actions"><a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol PDF</a></div>
+        <div class="page-actions">
+            <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol PDF</a>
+            @if (h.ReceiptStorageKey is not null)
+            {
+                <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Receipt">@Icons.Get("file") Potvrzení o převzetí PDF</a>
+            }
+        </div>
     }
 </div>
 <div class="detail-layout">
@@ -72,6 +78,8 @@
                             <div class="meta">
                                 <b>@a.OriginalFileName</b>
                                 <small>@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
+                                @if (AppTime.AttachmentDetails(a) is { Length: > 0 } d) { <small>@d</small> }
+                                @if (!string.IsNullOrWhiteSpace(a.Note)) { <small>Poznámka: @a.Note</small> }
                             </div>
                             <div class="file-actions">
                                 @if (MmchFileEndpoints.IsPlayable(a))
@@ -113,7 +121,11 @@
                 {
                     <div class="hint warn"><strong>Čeká na potvrzení převzetí</strong>Technické předání bylo dokončeno. Formální potvrzení převzetí @b.RecipientShort se provádí samostatně.</div>
                     <form method="post" asp-page-handler="Receive" asp-route-id="@c.Id" class="mt-18">
-                        <button type="submit" class="btn btn-success">@Icons.Get("check") Potvrdit převzetí @b.RecipientShort</button>
+                        <div class="field">
+                            <label for="ReceiveEspis">Číslo eSPIS (volitelné)</label>
+                            <input id="ReceiveEspis" name="ReceiveEspis" value="@c.MmchInfo?.EspisNumber" maxlength="@PcrMmch.Web.Services.MmchCaseService.EspisMaxLength" placeholder="Uvede se v potvrzení o převzetí" />
+                        </div>
+                        <button type="submit" class="btn btn-success mt-13">@Icons.Get("check") Potvrdit převzetí @b.RecipientShort</button>
                     </form>
                 }
                 else
@@ -170,12 +182,16 @@
                         <h4>Dokumenty a soubory</h4>
                         <div class="action-stack">
                             <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol (PDF)</a>
+                            @if (h.ReceiptStorageKey is not null)
+                            {
+                                <a class="btn btn-secondary" id="receipt-link" href="/Mmch/Cases/@c.Id?handler=Receipt">@Icons.Get("file") Potvrzení o převzetí (PDF)</a>
+                            }
                             <a class="btn btn-secondary" href="@TabUrl("videa")">@Icons.Get("video") Videozáznamy (@Model.Attachments.Count)</a>
                         </div>
                     </div>
                 }
             </div>
         </div>
-        <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu, převzetí i změny interní evidence se zaznamenávají do auditu.</div>
+        <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu a potvrzení, převzetí i změny interní evidence se zaznamenávají do auditu.</div>
     </div>
 </div>

@@ -15,6 +15,21 @@ public class UserInput
     [Display(Name = "E-mail (volitelný)")]
     public string? Email { get; set; }
 
+    [StringLength(UserAdminService.UnitMax, ErrorMessage = "Útvar může mít nejvýše {1} znaků.")]
+    [Display(Name = "Útvar (volitelný)")]
+    public string? Unit { get; set; }
+
+    [StringLength(UserAdminService.ServiceNumberMax, ErrorMessage = "Služební číslo může mít nejvýše {1} znaků.")]
+    [Display(Name = "Služební číslo (volitelné)")]
+    public string? ServiceNumber { get; set; }
+
+    [StringLength(UserAdminService.PhoneMax, ErrorMessage = "Telefon může mít nejvýše {1} znaků.")]
+    [RegularExpression(@"^[0-9+()/ \-]*$", ErrorMessage = "Telefon smí obsahovat jen číslice, mezery a znaky + ( ) / -.")]
+    [Display(Name = "Telefon (volitelný)")]
+    public string? Phone { get; set; }
+
+    public UserProfile Profile => new(Unit, ServiceNumber, Phone);
+
     [Required(ErrorMessage = "Zvolte roli.")]
     [Display(Name = "Role")]
     public string Role { get; set; } = Domain.Roles.Pcr;
