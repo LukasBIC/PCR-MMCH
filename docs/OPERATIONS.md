@@ -121,12 +121,17 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 
 - **Předávací protokol** (PDF) vzniká při odeslání ze snímku předání. Od verze 0.7.0 je snímek ve **schématu 2**:
   navíc profil předávajícího (útvar, služební číslo, telefon, e-mail – vyplňuje administrátor v kartě uživatele),
-  sekce „Účel a právní základ“ (`PROTOCOL_PURPOSE`), odkaz na detail pro QR kód (z `APP_PUBLIC_URL`) a volitelné
+  řádek „Účel a právní základ“ (`PROTOCOL_PURPOSE`), odkaz na detail pro QR kód (z `APP_PUBLIC_URL`) a volitelné
   údaje o záznamech (čas pořízení, místo/zdroj, poznámka, délka). Snímky a protokoly vytvořené dřívějšími verzemi
   zůstávají beze změny (schéma 1 se čte dál, PDF se nikdy nepřegenerovává).
 - Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“ a vpravo **QR kód** s číslem
   předání a odkazem na detail (detail otevře jen přihlášený pracovník MMCH). Časy jsou uvedeny jako SEČ/SELČ,
-  SHA-256 ve skupinách po 8 znacích, „Počet stran“ a „Přílohy“ jsou v údajích o předání.
+  SHA-256 ve skupinách po 8 znacích.
+- **Rozvržení (od 0.8.0):** běžný případ (do cca 5 videí) se vejde na jednu stranu A4 – logo 14 mm, údaje o předání
+  a předávající ve dvou sloupcích (prázdná pole profilu se vynechají), videa v tabulce (č., název se SHA-256 pod ním,
+  velikost, délka, pořízeno), prohlášení s místem pro pečeť (70 × 25 mm) vedle sebe. „Počet stran“ se uvádí jen
+  u vícestránkového dokumentu. Při větším počtu videí tabulka pokračuje na dalších stranách se zopakovaným
+  záhlavím. Protokoly a potvrzení vytvořené dřívějšími verzemi zůstávají v původní podobě (nepřegenerovávají se).
 - Délka videa se zjišťuje z hlavičky souboru (MP4/MOV `mvhd`, AVI `avih`, MKV `Info/Duration`) vlastním kódem,
   bez ffprobe/FFmpeg (licence GPL u sestavení v Debianu, zbytečně velký image). Když ji ze souboru zjistit nelze,
   PČR ji může zadat ručně (v protokolu „zadáno ručně“).
@@ -135,8 +140,9 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   MMCH i PČR (při `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT=true`), stažení se audituje (`receipt.downloaded`), vznik
   také (`receipt.created`). Soubor je v `receipts/`, jen pro čtení; jeho SHA-256 a čas vzniku nelze v databázi
   změnit (trigger). Kontrolu provádí i `verify-storage`.
-- Oba dokumenty mají vpravo dole vyhrazené místo pro viditelnou elektronickou pečeť (připojení pečeti zatím není
-  implementováno). Ukázky se syntetickými daty: `docs/ukazky/`.
+- Oba dokumenty mají vpravo vedle prohlášení vyhrazené místo pro viditelnou elektronickou pečeť (připojení pečeti zatím není
+  implementováno). Ukázky se syntetickými daty: `docs/ukazky/`; přegenerování:
+  `TEST_DOCKER_ARGS="-e UKAZKY_OUT=/src/docs/ukazky" scripts/test.sh --filter "FullyQualifiedName~ProtocolLayoutTests"`.
 
 ## Kontrola úložiště
 
