@@ -9,8 +9,10 @@ namespace PcrMmch.Web.Pages;
 
 /// <summary>Rozcestník podle role. Funkce případů přibudou v dalších krocích (CLAUDE.md bod 7.4–7.8).</summary>
 public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider time, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, PcrMmch.Web.Services.Admin.RetentionService retention,
-    IFreeSpaceProbe freeSpace, PcrMmch.Web.Services.Mail.OutboxService outbox) : PageModel
+    IFreeSpaceProbe freeSpace, PcrMmch.Web.Services.Mail.OutboxService outbox, PcrMmch.Web.Services.Handovers.SealService sealService) : PageModel
 {
+    public PcrMmch.Web.Services.Handovers.SealStatus? Seal { get; private set; }
+    public bool SealExpiresSoon { get; private set; }
     public string? Role { get; private set; }
     public Dictionary<string, int> UsersByRole { get; private set; } = [];
     public int ActiveUsers { get; private set; }
@@ -70,6 +72,8 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             SecurityChanges = await db.AuditEvents.AsNoTracking().Where(e => securityActions.Contains(e.Action))
                 .OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
             SecurityRecipientsConfigured = outbox.SecurityRecipients().Length > 0;
+            Seal = sealService.Status();
+            SealExpiresSoon = Seal.Ready && sealService.ExpiresSoon(Seal);
         }
         else if (Role == Roles.Pcr)
         {

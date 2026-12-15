@@ -51,6 +51,7 @@
                         <span>Volné místo</span><b>@if (Model.FreeBytes >= Model.MinFreeBytes) {<span class="tag green">@AppTime.FormatSize(Model.FreeBytes)</span>} else {<span class="tag red">@AppTime.FormatSize(Model.FreeBytes) – pod limitem</span>}</b>
                         <span>Selhaná avíza</span><b>@if (Model.OutboxFailed == 0) {<span class="tag green">0</span>} else {<a class="tag red" href="/Admin/Outbox?stav=selhalo">@Model.OutboxFailed</a>}</b>
                         <span>Antivirová kontrola</span><b><span class="tag amber">@Icons.Get("warning") Není k dispozici</span></b>
+                        <span>Elektronická pečeť</span><b>@if (Model.Seal!.Ready) {<span class="tag @(Model.SealExpiresSoon ? "amber" : "green")">@Icons.Get(Model.SealExpiresSoon ? "warning" : "check") do @AppTime.FormatDate(Model.Seal.NotAfter)</span>} else {<span class="tag red">@Icons.Get("warning") Chybí</span>}</b>
                     </div>
                     <div class="quick-list mt-18">
                         <a class="quick" href="@Navigation.AdminUsers"><div class="iconbox">@Icons.Get("users")</div><div><b>Uživatelé a role</b><span>Založení, role, reset hesla, odblokování</span></div><span class="chevron">›</span></a>
@@ -58,6 +59,37 @@
                         <a class="quick" href="/Admin/Outbox"><div class="iconbox">@Icons.Get("mail")</div><div><b>Fronta avíz</b><span>Stav doručování e-mailů</span></div><span class="chevron">›</span></a>
                     </div>
                 </div>
+            </div>
+        </div>
+        var seal = Model.Seal!;
+        <div class="card mt-18" id="pecet">
+            <div class="section-head"><h3>Elektronická pečeť protokolů</h3></div>
+            <div class="body-pad">
+                @if (!seal.Configured)
+                {
+                    <div class="retention-warning seal-warning" id="pecet-chybi"><strong>Elektronická pečeť není nastavena.</strong>Předávací protokoly a potvrzení o převzetí se vytvářejí bez pečeti. Certifikát (.pfx) a heslo nastaví správce serveru v konfiguraci (SEAL_PFX_PATH, SEAL_PFX_PASSWORD).</div>
+                }
+                else if (!seal.Ready)
+                {
+                    <div class="retention-warning seal-warning" id="pecet-chybi"><strong>Elektronická pečeť není k dispozici: @seal.Problem</strong>Dokumenty se vytvářejí bez pečeti. Podrobnosti jsou v logu aplikace (bez hesla).</div>
+                }
+                else if (Model.SealExpiresSoon)
+                {
+                    <div class="retention-warning seal-warning" id="pecet-konci"><strong>Platnost certifikátu pečeti končí @AppTime.FormatDate(seal.NotAfter).</strong>Zajistěte včas nový certifikát; po skončení platnosti se dokumenty budou vytvářet bez pečeti.</div>
+                }
+                @if (seal.LastError is not null)
+                {
+                    <div class="retention-warning seal-warning" id="pecet-chyba"><strong>@seal.LastError</strong>Naposledy @AppTime.Format(seal.LastErrorAt).</div>
+                }
+                @if (seal.Owner is not null)
+                {
+                    <div class="kv">
+                        <span>Vlastník certifikátu</span><b class="wrap">@seal.Owner</b>
+                        <span>Vydal</span><b class="wrap">@seal.Issuer</b>
+                        <span>Platnost</span><b>@AppTime.FormatDate(seal.NotBefore) – @AppTime.FormatDate(seal.NotAfter)</b>
+                        <span>Úroveň</span><b>@(seal.TimestampEnabled ? "PAdES-B-T (časové razítko zapnuto)" : "PAdES-B-B (bez časového razítka)")</b>
+                    </div>
+                }
             </div>
         </div>
         <div class="card mt-18" id="zmeny-uctu">

@@ -25,9 +25,12 @@ public record ReceiptData(
 public static class ReceiptPdf
 {
     public static byte[] Render(ReceiptData d, BrandingOptions b, string appVersion, string? logoPath = null) =>
-        PdfTexts.WithPageCount(pages => Compose(d, b, appVersion, logoPath, pages));
+        RenderSealable(d, b, appVersion, logoPath, null).Bytes;
 
-    private static PdfLayout Compose(ReceiptData d, BrandingOptions b, string appVersion, string? logoPath, int pageCount)
+    public static RenderedPdf RenderSealable(ReceiptData d, BrandingOptions b, string appVersion, string? logoPath, SealStamp? stamp) =>
+        PdfTexts.WithPageCount(pages => Compose(d, b, appVersion, logoPath, pages, stamp));
+
+    private static PdfLayout Compose(ReceiptData d, BrandingOptions b, string appVersion, string? logoPath, int pageCount, SealStamp? stamp)
     {
         var w = new PdfLayout();
         w.Builder.DocumentInformation.Title = $"Potvrzení o převzetí {d.HandoverNumber}";
@@ -68,7 +71,7 @@ public static class ReceiptPdf
         [
             new($"{d.Recipient.Name} potvrzuje elektronické převzetí videozáznamů uvedených v předávacím protokolu {d.HandoverNumber}. " +
                 "Potvrzení vzniklo automaticky při převzetí a později se nemění."),
-        ], ProtocolPdf.SealLabel);
+        ], ProtocolPdf.SealLabel, stamp);
 
         w.Footers(page => $"Potvrzení o převzetí {d.HandoverNumber} · vygenerováno aplikací {b.AppTitle}, {appVersion} · strana {page.Number} / {page.Total}");
         return w;

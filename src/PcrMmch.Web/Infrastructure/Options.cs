@@ -247,3 +247,29 @@ public class ProtocolOptions
 
     public string EffectivePurpose => string.IsNullOrWhiteSpace(Purpose) ? DefaultPurpose : Purpose.Trim();
 }
+
+/// <summary>
+/// Elektronická pečeť PAdES (Seal:*). Bez cesty k .pfx se PDF vytváří bez pečeti. Heslo se nikdy neloguje ani nevypisuje.
+/// </summary>
+public class SealOptions
+{
+    public const string Section = "Seal";
+    /// <summary>Cesta k certifikátu PKCS#12 (.pfx) uvnitř kontejneru, např. /data/secrets/pecet.pfx. Prázdné = bez pečeti.</summary>
+    public string? PfxPath { get; set; }
+    /// <summary>Heslo k .pfx (jen z prostředí / .env).</summary>
+    public string? PfxPassword { get; set; }
+    /// <summary>URL autority časových razítek (RFC 3161) pro PAdES-B-T. Prázdné = PAdES-B-B bez razítka.</summary>
+    public string? TsaUrl { get; set; }
+    public int TsaTimeoutSeconds { get; set; } = 15;
+    /// <summary>Kolik dní před koncem platnosti certifikátu upozorní přehled administrace.</summary>
+    public int WarnDays { get; set; } = 30;
+
+    public bool Configured => !string.IsNullOrWhiteSpace(PfxPath);
+
+    /// <summary>TSA URL jen absolutní http/https, jinak null.</summary>
+    public Uri? SafeTsaUrl =>
+        Uri.TryCreate(TsaUrl?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) ? u : null;
+
+    /// <summary>Bez hesla – pro případné ladicí výpisy.</summary>
+    public override string ToString() => $"Seal(PfxPath={PfxPath}, Tsa={(SafeTsaUrl is null ? "vypnuto" : SafeTsaUrl.Host)})";
+}

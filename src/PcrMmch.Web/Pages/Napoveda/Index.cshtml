@@ -187,6 +187,20 @@
                 zaškrtnout „Důvěřovat této CA pro identifikaci webových stránek“.</li>
             <li>Zavřete a znovu otevřete prohlížeč. Varování o certifikátu nikdy neobcházejte tlačítkem „Pokračovat“ – mohli byste se připojit k podvržené stránce.</li>
         </ol>
+        <h4 id="overeni-pecete">Jak ověřit elektronickou pečeť na protokolu (Adobe Acrobat Reader)?</h4>
+        <p>Předávací protokol a potvrzení o převzetí jsou opatřeny <b>elektronickou pečetí</b> (PAdES). Pečeť potvrzuje, kdo dokument vydal,
+            a že se od zapečetění nezměnil – ani jeden bajt.</p>
+        <ol class="help-steps">
+            <li>Stáhněte PDF z aplikace a otevřete ho v <b>Adobe Acrobat Reader</b> (náhled PDF v prohlížeči pečeť neověřuje).</li>
+            <li>Nahoře se zobrazí lišta podpisu; klepněte na <b>Panel podpisů</b> (nebo na rámeček „Elektronicky zapečetěno“ u prohlášení).</li>
+            <li><b>Zelená fajfka – „Podpis je platný“:</b> dokument je neporušený a certifikát je důvěryhodný. Ve <b>Vlastnostech podpisu</b> ověřte, že je
+                vlastníkem certifikátu organizace uvedená v razítku; u časového razítka je uveden i čas z autority časových razítek.</li>
+            <li><b>Žlutý otazník – „Platnost podpisu je neznámá“:</b> dokument je neporušený, ale Reader nezná vydavatele certifikátu.
+                Zapněte v Readeru <b>Předvolby → Správce důvěryhodnosti → Seznam důvěryhodných certifikátů EU (EUTL)</b> → Aktualizovat nyní, a dokument otevřete znovu.</li>
+            <li><b>Červený křížek – „Podpis je neplatný“:</b> dokument byl po zapečetění změněn nebo poškozen. Nepoužívejte ho, stáhněte originál z aplikace znovu
+                a kontaktujte @supportText.</li>
+        </ol>
+        <p>Dokumenty vytvořené před zavedením pečeti pečeť nemají; jejich pravost ověří otisk SHA-256 uložený v aplikaci.</p>
         <h4>Zapomněl(a) jsem heslo</h4>
         <p>Samoobslužná obnova hesla není. Kontaktujte @supportText; správce aplikace vám heslo resetuje a předá nové dočasné heslo, které si při přihlášení změníte.
             Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>

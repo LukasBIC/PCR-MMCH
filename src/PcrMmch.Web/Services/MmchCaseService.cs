@@ -15,7 +15,8 @@ public enum MmchResult { Ok, AlreadyDone, NotFound, Conflict, Invalid }
 /// Interní evidence je v samostatné tabulce mmch_case_info, údaje PČR se nikdy nemění.
 /// </summary>
 public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time,
-    IOptions<BrandingOptions> branding, IOptions<StorageOptions> storage, Mail.OutboxService outbox, ILogger<MmchCaseService> log)
+    IOptions<BrandingOptions> branding, IOptions<StorageOptions> storage, Mail.OutboxService outbox, ILogger<MmchCaseService> log,
+    Handovers.SealService seal)
 {
     private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
 
@@ -72,10 +73,11 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
             var receiver = await db.Users.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
             var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
             var b = branding.Value;
-            var pdf = ReceiptPdf.Render(new ReceiptData(h.Number, snap.Case.CaseNumber, snap.Sender, snap.Recipient,
+            var data = new ReceiptData(h.Number, snap.Case.CaseNumber, snap.Sender, snap.Recipient,
                 h.SubmittedAt, now, receiver.FullName, receiver.UserName ?? "", c.MmchInfo?.EspisNumber ?? espis,
-                h.ProtocolSha256, snap.Attachments.Count, snap.TotalBytes, outbox.HandoverUrlOrNull(c.Id)),
-                b, AppVersion.Display, b.PdfLogoFile());
+                h.ProtocolSha256, snap.Attachments.Count, snap.TotalBytes, outbox.HandoverUrlOrNull(c.Id));
+            var pdf = await seal.ProduceAsync(stamp => ReceiptPdf.RenderSealable(data, b, AppVersion.Display, b.PdfLogoFile(), stamp),
+                $"Potvrzení o převzetí {h.Number}", ct);
             var key = $"receipts/{h.Id:N}.pdf";
             receiptPath = Path.Combine(storage.Value.Root, key);
             Directory.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
