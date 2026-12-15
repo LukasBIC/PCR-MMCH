@@ -1,7 +1,10 @@
 # Provoz
 
 Příkazy se spouští **na serveru jako vyvojar** v adresáři `/opt/pcr-mmch/deploy`, pokud není uvedeno jinak.
-Zkratka `dc` = `docker compose`.
+Zkratka `dc` = `docker compose -p pcr-mmch` (produkční projekt; vývoj má vlastní `-p pcr-mmch-dev`).
+
+> **Oddělení produkce:** po přechodu podle docs/ODDELENI_PRODUKCE.md běží produkce z `/opt/pcr-mmch-prod/deploy`
+> (klon na tagu, `.env` tam). V příkazech níže pak místo `/opt/pcr-mmch/deploy` platí `/opt/pcr-mmch-prod/deploy`.
 
 ## Denní přehled
 
@@ -172,11 +175,13 @@ Pravidlo **není schválené** (otázka 3). Ruční i automatický výmaz jsou v
 
 ## Aktualizace aplikace
 
+Po oddělení produkce (docs/ODDELENI_PRODUKCE.md) vše v `/opt/pcr-mmch-prod`, nikoli ve vývojovém stromu:
+
 ```bash
-cd /opt/pcr-mmch && git fetch && git checkout vX.Y.Z      # server jako vyvojar
+cd /opt/pcr-mmch-prod && git fetch --tags && git checkout vX.Y.Z   # server jako vyvojar
 deploy/build-image.sh                                     # vypíše APP_IMAGE=pcr-mmch:git-<revize>
 cd deploy && nano .env                                    # nastavit APP_IMAGE
-# server jako root: cd /opt/pcr-mmch/deploy && STOP_APP=1 ./backup.sh /srv/pcr-mmch/backups
+# server jako root: cd /opt/pcr-mmch-prod/deploy && STOP_APP=1 ./backup.sh /srv/pcr-mmch/backups
 dc run --rm migrate
 dc up -d
 dc ps && curl -s http://127.0.0.1:8080/health/live        # kontrola verze

@@ -19,7 +19,8 @@ a provozní stav. Administrátor nemá přístup k obsahu případů.
 
 ## Vývoj (server jako vyvojar, v /opt/pcr-mmch)
 
-Na hostiteli není .NET SDK; vše běží v kontejnerech.
+Na hostiteli není .NET SDK; vše běží v kontejnerech. Produkce má běžet ze samostatného klonu `/opt/pcr-mmch-prod`
+(docs/ODDELENI_PRODUKCE.md); souběžnou práci na jiné větvi umožní `git worktree` (např. `/home/vyvojar/pcr-mmch-dev`).
 
 ```bash
 scripts/dotnet.sh build PcrMmch.slnx                 # sestavení v SDK kontejneru

@@ -61,6 +61,11 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 - Logy kontejnerů se rotují (10 × 20 MB).
 - Nikdy `docker compose down -v` (smazalo by to data).
 
+## Oddělení produkce od vývoje
+
+Produkce má běžet ze samostatného klonu `/opt/pcr-mmch-prod` na tagu s vlastním `deploy/.env`; vývoj zůstává
+v `/opt/pcr-mmch`. Návrh, důvody a přesné příkazy přechodu (bez přesunu dat): docs/ODDELENI_PRODUKCE.md.
+
 ## Nahrávání videí – limity a proxy
 
 - Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB
