@@ -223,3 +223,4 @@ a.mini-stat:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
 .storage-warning{color:var(--red);font-weight:700;display:inline-flex;align-items:center;gap:5px}
 .storage-warning svg{width:15px;height:15px}
 .action-row{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 16px}
+.nowrap{white-space:nowrap}

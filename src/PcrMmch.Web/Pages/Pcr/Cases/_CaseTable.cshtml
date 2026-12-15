@@ -20,7 +20,7 @@
                 <td><strong>@c.Title</strong></td>
                 <td>@c.OffenderInfo</td>
                 @* PČR vidí datum ze svého roku skartace – případná úprava roku je interní evidence MMCH. *@
-                <td>@if (c.Handover is { } ho) {@AppTime.FormatDate(AppTime.ShredDate(ho.SubmittedAt, c.ShredYear))} else {<span>rok @c.ShredYear</span><small>datum určí odeslání</small>}</td>
+                <td>@if (c.Handover is { } ho) {<span class="nowrap">@AppTime.FormatDate(AppTime.ShredDate(ho.SubmittedAt, c.ShredYear))</span>} else {<span>rok @c.ShredYear</span><small>datum určí odeslání</small>}</td>
                 <td>@CaseDisplay.StatusTag(c, b)</td>
                 <td><a class="btn btn-secondary btn-sm" href="@href">@(draft ? "Pokračovat" : "Náhled") @Icons.Get("arrow")</a></td>
             </tr>
