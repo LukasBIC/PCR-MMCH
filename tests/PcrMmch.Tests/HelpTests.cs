@@ -186,3 +186,40 @@ public class OtherCityHelpFactory : AppFactory
         ["Storage:MaxCaseSizeMb"] = "1024",
     };
 }
+
+/// <summary>Návody přibalené v image (src/PcrMmch.Web/Help, generuje deploy/tools/navody/generate.sh).</summary>
+public class BundledGuidesTests(AppFactory app) : IClassFixture<AppFactory>
+{
+    [Theory]
+    [InlineData("pcr", "Návod pro uživatele PČR", "Krok 1 – Údaje o případu")]
+    [InlineData("mmch", "Návod pro pracovníky MMCH", "Potvrzení o převzetí")]
+    [InlineData("admin", "Návod pro administrátora", "Uživatelé a role")]
+    public void Navod_je_platne_PDF_s_titulni_stranou_verzi_a_kroky(string slug, string title, string chapter)
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, HelpGuides.BundledDir, HelpGuides.FileName(slug));
+        Assert.True(File.Exists(file), $"Chybí {file} – spusťte deploy/tools/navody/generate.sh");
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(file);
+        Assert.InRange(doc.NumberOfPages, 5, 40);
+        var cover = doc.GetPage(1).Text;
+        Assert.Contains(title, cover);
+        Assert.Contains("Verze aplikace", cover);
+        Assert.Contains("Datum vydání návodu", cover);
+        Assert.Contains("syntetická", cover);
+        Assert.Contains(chapter, string.Concat(doc.GetPages().Select(p => p.Text)));
+        Assert.Equal(title + " – Předávání videozáznamů", doc.Information.Title);
+        Assert.Contains($"verze {PcrMmch.Web.Infrastructure.AppVersion.Version.Split('.')[0]}.", doc.Information.Keywords);
+    }
+
+    [Fact]
+    public async Task Prihlaseny_stahne_pribaleny_navod_sve_role()
+    {
+        var user = await app.CreateUserAsync("navod.pribaleny", Roles.Mmch);
+        var client = await app.LoggedInAsync(user);
+        Assert.Contains("id=\"navod-pdf\" href=\"/Napoveda/Navod/mmch\"", await client.GetStringAsync("/Napoveda"));
+        var res = await client.GetAsync("/Napoveda/Navod/mmch");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var bytes = await res.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/Napoveda/Navod/pcr")).StatusCode);
+    }
+}

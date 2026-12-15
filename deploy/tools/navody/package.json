@@ -1,0 +1,11 @@
+{
+  "name": "pcr-mmch-navody",
+  "private": true,
+  "description": "Generátor obrázkových návodů (PDF) pro role PČR, MMCH a administrátora – jen syntetická data.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "playwright-core": "1.57.0"
+  }
+}

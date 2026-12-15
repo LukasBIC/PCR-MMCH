@@ -120,6 +120,13 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 - Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „© OIT MMCH 2026“), pro jiné město
   např. proměnnou prostředí `Branding__Copyright`.
 
+## Nápověda a PDF návody
+
+- Nápověda `/Napoveda` (ikona ? v horní liště, odkaz z přihlášení). Kontakt na podporu a údaje o kořenové CA
+  nastavte v `.env` (`HELP_SUPPORT_*`, `HELP_ROOT_CA_*`) – zobrazí se i nepřihlášeným, neuvádějte nic neveřejného.
+- PDF návody pro role jsou přibalené v image; vlastní (logo a názvy nasazení) přes `HELP_GUIDES_PATH`.
+  Generování a podrobnosti: [NAVODY.md](NAVODY.md).
+
 ## Vzhled a texty pro jiné město
 
 Hlavička postranního panelu: logo/znak, pod ním název aplikace a směr předání „předávající → přijímající“.

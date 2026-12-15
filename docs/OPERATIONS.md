@@ -43,6 +43,12 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 | Fronta avíz | každých 30 s a hned po odeslání případu | doručení s opakováním 1, 2, 4 … 60 min, max. `Notifications:MaxAttempts` (20) |
 | Skartace | 15 min po startu, pak denně | jen pokud `Retention:AutoPurgeEnabled=true` (v produkci napevno vypnuto) |
 
+## Nápověda
+
+- Uživatelé najdou nápovědu pod ikonou **?** v horní liště; část o přihlášení a časté dotazy (zapomenuté heslo, certifikát
+  a import kořenové CA, formáty a limity, kontakt na podporu) i bez přihlášení na `/Napoveda`.
+- Před vydáním, které mění obrazovky, přegenerujte PDF návody: `deploy/tools/navody/generate.sh` (viz [NAVODY.md](NAVODY.md)).
+
 ## Uživatelé
 
 - Zakládání, role, deaktivace, reset hesla a odblokování: administrace → Uživatelé a role. Nové a resetované
