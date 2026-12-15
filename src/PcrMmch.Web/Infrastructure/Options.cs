@@ -261,6 +261,10 @@ public class SealOptions
     /// <summary>URL autority časových razítek (RFC 3161) pro PAdES-B-T. Prázdné = PAdES-B-B bez razítka.</summary>
     public string? TsaUrl { get; set; }
     public int TsaTimeoutSeconds { get; set; } = 15;
+    /// <summary>Přihlášení k TSA (HTTP Basic, např. placená služba certifikační autority). Prázdné = bez přihlášení.</summary>
+    public string? TsaUsername { get; set; }
+    /// <summary>Heslo k TSA – tajemství, jen z .env; nikdy se neloguje. Posílá se jen přes HTTPS.</summary>
+    public string? TsaPassword { get; set; }
     /// <summary>Kolik dní před koncem platnosti certifikátu upozorní přehled administrace.</summary>
     public int WarnDays { get; set; } = 30;
 
@@ -271,5 +275,7 @@ public class SealOptions
         Uri.TryCreate(TsaUrl?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) ? u : null;
 
     /// <summary>Bez hesla – pro případné ladicí výpisy.</summary>
-    public override string ToString() => $"Seal(PfxPath={PfxPath}, Tsa={(SafeTsaUrl is null ? "vypnuto" : SafeTsaUrl.Host)})";
+    public override string ToString() => $"Seal(PfxPath={PfxPath}, Tsa={(SafeTsaUrl is null ? "vypnuto" : SafeTsaUrl.Host)}, TsaLogin={TsaLogin})";
+
+    public bool TsaLogin => !string.IsNullOrWhiteSpace(TsaUsername);
 }

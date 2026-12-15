@@ -87,7 +87,7 @@
                         <span>Vlastník certifikátu</span><b class="wrap">@seal.Owner</b>
                         <span>Vydal</span><b class="wrap">@seal.Issuer</b>
                         <span>Platnost</span><b>@AppTime.FormatDate(seal.NotBefore) – @AppTime.FormatDate(seal.NotAfter)</b>
-                        <span>Úroveň</span><b>@(seal.TimestampEnabled ? "PAdES-B-T (časové razítko zapnuto)" : "PAdES-B-B (bez časového razítka)")</b>
+                        <span>Úroveň</span><b>@(seal.TimestampEnabled ? "PAdES-B-T (časové razítko zapnuto" + (seal.TimestampLogin ? ", s přihlášením k TSA)" : ")") : "PAdES-B-B (bez časového razítka)")</b>
                     </div>
                 }
             </div>

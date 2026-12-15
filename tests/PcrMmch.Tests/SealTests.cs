@@ -51,6 +51,9 @@ public sealed class FakeTsa(X509Certificate2 cert) : HttpMessageHandler
 {
     public int Requests { get; private set; }
     public bool Fail { get; set; }
+    /// <summary>Vyžadované přihlášení (HTTP Basic „jméno:heslo“); null = bez přihlášení.</summary>
+    public string? RequiredLogin { get; set; }
+    public string? LastAuthorization { get; private set; }
 
     public byte[] Respond(byte[] query)
     {
@@ -86,6 +89,9 @@ public sealed class FakeTsa(X509Certificate2 cert) : HttpMessageHandler
     {
         Requests++;
         if (Fail) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        LastAuthorization = request.Headers.Authorization?.ToString();
+        if (RequiredLogin is not null && LastAuthorization != "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(RequiredLogin)))
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         Assert.Equal("application/timestamp-query", request.Content!.Headers.ContentType!.MediaType);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Respond(await request.Content.ReadAsByteArrayAsync(ct))) };
     }
@@ -385,5 +391,78 @@ public class SealHelpTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains("id=\"overeni-pecete\"", html);
         Assert.Contains("Adobe Acrobat Reader", html);
         Assert.Contains("Panel podpisů", html);
+    }
+}
+
+public class TsaLoginTests
+{
+    private sealed class ListLogger : ILogger<SealService>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> f) => Lines.Add($"{level}: {f(state, ex)} {ex}");
+    }
+
+    private const string TsaPassword = "Synteticke-Heslo-TSA-99";
+
+    private static (SealService Svc, ListLogger Log, string Pfx, FakeTsa Tsa) Create(string tsaUrl, string? user, string? password, X509Certificate2 cert)
+    {
+        var pfx = TestCerts.WritePfx(cert, "pfx-heslo");
+        var tsa = new FakeTsa(TestCerts.SelfSigned("Testovací TSA", timestamping: true)) { RequiredLogin = $"pecet-mmch:{TsaPassword}" };
+        var services = new ServiceCollection();
+        services.AddHttpClient(SealService.TsaHttpClient).ConfigurePrimaryHttpMessageHandler(() => tsa);
+        var log = new ListLogger();
+        var svc = new SealService(Options.Create(new SealOptions { PfxPath = pfx, PfxPassword = "pfx-heslo", TsaUrl = tsaUrl, TsaUsername = user, TsaPassword = password }),
+            log, TimeProvider.System, services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>());
+        return (svc, log, pfx, tsa);
+    }
+
+    private static RenderedPdf Render(SealStamp? s) => ProtocolPdf.RenderSealable(ProtocolLayoutTests.Snapshot(1), new(), "test", null, s);
+
+    [Fact]
+    public async Task Prihlaseni_k_TSA_Basic_razitko_ziskano()
+    {
+        using var cert = TestCerts.SelfSigned();
+        var (svc, log, pfx, tsa) = Create("https://tsa.example.invalid/tsr", "pecet-mmch", TsaPassword, cert);
+        try
+        {
+            Assert.True(svc.Status().TimestampLogin);
+            var r = SealCheck.Verify(await svc.ProduceAsync(Render, "test", default));
+            Assert.NotNull(SealCheck.Timestamp(r.Cms));
+            Assert.StartsWith("Basic ", tsa.LastAuthorization);
+            Assert.All(log.Lines, l => Assert.DoesNotContain(TsaPassword, l));
+        }
+        finally { svc.Dispose(); File.Delete(pfx); }
+    }
+
+    [Fact]
+    public async Task Chybne_heslo_k_TSA_pecet_bez_razitka_a_hlaska_bez_hesla()
+    {
+        using var cert = TestCerts.SelfSigned();
+        var (svc, log, pfx, _) = Create("https://tsa.example.invalid/tsr", "pecet-mmch", "Spatne-Heslo-TSA-11", cert);
+        try
+        {
+            var r = SealCheck.Verify(await svc.ProduceAsync(Render, "test", default));
+            Assert.Null(SealCheck.Timestamp(r.Cms));
+            Assert.Contains("TSA odmítla přihlášení (HTTP 401)", svc.Status().LastError);
+            Assert.All(log.Lines, l => { Assert.DoesNotContain("Spatne-Heslo-TSA-11", l); Assert.DoesNotContain(TsaPassword, l); });
+        }
+        finally { svc.Dispose(); File.Delete(pfx); }
+    }
+
+    [Fact]
+    public async Task Heslo_k_TSA_se_po_HTTP_neposle()
+    {
+        using var cert = TestCerts.SelfSigned();
+        var (svc, log, pfx, tsa) = Create("http://tsa.example.invalid/tsr", "pecet-mmch", TsaPassword, cert);
+        try
+        {
+            Assert.Contains(log.Lines, l => l.Contains("není https://"));
+            var r = SealCheck.Verify(await svc.ProduceAsync(Render, "test", default));
+            Assert.Null(SealCheck.Timestamp(r.Cms));
+            Assert.Equal(0, tsa.Requests);
+        }
+        finally { svc.Dispose(); File.Delete(pfx); }
     }
 }

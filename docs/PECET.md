@@ -25,6 +25,7 @@ PAdES (ETSI EN 319 142-1):
 | `SEAL_PFX_PATH` | cesta k .pfx **uvnitř kontejneru**, např. `/data/secrets/pecet.pfx` (= `DATA_DIR/secrets/pecet.pfx` na serveru) |
 | `SEAL_PFX_PASSWORD` | heslo k .pfx – tajemství; aplikace ho nikdy neloguje ani nezobrazuje |
 | `SEAL_TSA_URL` | URL autority časových razítek (RFC 3161, `application/timestamp-query`); prázdné = B-B |
+| `SEAL_TSA_USERNAME`, `SEAL_TSA_PASSWORD` | přihlášení k TSA (HTTP Basic), vyžaduje-li ho poskytovatel (např. placená TSA certifikační autority). Posílá se jen přes `https://`; heslo se neloguje. Odmítnuté přihlášení (401/403) = dokument zapečetěn bez razítka a přehled administrace ukáže „TSA odmítla přihlášení“ |
 
 - Soubor .pfx musí číst uživatel aplikace v kontejneru (**UID 1654**): vlastník 1654, práva 0400; adresář
   `secrets/` průchozí pro 1654 (např. vlastník 1654, 0500).

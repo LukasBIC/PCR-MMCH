@@ -58,8 +58,8 @@ public static class ReceiptPdf
                 w.KeyValue("Odesláno", AppTime.FormatWithZone(d.SubmittedAt));
                 w.KeyValue("Přebírá", d.Recipient.Name);
                 if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
-                w.KeyValue("Videozáznamy", $"{PdfTexts.Videos(d.AttachmentCount)} ({AppTime.FormatSize(d.TotalBytes)}), seznam v předávacím protokolu");
             });
+        w.KeyValue("Videozáznamy", $"{PdfTexts.Videos(d.AttachmentCount)} ({AppTime.FormatSize(d.TotalBytes)}), seznam v předávacím protokolu");
 
         w.Heading("Vazba na předávací protokol");
         w.KeyValue("SHA-256 protokolu", AppTime.GroupHash(d.ProtocolSha256));

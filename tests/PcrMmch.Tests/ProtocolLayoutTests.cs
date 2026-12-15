@@ -255,6 +255,11 @@ public class ProtocolLayoutTests : IDisposable
         Assert.Contains(Pdf.Flat($"SHA-256 protokolu{AppTime.GroupHash(new string('a', 64))}"), Pdf.Flat(text));
         Assert.Contains(ProtocolPdf.SealLabel, text);
         Assert.DoesNotContain(s.Case.OffenderInfo, text);
+        // Řádek „Videozáznamy“ přes celou šířku pod oběma sloupci.
+        var words = doc.GetPage(1).GetWords().ToList();
+        var videa = words.Single(w => w.Text == "Videozáznamy");
+        Assert.Equal(PdfLayout.Margin, videa.BoundingBox.Left, 1);
+        Assert.True(videa.BoundingBox.Top < words.Single(w => w.Text == "Přebírá").BoundingBox.Bottom);
         var r = ReceiptPdf.RenderSealable(Receipt(s), Branding, "test", logo, null);
         Assert.Equal((1, PdfLayout.SealRect), r.SealArea!.Value);
     }
