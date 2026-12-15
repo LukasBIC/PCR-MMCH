@@ -25,6 +25,8 @@ public static class CaseRules
             problems.Add("Případ už byl odeslán.");
         if (string.IsNullOrWhiteSpace(c.CaseNumber) || string.IsNullOrWhiteSpace(c.Title) || string.IsNullOrWhiteSpace(c.OffenderInfo))
             problems.Add("Doplňte číslo jednací, název případu a přestupce.");
+        if (c.OffenseKind is not (OffenseKind.Traffic or OffenseKind.General))
+            problems.Add("Zvolte druh přestupku (dopravní / obecný) v kroku 1.");
         if (ValidateShredYear(c.ShredYear, currentYear) is { } yearError)
             problems.Add(yearError);
 

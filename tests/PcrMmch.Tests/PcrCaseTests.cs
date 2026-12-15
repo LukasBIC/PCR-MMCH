@@ -14,6 +14,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
     private static Dictionary<string, string> ValidForm(int? year = null) => new()
     {
         ["Input.CaseNumber"] = "  KRPU-123456/TČ-2026  ",
+        ["Input.OffenseKind"] = "Traffic",
         ["Input.ShredYear"] = (year ?? DateTime.UtcNow.Year + 5).ToString(),
         ["Input.Title"] = "Nedovolené stání vozidla",
         ["Input.OffenderInfo"] = "Modelová osoba A",
@@ -123,7 +124,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains(c.OffenderInfo, html);
         var form = new Dictionary<string, string>
         {
-            ["Input.CaseNumber"] = c.CaseNumber, ["Input.ShredYear"] = c.ShredYear.ToString(),
+            ["Input.CaseNumber"] = c.CaseNumber, ["Input.ShredYear"] = c.ShredYear.ToString(), ["Input.OffenseKind"] = "General",
             ["Input.Title"] = "Upravený název", ["Input.OffenderInfo"] = "Modelová osoba Z",
             ["Input.Version"] = System.Text.RegularExpressions.Regex.Match(html, "name=\"Input.Version\" value=\"(\\d+)\"").Groups[1].Value,
         };
@@ -134,7 +135,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal("Upravený název", saved.Title);
         Assert.Equal("Modelová osoba Z", saved.OffenderInfo);
         var ev = (await app.AuditForCaseAsync(c.Id)).Single(a => a.Action == AuditService.Actions.CaseUpdated);
-        Assert.Equal("změněno: Title, OffenderInfo", ev.Detail);
+        Assert.Equal("změněno: Title, OffenderInfo, OffenseKind", ev.Detail);
     }
 
     [Fact]
@@ -298,7 +299,7 @@ public class CaseRulesTests
 {
     private static Case Draft(params AttachmentStatus[] atts) => new()
     {
-        CaseNumber = "ČJ-1", Title = "T", OffenderInfo = "O", ShredYear = 2030, Status = CaseStatus.Draft,
+        CaseNumber = "ČJ-1", Title = "T", OffenderInfo = "O", ShredYear = 2030, Status = CaseStatus.Draft, OffenseKind = OffenseKind.Traffic,
         Attachments = atts.Select(s => new Attachment { Status = s }).ToList(),
     };
 

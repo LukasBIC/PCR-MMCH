@@ -38,6 +38,9 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
     // MMCH – přijaté případy.
     public int Total { get; private set; }
     public int ShredSoon { get; private set; }
+    public MmchGroups MyGroups { get; private set; }
+    /// <summary>Počty viditelných případů podle platného druhu přestupku.</summary>
+    public Dictionary<OffenseKind, int> ByKind { get; private set; } = [];
     public long StorageBytes { get; private set; }
 
     public async Task OnGetAsync()
@@ -80,6 +83,9 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
         else if (Role == Roles.Mmch)
         {
             var visible = access.VisibleToMmch(User);
+            MyGroups = await access.MmchGroupsAsync(User);
+            ByKind = (await visible.Select(Case.OffenseKindEffective).GroupBy(k => k).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
+                .ToDictionary(x => x.Key, x => x.Count);
             Submitted = await visible.CountAsync(c => c.Status == CaseStatus.Submitted);
             Received = await visible.CountAsync(c => c.Status == CaseStatus.Received);
             Total = Submitted + Received;

@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Handover> Handovers => Set<Handover>();
     public DbSet<MmchCaseInfo> MmchCaseInfos => Set<MmchCaseInfo>();
     public DbSet<ShredYearChange> ShredYearChanges => Set<ShredYearChange>();
+    public DbSet<OffenseKindChange> OffenseKindChanges => Set<OffenseKindChange>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
 
@@ -47,6 +48,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.RetentionHoldReason).HasMaxLength(1000);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.ShredYear);
+            e.HasIndex(x => x.OffenseKind);
             e.HasIndex(x => x.CreatedById);
             e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ReceivedBy).WithMany().HasForeignKey(x => x.ReceivedById).OnDelete(DeleteBehavior.Restrict);
@@ -104,6 +106,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasKey(x => x.Id);
             e.Property(x => x.Reason).HasMaxLength(Services.MmchCaseService.ShredYearReasonMaxLength);
             e.HasOne<Case>().WithMany(x => x.ShredYearChanges).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ChangedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.CaseId, x.ChangedAt });
+        });
+        b.Entity<OffenseKindChange>(e =>
+        {
+            e.ToTable("offense_kind_changes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasMaxLength(Services.MmchCaseService.OffenseKindReasonMaxLength);
+            e.HasOne<Case>().WithMany(x => x.OffenseKindChanges).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ChangedById).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.CaseId, x.ChangedAt });
         });

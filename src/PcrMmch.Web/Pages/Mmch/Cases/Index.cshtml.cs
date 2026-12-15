@@ -13,6 +13,8 @@ public class IndexModel(CaseAccessService access) : PageModel
 
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
     [BindProperty(SupportsGet = true)] public string? Stav { get; set; }
+    /// <summary>Filtr druhu přestupku: dopravni / obecny / neurceno (platný druh).</summary>
+    [BindProperty(SupportsGet = true)] public string? Druh { get; set; }
 
     public IReadOnlyList<Case> Cases { get; private set; } = [];
     public int Total { get; private set; }
@@ -28,6 +30,8 @@ public class IndexModel(CaseAccessService access) : PageModel
             "prevzate" => all.Where(c => c.Status == CaseStatus.Received),
             _ => all,
         };
+        if (Infrastructure.CaseDisplay.KindFromSlug(Druh) is { } kind)
+            q = q.Where(c => (c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind) == kind);
         if (!string.IsNullOrWhiteSpace(Q))
         {
             var term = Q.Trim();

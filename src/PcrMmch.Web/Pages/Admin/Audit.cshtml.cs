@@ -63,7 +63,8 @@ public class AuditModel(AppDbContext db, AuditService audit, IConfiguration conf
         }.ToString();
         Response.Headers.CacheControl = "no-store";
         if (total > rows) Response.Headers["X-Export-Truncated"] = $"{rows}/{total}";
-        await AuditCsv.WriteAsync(Response.Body, q.OrderByDescending(e => e.Id).Take(rows).AsAsyncEnumerable(), ct);
+        var kinds = await AuditCsv.CaseKindsAsync(db, ct);
+        await AuditCsv.WriteAsync(Response.Body, q.OrderByDescending(e => e.Id).Take(rows).AsAsyncEnumerable(), ct, kinds);
         return new EmptyResult();
     }
 

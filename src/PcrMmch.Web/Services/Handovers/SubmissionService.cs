@@ -77,7 +77,7 @@ public class SubmissionService(
                 new SnapshotParty(b.RecipientName, b.RecipientShort),
                 new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName,
                     submitter.Unit, submitter.ServiceNumber, submitter.PhoneNumber, submitter.Email),
-                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt),
+                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt, c.OffenseKind),
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,

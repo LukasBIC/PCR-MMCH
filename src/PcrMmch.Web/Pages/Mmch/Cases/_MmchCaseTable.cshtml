@@ -4,18 +4,19 @@
 <div class="table-wrap">
     <table>
         <thead>
-        <tr><th>Číslo jednací</th><th>Název případu</th><th>Přestupce</th><th>Videa</th><th>Rok skartace</th><th>Stav</th><th>Akce</th></tr>
+        <tr><th>Číslo jednací</th><th>Druh</th><th>Název případu</th><th>Přestupce</th><th>Videa</th><th>Rok skartace</th><th>Stav</th><th>Akce</th></tr>
         </thead>
         <tbody>
         @if (Model.Count == 0)
         {
-            <tr><td colspan="7"><div class="empty">Žádné případy neodpovídají zadání.</div></td></tr>
+            <tr><td colspan="8"><div class="empty">Žádné případy neodpovídají zadání.</div></td></tr>
         }
         @foreach (var c in Model)
         {
             var href = $"/Mmch/Cases/{c.Id}";
             <tr>
                 <td><a class="text-link" href="@href">@c.CaseNumber</a><small>@c.Handover?.Number · @AppTime.Format(c.Handover?.SubmittedAt)</small>@if (c.MmchInfo?.EspisNumber is { } espis) {<small>eSPIS @espis</small>}</td>
+                <td>@CaseDisplay.KindTag(c.EffectiveOffenseKind)</td>
                 <td><strong>@c.Title</strong></td>
                 <td>@c.OffenderInfo</td>
                 <td>@c.Attachments.Count<small>@AppTime.FormatSize(c.Attachments.Sum(a => a.SizeBytes))</small></td>

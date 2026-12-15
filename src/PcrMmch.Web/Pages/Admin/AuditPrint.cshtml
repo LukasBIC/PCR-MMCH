@@ -37,7 +37,7 @@
             <td>@PcrMmch.Web.Services.Admin.AuditCsv.FormatTime(e.At)</td>
             <td>@e.UserName</td>
             <td>@AuditDisplay.Label(e.Action)<small>@e.Action</small></td>
-            <td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)@if (e.CaseId is { } cid) {<small>případ @cid</small>}</td>
+            <td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)@if (e.CaseId is { } cid) {<small>případ @cid@(PcrMmch.Web.Services.Admin.AuditCsv.KindOf(e, Model.Kinds) is { } kl ? " · druh " + kl : "")</small>}</td>
             <td>@e.Detail</td>
             <td>@AuditDisplay.Ip(e.IpAddress)</td>
             <td>@(e.Success ? "Úspěch" : "Neúspěch")</td>

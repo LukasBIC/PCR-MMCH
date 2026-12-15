@@ -62,6 +62,30 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   Klienti za společným NATem sdílejí limit – při potížích zvýšit. Relace končí po 30 min nečinnosti
   a nejpozději po `Security:SessionAbsoluteHours` (10 h) od přihlášení heslem.
 
+## Druh přestupku a skupiny MMCH
+
+- PČR v kroku 1 průvodce povinně volí **druh přestupku**: Dopravní / Obecný (bez výchozí hodnoty). Druh je ve snímku
+  předání (schéma 2) i v protokolu; po odeslání ho PČR nezmění. Rozpracovaný případ bez druhu nejde odeslat.
+- Uživatelé MMCH jsou ve skupinách **„Dopravní přestupky“** a **„Obecné přestupky“** (i v obou). Přiřazuje je
+  administrátor v kartě uživatele. **Bez skupiny uživatel MMCH nevidí žádný případ** (na přehledu má upozornění).
+  Účty založené příkazem `create-user` skupinu nemají – doplňte ji v administraci.
+- Uživatel MMCH vidí (přehled, seznam, hledání, detail, videa, stažení, protokol, převzetí, interní evidence) jen
+  případy **platného druhu** svých skupin. Kontrola je na serveru v jediném dotazu (`CaseAccessService.VisibleToMmch`),
+  skupiny se čtou z databáze u každého požadavku. Cizí druh = 404 a `access.denied` v auditu.
+- Případy odeslané před zavedením druhu mají druh **„Neurčeno“**: vidí je obě skupiny a kdokoli z MMCH je může v detailu
+  (Interní evidence → Druh přestupku) zařadit, důvod je volitelný. Potom je vidí jen příslušná skupina.
+- **Oprava druhu** (dopravní ↔ obecný) smí jen člen skupiny, kam případ právě patří, s povinným důvodem. Případ tím přejde
+  do druhé skupiny – kdo v ní není, přestane ho vidět. Údaj PČR v případu, snímku i protokolu zůstává; platný druh je
+  v `mmch_case_info.offense_kind_override`, historie v `offense_kind_changes` (aplikace smí jen přidávat),
+  audit `case.offense_kind_changed` (starý → nový druh, důvod). PČR opravu nevidí.
+- **Změna skupin uživatele** je bezpečnostně významná: audit `user.groups_changed` (stav před → po), bezpečnostní avízo
+  na `NOTIFY_SECURITY_RECIPIENTS` a odhlášení uživatele do 1 minuty (security stamp). Přístup se mění okamžitě.
+- Administrátor obsah případů dál nevidí; skartační přehled ukazuje u kandidátů výmazu jen **počty podle druhu**.
+  Export i tisk auditu mají sloupec / údaj „Druh přestupku“ (aktuální platný druh případu v okamžiku exportu).
+- Avíza o předání: `NOTIFY_TRAFFIC_RECIPIENTS` pro dopravní, `NOTIFY_GENERAL_RECIPIENTS` pro obecné; prázdné =
+  `NOTIFY_RECIPIENTS`. „Neurčeno“ dostanou příjemci obou skupin. Avízo uvádí druh přestupku (není to osobní údaj).
+  Znovu zařazené avízo bez příjemců dostane příjemce podle aktuálního platného druhu případu.
+
 ## Export a tisk auditu
 
 - Administrace → Auditní log: tlačítka **Export CSV** a **Tisk** použijí aktuální filtry a berou všechny odpovídající

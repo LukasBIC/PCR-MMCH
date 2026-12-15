@@ -8,7 +8,8 @@
     ViewData["Parent"] = "Historie předání";
     var meta = new (string Label, string Value)[]
     {
-        ("Číslo jednací", c.CaseNumber), ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Číslo jednací", c.CaseNumber), ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Rok skartace", c.ShredYear.ToString()), ("Předávající organizace", b.SenderName),
         ("Číslo předání", Model.Handover?.Number ?? "—"),

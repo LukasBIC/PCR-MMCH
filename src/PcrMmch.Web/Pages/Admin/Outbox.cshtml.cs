@@ -20,6 +20,8 @@ public class OutboxModel(AppDbContext db, OutboxService outbox, IOptions<SmtpOpt
     public string Mode => smtp.Value.Mode;
     public bool DeliveryEnabled => outbox.DeliveryEnabled;
     public string[] Recipients => outbox.Recipients();
+    public string[] TrafficRecipients => outbox.RecipientsFor(Domain.OffenseKind.Traffic);
+    public string[] GeneralRecipients => outbox.RecipientsFor(Domain.OffenseKind.General);
     public string? PublicBaseUrl => notifications.Value.PublicBaseUrl;
     public int MaxAttempts => notifications.Value.MaxAttempts;
 

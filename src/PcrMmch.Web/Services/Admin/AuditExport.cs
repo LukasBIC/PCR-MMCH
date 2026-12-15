@@ -79,7 +79,22 @@ public static class AuditCsv
     public const int DefaultMaxRows = 50_000;
 
     public static readonly string[] Header =
-        ["Datum a čas", "Uživatel", "Operace", "Kód operace", "Objekt", "ID případu", "Podrobnosti", "IP adresa", "Výsledek"];
+        ["Datum a čas", "Uživatel", "Operace", "Kód operace", "Objekt", "ID případu", "Druh přestupku", "Podrobnosti", "IP adresa", "Výsledek"];
+
+    /// <summary>
+    /// Aktuální platný druh přestupku všech případů (pro sloupec „Druh přestupku“). Jen identifikátor a druh –
+    /// žádný obsah případu. Druh je k okamžiku exportu (změny druhu jsou v auditu jako case.offense_kind_changed).
+    /// </summary>
+    public static async Task<Dictionary<Guid, OffenseKind>> CaseKindsAsync(Data.AppDbContext db, CancellationToken ct = default) =>
+        (await db.Cases.AsNoTracking().Select(c => new
+            {
+                c.Id,
+                Kind = c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind,
+            }).ToListAsync(ct))
+            .ToDictionary(x => x.Id, x => x.Kind);
+
+    public static string? KindOf(AuditEvent e, IReadOnlyDictionary<Guid, OffenseKind>? kinds) =>
+        e.CaseId is { } id && kinds?.TryGetValue(id, out var k) == true ? CaseDisplay.KindLabel(k) : null;
 
     public static string FileName(DateTimeOffset nowUtc) =>
         $"audit_{AppTime.ToLocal(nowUtc).ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}.csv";
@@ -87,10 +102,10 @@ public static class AuditCsv
     public static string FormatTime(DateTimeOffset utc) =>
         AppTime.ToLocal(utc).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
 
-    public static IEnumerable<string?> Row(AuditEvent e) =>
+    public static IEnumerable<string?> Row(AuditEvent e, IReadOnlyDictionary<Guid, OffenseKind>? kinds = null) =>
     [
         FormatTime(e.At), e.UserName, AuditDisplay.Label(e.Action), e.Action, e.Target, e.CaseId?.ToString(),
-        e.Detail, AuditDisplay.Ip(e.IpAddress), e.Success ? "Úspěch" : "Neúspěch",
+        KindOf(e, kinds), e.Detail, AuditDisplay.Ip(e.IpAddress), e.Success ? "Úspěch" : "Neúspěch",
     ];
 
     /// <summary>
@@ -108,13 +123,14 @@ public static class AuditCsv
     public static string Line(IEnumerable<string?> cells) => string.Join(";", cells.Select(Cell)) + "\r\n";
 
     /// <summary>Zapíše CSV do proudu (po řádcích, bez načtení všeho do paměti).</summary>
-    public static async Task WriteAsync(Stream output, IAsyncEnumerable<AuditEvent> events, CancellationToken ct)
+    public static async Task WriteAsync(Stream output, IAsyncEnumerable<AuditEvent> events, CancellationToken ct,
+        IReadOnlyDictionary<Guid, OffenseKind>? kinds = null)
     {
         await using var w = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), 64 * 1024, leaveOpen: true);
         await w.WriteAsync('﻿');               // BOM – Excel pak pozná UTF-8
         await w.WriteAsync(Line(Header));
         await foreach (var e in events.WithCancellation(ct))
-            await w.WriteAsync(Line(Row(e)));
+            await w.WriteAsync(Line(Row(e, kinds)));
         await w.FlushAsync(ct);
     }
 }

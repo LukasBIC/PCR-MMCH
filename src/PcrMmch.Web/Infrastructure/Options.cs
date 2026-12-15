@@ -99,6 +99,10 @@ public class NotificationOptions
     public const string Section = "Notifications";
     /// <summary>Příjemci avíza o novém předání (adresy MMCH).</summary>
     public string[] Recipients { get; set; } = [];
+    /// <summary>Příjemci avíz o dopravních přestupcích (skupina MMCH). Prázdné = <see cref="Recipients"/>.</summary>
+    public string[] TrafficRecipients { get; set; } = [];
+    /// <summary>Příjemci avíz o obecných přestupcích (skupina MMCH). Prázdné = <see cref="Recipients"/>.</summary>
+    public string[] GeneralRecipients { get; set; } = [];
     /// <summary>
     /// Příjemci bezpečnostních avíz (vedoucí MMCH, bezpečnost): založení účtu, reset hesla, změna role.
     /// Avízo neobsahuje heslo ani údaje o případech.

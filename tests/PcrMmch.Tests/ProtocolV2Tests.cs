@@ -277,6 +277,56 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         return (user, await app.LoggedInAsync(user), c);
     }
 
+    /// <summary>
+    /// Snímek schématu 2 po sloučení feature/protokol-pdf a feature/druh-prestupku: obsahuje pole obou větví
+    /// (profil předávajícího, účel, odkaz na detail, údaje o záznamech i druh přestupku), uložená a čitelná z JSON,
+    /// a protokol je všechny vypíše.
+    /// </summary>
+    [Fact]
+    public async Task Snimek_schematu_2_obsahuje_pole_protokolu_v2_i_druh_prestupku()
+    {
+        var (_, client, c) = await PcrWithProfileAsync();
+        await app.Db(db => db.Cases.Where(x => x.Id == c.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.OffenseKind, OffenseKind.General)));
+        Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "kamera_obe.mp4", SyntheticMedia.Mp4(245))).StatusCode);
+        var att = await app.Db(db => db.Attachments.AsNoTracking().SingleAsync(a => a.CaseId == c.Id));
+        var videos = $"/Pcr/Cases/{c.Id}/Videos";
+        await client.PostFormAsync($"{videos}?handler=Details&attachmentId={att.Id}",
+            new() { ["recordedAt"] = "2026-07-01T10:30", ["source"] = "Syntetická kamera C", ["note"] = "Syntetická poznámka C" }, tokenFrom: videos);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
+
+        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(h.SnapshotJson)!;
+        Assert.Equal(2, (int)json["schema"]!);
+        Assert.Equal("General", (string)json["case"]!["offenseKind"]!);                         // druh přestupku
+        Assert.Equal("Syntetické obvodní oddělení", (string)json["submittedBy"]!["unit"]!);      // protokol v2
+        Assert.Equal("SYN-123456", (string)json["submittedBy"]!["serviceNumber"]!);
+        Assert.NotNull(json["purpose"]);
+        Assert.Equal($"https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", (string)json["detailUrl"]!);
+        var a = json["attachments"]![0]!;
+        Assert.Equal(245d, (double)a["durationSeconds"]!);
+        Assert.Equal("Syntetická kamera C", (string)a["recordingSource"]!);
+        Assert.Equal("Syntetická poznámka C", (string)a["note"]!);
+        Assert.NotNull(a["recordedAt"]);
+
+        // Čtení přes typ snímku zachová všechna pole.
+        var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
+        Assert.Equal(OffenseKind.General, snap.Case.OffenseKind);
+        Assert.Equal("+420 000 000 111", snap.SubmittedBy.Phone);
+        Assert.Equal(ProtocolOptions.DefaultPurpose, snap.Purpose);
+        Assert.Equal("Syntetická poznámka C", snap.Attachments.Single().Note);
+
+        using var doc = PdfDocument.Open(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey)));
+        var text = string.Concat(doc.GetPages().Select(p => p.Text));
+        Assert.Contains("Druh přestupkuObecný", text);
+        Assert.Contains("Syntetické obvodní oddělení", text);
+        Assert.Contains("Syntetická kamera C", text);
+
+        // Snímek schématu 1 (bez obou sad polí) se dál čte: druh = null (Neurčeno), profil prázdný.
+        var v1 = HandoverSnapshot.FromJson(h.SnapshotJson
+            .Replace("\"schema\": 2", "\"schema\": 1").Replace("\"offenseKind\": \"General\"", "\"offenseKind\": null"));
+        Assert.Null(v1.Case.OffenseKind);
+    }
+
     [Fact]
     public async Task Protokol_v2_obsahuje_hlavicku_logo_QR_predavajiciho_ucel_udaje_o_zaznamech_a_misto_pro_pecet()
     {

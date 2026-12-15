@@ -52,17 +52,17 @@ public class AuditExportTests(AppFactory app) : IClassFixture<AppFactory>
         var text = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         Assert.DoesNotContain('﻿', text);                       // BOM jen jednou
         var rows = ParseCsv(text);
-        Assert.Equal(["Datum a čas", "Uživatel", "Operace", "Kód operace", "Objekt", "ID případu", "Podrobnosti", "IP adresa", "Výsledek"], rows[0]);
+        Assert.Equal(["Datum a čas", "Uživatel", "Operace", "Kód operace", "Objekt", "ID případu", "Druh přestupku", "Podrobnosti", "IP adresa", "Výsledek"], rows[0]);
         Assert.StartsWith("\"Datum a čas\";\"Uživatel\";", text);   // středník
         Assert.Equal(73, rows.Count - 1);
         Assert.All(rows.Skip(1), r =>
         {
-            Assert.Equal(9, r.Length);
+            Assert.Equal(10, r.Length);
             Assert.Equal(user, r[1]);
             Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$", r[0]);
             Assert.Equal("Zobrazení případu", r[2]);
-            Assert.Equal("Úspěch", r[8]);
-            Assert.Equal("10.0.0.9", r[7]);                           // IPv4 bez předpony ::ffff: jako na stránce
+            Assert.Equal("Úspěch", r[9]);
+            Assert.Equal("10.0.0.9", r[8]);                           // IPv4 bez předpony ::ffff: jako na stránce
         });
         Assert.DoesNotContain(other, text);
         Assert.Equal("PRE-SYNT-000000", rows[1][4]);                 // nejnovější první
@@ -88,7 +88,7 @@ public class AuditExportTests(AppFactory app) : IClassFixture<AppFactory>
         var today = DateTime.Now.ToString("yyyy-MM-dd");
         var rows = ParseCsv(await admin.GetStringAsync($"/Admin/Audit?handler=Csv&uzivatel={user}&akce={AuditService.Actions.CaseViewed}&neuspechy=true&od={DateTime.Now.AddDays(-2):yyyy-MM-dd}&do={today}"));
         Assert.Equal(2, rows.Count - 1);                              // i = 1, 3
-        Assert.All(rows.Skip(1), r => Assert.Equal("Neúspěch", r[8]));
+        Assert.All(rows.Skip(1), r => Assert.Equal("Neúspěch", r[9]));
         Assert.All(rows.Skip(1), r => Assert.Equal(AuditService.Actions.CaseViewed, r[3]));
     }
 
@@ -107,7 +107,7 @@ public class AuditExportTests(AppFactory app) : IClassFixture<AppFactory>
         var text = await admin.GetStringAsync($"/Admin/Audit?handler=Csv&uzivatel={user}");
         var row = ParseCsv(text)[1];
         Assert.Equal(expected, row[4]);
-        Assert.Equal(expected, row[6]);
+        Assert.Equal(expected, row[7]);
         Assert.Equal("\"" + expected.Replace("\"", "\"\"") + "\"", AuditCsv.Cell(value));
     }
 

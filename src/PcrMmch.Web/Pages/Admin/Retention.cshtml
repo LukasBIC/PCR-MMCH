@@ -17,7 +17,8 @@
     (@(Model.FromStartOfShredYear ? "už od začátku roku skartace" : "až po skončení roku skartace")).
     Výmaz v aplikaci nemaže okamžitě zálohy.</div>
 <div class="grid stats stats-4 mt-18">
-    <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.Candidates</b><small>Rok skartace nejvýše @Model.EligibleUpTo</small></div>
+    <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.Candidates</b><small>Rok skartace nejvýše @Model.EligibleUpTo</small>
+        <small id="kandidati-druh">Dopravní @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.Traffic) · obecné @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.General) · neurčeno @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.Unspecified)</small></div>
     <div class="card stat"><div class="stat-top"><span>Pozastavené skartace</span><div class="iconbox">@Icons.Get("lock")</div></div><b>@Model.Held</b><small>Evidované výjimky</small></div>
     <div class="card stat"><div class="stat-top"><span>Vymazané případy</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Purged</b><small>Zůstává technický záznam a audit</small></div>
     <div class="card stat"><div class="stat-top"><span>Výmaz</span><div class="iconbox">@Icons.Get("gear")</div></div><b>@(o.ManualPurgeEnabled || o.AutoPurgeEnabled ? "Zapnut" : "Vypnut")</b><small>Ruční @(o.ManualPurgeEnabled ? "ano" : "ne") · automatický @(o.AutoPurgeEnabled ? "ano" : "ne")</small></div>

@@ -106,7 +106,12 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             BaseAddress = new Uri(baseAddress),
         });
 
-    public async Task<AppUser> CreateUserAsync(string userName, string role, bool mustChangePassword = false, bool active = true)
+    /// <summary>
+    /// Testovací uživatel. MMCH dostane bez udání obě skupiny (dopravní i obecné), aby stávající testy viděly případy;
+    /// testy oddělení skupin předávají <paramref name="groups"/> výslovně.
+    /// </summary>
+    public async Task<AppUser> CreateUserAsync(string userName, string role, bool mustChangePassword = false, bool active = true,
+        MmchGroups? groups = null)
     {
         using var scope = Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
@@ -118,6 +123,7 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             MustChangePassword = mustChangePassword,
             CreatedAt = DateTimeOffset.UtcNow,
             LockoutEnabled = true,
+            MmchGroups = role == Roles.Mmch ? groups ?? (MmchGroups.Traffic | MmchGroups.General) : MmchGroups.None,
         };
         var res = await users.CreateAsync(user, TestPassword);
         Assert.True(res.Succeeded, string.Join("; ", res.Errors.Select(e => e.Description)));
@@ -126,7 +132,11 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     /// <summary>Založí případ přímo v DB (syntetická data) – pro testy stavů, které UI zatím neumí vytvořit.</summary>
-    public async Task<Case> SeedCaseAsync(AppUser owner, CaseStatus status = CaseStatus.Draft, params AttachmentStatus[] attachments)
+    public Task<Case> SeedCaseAsync(AppUser owner, CaseStatus status = CaseStatus.Draft, params AttachmentStatus[] attachments) =>
+        SeedCaseAsync(owner, OffenseKind.Traffic, status, attachments);
+
+    /// <summary>Případ daného druhu (Neurčeno = případ z doby před zavedením druhu).</summary>
+    public async Task<Case> SeedCaseAsync(AppUser owner, OffenseKind kind, CaseStatus status = CaseStatus.Draft, params AttachmentStatus[] attachments)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
@@ -138,6 +148,7 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
             OffenderInfo = "Modelová osoba " + Guid.NewGuid().ToString("N")[..4],
             ShredYear = now.Year + 5,
+            OffenseKind = kind,
             Status = status,
             CreatedById = owner.Id,
             CreatedAt = now,

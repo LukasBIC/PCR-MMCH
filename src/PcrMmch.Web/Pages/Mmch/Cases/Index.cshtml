@@ -22,6 +22,14 @@
                     <option value="@f.Value" selected="@(f.Value == Model.Stav)">@f.Label</option>
                 }
             </select>
+            <label class="sr-only" for="druh">Druh přestupku</label>
+            <select id="druh" name="druh" class="filter">
+                <option value="" selected="@(Model.Druh is null or "")">Všechny druhy</option>
+                @foreach (var k in new[] { OffenseKind.Traffic, OffenseKind.General, OffenseKind.Unspecified })
+                {
+                    <option value="@CaseDisplay.KindSlug(k)" selected="@(CaseDisplay.KindSlug(k) == Model.Druh)">@CaseDisplay.KindLabel(k)</option>
+                }
+            </select>
             <button type="submit" class="btn btn-secondary">Filtrovat</button>
         </form>
         <partial name="_MmchCaseTable" model="Model.Cases" />

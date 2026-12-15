@@ -8,8 +8,9 @@ namespace PcrMmch.Web.Services.Handovers;
 /// <summary>
 /// Neměnný snímek předaných údajů v okamžiku odeslání (ukládá se jako jsonb a z něj se generuje PDF).
 /// Verze schématu umožní budoucí změny bez reinterpretace starých snímků.
-/// Schéma 2 (v0.7): profil předávajícího, účel a právní základ, odkaz na detail (QR) a údaje o záznamech.
-/// Nová pole jsou volitelná – snímky schématu 1 se čtou beze změny (hodnoty null) a jejich PDF se nepřegenerovává.
+/// Schéma 2 (v0.7): profil předávajícího, účel a právní základ, odkaz na detail (QR), údaje o záznamech
+/// a druh přestupku. Nová pole jsou volitelná – snímky schématu 1 se čtou beze změny (hodnoty null = u druhu Neurčeno)
+/// a jejich PDF se nepřegenerovává.
 /// </summary>
 public record HandoverSnapshot(
     int Schema,
@@ -41,7 +42,8 @@ public record HandoverSnapshot(
 public record SnapshotParty(string Name, string ShortName);
 public record SnapshotUser(Guid Id, string UserName, string FullName,
     string? Unit = null, string? ServiceNumber = null, string? Phone = null, string? Email = null);
-public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt);
+public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.OffenseKind>))] Domain.OffenseKind? OffenseKind = null);
 public record SnapshotAttachment(Guid Id, string OriginalFileName, long SizeBytes, string Sha256, string ContentType, DateTimeOffset UploadedAt,
     double? DurationSeconds = null, bool DurationManual = false, DateTimeOffset? RecordedAt = null,
     string? RecordingSource = null, string? Note = null);

@@ -30,6 +30,14 @@ public class UserInput
 
     public UserProfile Profile => new(Unit, ServiceNumber, Phone);
 
+    /// <summary>Skupina MMCH „Dopravní přestupky“ (jen pro roli MMCH).</summary>
+    public bool GroupTraffic { get; set; }
+    /// <summary>Skupina MMCH „Obecné přestupky“ (jen pro roli MMCH).</summary>
+    public bool GroupGeneral { get; set; }
+
+    public Domain.MmchGroups Groups =>
+        (GroupTraffic ? Domain.MmchGroups.Traffic : 0) | (GroupGeneral ? Domain.MmchGroups.General : 0);
+
     [Required(ErrorMessage = "Zvolte roli.")]
     [Display(Name = "Role")]
     public string Role { get; set; } = Domain.Roles.Pcr;

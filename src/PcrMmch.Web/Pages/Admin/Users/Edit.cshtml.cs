@@ -25,6 +25,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, UserAdminSer
         {
             FullName = AppUser.FullName, Email = AppUser.Email,
             Unit = AppUser.Unit, ServiceNumber = AppUser.ServiceNumber, Phone = AppUser.PhoneNumber,
+            GroupTraffic = AppUser.MmchGroups.HasFlag(MmchGroups.Traffic), GroupGeneral = AppUser.MmchGroups.HasFlag(MmchGroups.General),
             Role = (await users.GetRolesAsync(AppUser)).FirstOrDefault() ?? Roles.Pcr,
         };
         IsActive = AppUser.IsActive;
@@ -35,7 +36,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, UserAdminSer
     {
         if (!ModelState.IsValid)
             return await LoadAsync(id) ? Page() : NotFound();
-        var r = await service.UpdateAsync(User, id, Input.FullName, Input.Email, Input.Role, IsActive, Input.Profile);
+        var r = await service.UpdateAsync(User, id, Input.FullName, Input.Email, Input.Role, IsActive, Input.Profile, Input.Groups);
         if (!r.Ok)
         {
             ModelState.AddModelError("", r.Error!);
