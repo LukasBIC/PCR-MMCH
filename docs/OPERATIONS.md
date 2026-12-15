@@ -87,10 +87,31 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   zástupný text). Po změně adresy aplikace dostanou novou adresu i avíza, která čekají nebo se zařadí znovu –
   včetně avíz uložených verzí ≤ 0.5.0, kde byl odkaz v textu přímo (řádek s odkazem se při odeslání nahradí).
 
+## Předávací protokol a potvrzení o převzetí
+
+- **Předávací protokol** (PDF) vzniká při odeslání ze snímku předání. Od verze 0.7.0 je snímek ve **schématu 2**:
+  navíc profil předávajícího (útvar, služební číslo, telefon, e-mail – vyplňuje administrátor v kartě uživatele),
+  sekce „Účel a právní základ“ (`PROTOCOL_PURPOSE`), odkaz na detail pro QR kód (z `APP_PUBLIC_URL`) a volitelné
+  údaje o záznamech (čas pořízení, místo/zdroj, poznámka, délka). Snímky a protokoly vytvořené dřívějšími verzemi
+  zůstávají beze změny (schéma 1 se čte dál, PDF se nikdy nepřegenerovává).
+- Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“ a vpravo **QR kód** s číslem
+  předání a odkazem na detail (detail otevře jen přihlášený pracovník MMCH). Časy jsou uvedeny jako SEČ/SELČ,
+  SHA-256 ve skupinách po 8 znacích, „Počet stran“ a „Přílohy“ jsou v údajích o předání.
+- Délka videa se zjišťuje z hlavičky souboru (MP4/MOV `mvhd`, AVI `avih`, MKV `Info/Duration`) vlastním kódem,
+  bez ffprobe/FFmpeg (licence GPL u sestavení v Debianu, zbytečně velký image). Když ji ze souboru zjistit nelze,
+  PČR ji může zadat ručně (v protokolu „zadáno ručně“).
+- **Potvrzení o převzetí** (PDF) vznikne jednou při převzetí MMCH: číslo předání, ČJ, kdo a kdy převzal, číslo
+  eSPIS (lze zadat přímo při převzetí) a SHA-256 předávacího protokolu. Neobsahuje údaje o přestupci. Stahuje ho
+  MMCH i PČR (při `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT=true`), stažení se audituje (`receipt.downloaded`), vznik
+  také (`receipt.created`). Soubor je v `receipts/`, jen pro čtení; jeho SHA-256 a čas vzniku nelze v databázi
+  změnit (trigger). Kontrolu provádí i `verify-storage`.
+- Oba dokumenty mají vpravo dole vyhrazené místo pro viditelnou elektronickou pečeť (připojení pečeti zatím není
+  implementováno). Ukázky se syntetickými daty: `docs/ukazky/`.
+
 ## Kontrola úložiště
 
 ```bash
-dc run --rm app verify-storage          # existence, velikost a SHA-256 všech videí a protokolů, osiřelé soubory
+dc run --rm app verify-storage          # existence, velikost a SHA-256 všech videí, protokolů a potvrzení, osiřelé soubory
 dc run --rm app verify-storage --quick  # bez přepočtu SHA-256 videí (rychlé)
 ```
 
@@ -109,7 +130,8 @@ Pravidlo **není schválené** (otázka 3). Ruční i automatický výmaz jsou v
   Skartační přehled, `retention-report` i kandidáti výmazu počítají s **platným** rokem (úprava MMCH, jinak PČR).
   Každá změna je v tabulce `shred_year_changes` (aplikace do ní smí jen přidávat) a v auditu
   (`case.shred_year_changed`: starý a nový rok, důvod, uživatel, čas).
-- Výmaz smaže videa, protokol a osobní údaje; ponechá ČJ, číslo předání, otisky, interní číslo eSPIS a audit.
+- Výmaz smaže videa, protokol, potvrzení o převzetí a osobní údaje (včetně místa/zdroje a poznámek k záznamům);
+  ponechá ČJ, číslo předání, otisky, interní číslo eSPIS a audit.
 - Výmaz nemaže zálohy – viz docs/BACKUP_RESTORE.md.
 
 ## Aktualizace aplikace

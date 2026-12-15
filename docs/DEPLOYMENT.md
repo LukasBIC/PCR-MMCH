@@ -126,6 +126,8 @@ Pod 1240 px je panel sbalený na ikony a zůstává jen logo.
 | Klíč | Význam | Výchozí |
 |---|---|---|
 | `Branding:LogoPath` (`APP_LOGO_PATH`) | soubor loga/znaku uvnitř kontejneru (SVG/PNG/WebP/JPEG); prázdné nebo neexistující = ikona aplikace | prázdné |
+| `Branding:PdfLogoPath` (`APP_PDF_LOGO_PATH`) | logo v hlavičce PDF (protokol, potvrzení o převzetí), **jen PNG/JPEG** do 2 MB | prázdné = `LogoPath`, je-li PNG/JPEG; jinak bez loga |
+| `Protocol:Purpose` (`PROTOCOL_PURPOSE`) | text sekce „Účel a právní základ“ v protokolu | předání podkladů pro řízení o přestupku dle zákona č. 250/2016 Sb. |
 | `Branding:AppTitle` | název aplikace v hlavičce | Předávání videozáznamů |
 | `Branding:SenderNameCompact` | krátký název předávající organizace v hlavičce (prázdné = `SenderName`) | Policie ČR |
 | `Branding:SenderName` | plný název předávající organizace (protokol, detail případu) | Policie České republiky |
@@ -134,6 +136,9 @@ Pod 1240 px je panel sbalený na ikony a zůstává jen logo.
 
 Logo v produkci: `install -m 0644 logo.svg "$DATA_DIR/branding/logo.svg"` a v `.env`
 `APP_LOGO_PATH=/data/branding/logo.svg`, pak `docker compose up -d` (znovuvytvoří jen kontejner aplikace).
+Pro PDF je potřeba PNG/JPEG verze (např. `logo-pdf.png`, ideálně ~300 px na výšku) a `APP_PDF_LOGO_PATH`.
+Logo i texty se do PDF vkládají při vzniku dokumentu – změna konfigurace se projeví jen u nových předání
+a převzetí, uložené protokoly a potvrzení se nepřegenerovávají.
 
 ### Upozornění v administraci a odpovídající konfigurace
 
