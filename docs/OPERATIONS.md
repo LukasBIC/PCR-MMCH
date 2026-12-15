@@ -88,6 +88,11 @@ Pravidlo **není schválené** (otázka 3). Ruční i automatický výmaz jsou v
 
 - Skartační přehled (administrace) a `dc run --rm app retention-report` ukazují kandidáty bez mazání (dry-run).
 - Pozastavení skartace u případu (s povinným důvodem) a jeho zrušení jsou auditované.
+- **Rok skartace může upravit pracovník MMCH** v detailu případu (interní evidence, povinný důvod, rok od
+  letoška do +50 let). Původní rok PČR zůstává v údajích PČR i ve snímku a protokolu předání; PČR úpravu nevidí.
+  Skartační přehled, `retention-report` i kandidáti výmazu počítají s **platným** rokem (úprava MMCH, jinak PČR).
+  Každá změna je v tabulce `shred_year_changes` (aplikace do ní smí jen přidávat) a v auditu
+  (`case.shred_year_changed`: starý a nový rok, důvod, uživatel, čas).
 - Výmaz smaže videa, protokol a osobní údaje; ponechá ČJ, číslo předání, otisky, interní číslo eSPIS a audit.
 - Výmaz nemaže zálohy – viz docs/BACKUP_RESTORE.md.
 

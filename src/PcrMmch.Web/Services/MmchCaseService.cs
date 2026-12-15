@@ -15,6 +15,7 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
 {
     public const int EspisMaxLength = 100;
     public const int NoteMaxLength = 4000;
+    public const int ShredYearReasonMaxLength = 500;
 
     public async Task<MmchResult> ReceiveAsync(ClaimsPrincipal user, Guid caseId, CancellationToken ct = default)
     {
@@ -85,6 +86,60 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return MmchResult.Ok;
+    }
+
+    /// <summary>
+    /// Změna platného roku skartace MMCH (S důvodem). Rok PČR v cases a ve snímku předání zůstává.
+    /// Stejná ochrana proti souběžné úpravě jako interní evidence (verze = UpdatedAt záznamu mmch_case_info).
+    /// Audit: starý a nový rok a důvod; uživatel a čas jsou součástí auditní události.
+    /// </summary>
+    public async Task<(MmchResult Result, string? Error)> ChangeShredYearAsync(ClaimsPrincipal user, Guid caseId, int? newYear, string? reason,
+        long expectedVersion, CancellationToken ct = default)
+    {
+        reason = Normalize(reason);
+        if (newYear is not { } year)
+            return (MmchResult.Invalid, "Zadejte nový rok skartace.");
+        if (CaseRules.ValidateShredYear(year, Infrastructure.AppTime.CurrentYear(time), CaseRules.MmchMaxYearsAhead) is { } err)
+            return (MmchResult.Invalid, err);
+        if (reason is null)
+            return (MmchResult.Invalid, "Uveďte důvod změny roku skartace.");
+        if (reason.Length > ShredYearReasonMaxLength)
+            return (MmchResult.Invalid, $"Důvod může mít nejvýše {ShredYearReasonMaxLength} znaků.");
+        if (await access.FindForMmchAsync(user, caseId, ct: ct) is null)
+            return (await DeniedAsync(caseId, "shred-year", ct), null);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
+        db.ChangeTracker.Clear();
+        var c = await db.Cases.Include(x => x.MmchInfo).Include(x => x.Handover).FirstAsync(x => x.Id == caseId, ct);
+        if (c.PurgedAt is not null)
+            return (MmchResult.Invalid, "Případ byl skartován, rok skartace nelze měnit.");
+
+        var info = c.MmchInfo;
+        if ((info?.UpdatedAt.UtcTicks ?? 0) != expectedVersion)
+            return (MmchResult.Conflict, null);
+        var old = c.EffectiveShredYear;
+        if (old == year)
+            return (MmchResult.AlreadyDone, null);
+
+        var now = time.GetUtcNow();
+        now = now.AddTicks(-(now.UtcTicks % 10)); // přesnost PostgreSQL (µs) = verze ve formuláři
+        var uid = CaseAccessService.UserId(user);
+        if (info is null)
+        {
+            info = new MmchCaseInfo { CaseId = c.Id };
+            db.MmchCaseInfos.Add(info);
+        }
+        info.ShredYearOverride = year;
+        info.UpdatedAt = now;
+        info.UpdatedById = uid;
+        db.ShredYearChanges.Add(new ShredYearChange { CaseId = c.Id, OldYear = old, NewYear = year, Reason = reason, ChangedAt = now, ChangedById = uid });
+        // cases.updated_at se záměrně nemění – PČR změnu nevidí ani nepřímo (řazení svých případů).
+        audit.Add(AuditService.Actions.ShredYearChanged, caseId: c.Id, target: c.Handover?.Number,
+            detail: $"rok skartace {old} → {year}; důvod: {reason}");
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return (MmchResult.Ok, null);
     }
 
     private async Task<MmchResult> DeniedAsync(Guid caseId, string target, CancellationToken ct)

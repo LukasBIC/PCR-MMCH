@@ -67,6 +67,33 @@ public class Case
     public List<Attachment> Attachments { get; set; } = [];
     public Handover? Handover { get; set; }
     public MmchCaseInfo? MmchInfo { get; set; }
+    public List<ShredYearChange> ShredYearChanges { get; set; } = [];
+
+    /// <summary>
+    /// Platný rok skartace: úprava MMCH, jinak rok od PČR. Jen v paměti (vyžaduje načtené MmchInfo);
+    /// v dotazech se používá <see cref="ShredYearEffective"/>.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public int EffectiveShredYear => MmchInfo?.ShredYearOverride ?? ShredYear;
+
+    /// <summary>Platný rok skartace pro dotazy EF (přeložitelné do SQL).</summary>
+    public static readonly System.Linq.Expressions.Expression<Func<Case, int>> ShredYearEffective =
+        c => c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear;
+}
+
+/// <summary>
+/// Změna roku skartace pracovníkem MMCH (historie). Údaj PČR v <see cref="Case.ShredYear"/> a ve snímku předání
+/// zůstává beze změny; platný rok je v <see cref="MmchCaseInfo.ShredYearOverride"/>.
+/// </summary>
+public class ShredYearChange
+{
+    public long Id { get; set; }
+    public Guid CaseId { get; set; }
+    public int OldYear { get; set; }
+    public int NewYear { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTimeOffset ChangedAt { get; set; }
+    public Guid ChangedById { get; set; }
 }
 
 public enum AttachmentStatus
@@ -121,6 +148,8 @@ public class MmchCaseInfo
     public Guid CaseId { get; set; }
     public string? EspisNumber { get; set; }
     public string? Note { get; set; }
+    /// <summary>Rok skartace upravený MMCH (null = platí rok od PČR). Historie změn je v <see cref="ShredYearChange"/>.</summary>
+    public int? ShredYearOverride { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid UpdatedById { get; set; }
 }

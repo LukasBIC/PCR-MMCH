@@ -85,7 +85,8 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             Total = Submitted + Received;
             // „Blíží se skartace“ = rok skartace letos nebo dříve; pravidlo výmazu zatím není schválené (jen informativně).
             var year = AppTime.CurrentYear(time);
-            ShredSoon = await visible.CountAsync(c => c.PurgedAt == null && c.ShredYear <= year);
+            ShredSoon = await visible.CountAsync(c => c.PurgedAt == null
+                && (c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear) <= year);
             StorageBytes = await visible.Where(c => c.PurgedAt == null)
                 .SelectMany(c => c.Attachments).Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
             RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(10).ToListAsync();

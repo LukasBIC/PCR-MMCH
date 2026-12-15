@@ -12,6 +12,7 @@ public static class AuditDisplay
         [A.LoginRateLimited] = "Překročen limit pokusů o přihlášení",
         [A.SessionExpired] = "Vypršení relace (absolutní limit)",
         [A.UserRoleChanged] = "Změna role uživatele",
+        [A.ShredYearChanged] = "Změna roku skartace (MMCH)",
         [A.Logout] = "Odhlášení",
         [A.PasswordChanged] = "Změna hesla",
         [A.UserCreated] = "Založení uživatele",

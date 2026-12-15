@@ -612,6 +612,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("note");
 
+                    b.Property<int?>("ShredYearOverride")
+                        .HasColumnType("integer")
+                        .HasColumnName("shred_year_override");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -622,6 +626,9 @@ namespace PcrMmch.Web.Data.Migrations
 
                     b.HasKey("CaseId")
                         .HasName("pk_mmch_case_info");
+
+                    b.HasIndex("ShredYearOverride")
+                        .HasDatabaseName("ix_mmch_case_info_shred_year_override");
 
                     b.HasIndex("UpdatedById")
                         .HasDatabaseName("ix_mmch_case_info_updated_by_id");
@@ -693,6 +700,53 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasDatabaseName("ix_outbox_emails_status_next_attempt_at");
 
                     b.ToTable("outbox_emails", (string)null);
+                });
+
+            modelBuilder.Entity("PcrMmch.Web.Domain.ShredYearChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_id");
+
+                    b.Property<int>("NewYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_year");
+
+                    b.Property<int>("OldYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("old_year");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shred_year_changes");
+
+                    b.HasIndex("ChangedById")
+                        .HasDatabaseName("ix_shred_year_changes_changed_by_id");
+
+                    b.HasIndex("CaseId", "ChangedAt")
+                        .HasDatabaseName("ix_shred_year_changes_case_id_changed_at");
+
+                    b.ToTable("shred_year_changes", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -827,6 +881,23 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasConstraintName("fk_mmch_case_info_users_updated_by_id");
                 });
 
+            modelBuilder.Entity("PcrMmch.Web.Domain.ShredYearChange", b =>
+                {
+                    b.HasOne("PcrMmch.Web.Domain.Case", null)
+                        .WithMany("ShredYearChanges")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shred_year_changes_cases_case_id");
+
+                    b.HasOne("PcrMmch.Web.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shred_year_changes_users_changed_by_id");
+                });
+
             modelBuilder.Entity("PcrMmch.Web.Domain.Case", b =>
                 {
                     b.Navigation("Attachments");
@@ -834,6 +905,8 @@ namespace PcrMmch.Web.Data.Migrations
                     b.Navigation("Handover");
 
                     b.Navigation("MmchInfo");
+
+                    b.Navigation("ShredYearChanges");
                 });
 #pragma warning restore 612, 618
         }

@@ -10,8 +10,9 @@ using PcrMmch.Web.Services.Admin;
 namespace PcrMmch.Web.Pages.Admin;
 
 /// <summary>Řádek přehledu – jen technické údaje, bez názvu případu a údajů o přestupci.</summary>
+/// <summary><paramref name="ShredYear"/> = platný rok; <paramref name="PcrShredYear"/> = původní rok PČR, pokud ho MMCH změnila.</summary>
 public record RetentionRow(Guid Id, string? HandoverNumber, string CaseNumber, int ShredYear, CaseStatus Status, bool Hold,
-    string? HoldReason, DateTimeOffset? PurgedAt, long Bytes, int Files, RetentionState State);
+    string? HoldReason, DateTimeOffset? PurgedAt, long Bytes, int Files, RetentionState State, int? PcrShredYear = null);
 
 /// <summary>Skartační přehled: dry-run kandidátů, pozastavení skartace, ruční výmaz jen při Retention:ManualPurgeEnabled.</summary>
 public class RetentionModel(AppDbContext db, RetentionService retention, IOptions<RetentionOptions> options) : PageModel
@@ -43,17 +44,23 @@ public class RetentionModel(AppDbContext db, RetentionService retention, IOption
             "vymazane" => db.Cases.Where(c => c.PurgedAt != null),
             _ => db.Cases.Where(c => c.Status != CaseStatus.Draft && c.PurgedAt == null),
         };
-        var rows = await q.OrderBy(c => c.ShredYear).ThenBy(c => c.Handover!.SubmittedAt).Take(Limit)
+        var rows = await q.OrderBy(Case.ShredYearEffective).ThenBy(c => c.Handover!.SubmittedAt).Take(Limit)
             .Select(c => new
             {
-                c.Id, Number = c.Handover != null ? c.Handover.Number : null, c.CaseNumber, c.ShredYear, c.Status, c.RetentionHold,
+                c.Id, Number = c.Handover != null ? c.Handover.Number : null, c.CaseNumber, PcrYear = c.ShredYear,
+                Override = c.MmchInfo != null ? c.MmchInfo.ShredYearOverride : null, c.Status, c.RetentionHold,
                 c.RetentionHoldReason, c.PurgedAt,
                 Bytes = c.Attachments.Where(a => a.Status == AttachmentStatus.Complete).Sum(a => (long?)a.SizeBytes) ?? 0,
                 Files = c.Attachments.Count(a => a.Status == AttachmentStatus.Complete),
             }).AsNoTracking().ToListAsync();
-        Rows = rows.Select(r => new RetentionRow(r.Id, r.Number, r.CaseNumber, r.ShredYear, r.Status, r.RetentionHold, r.RetentionHoldReason,
+        Rows = rows.Select(r => new RetentionRow(r.Id, r.Number, r.CaseNumber, r.Override ?? r.PcrYear, r.Status, r.RetentionHold, r.RetentionHoldReason,
             r.PurgedAt, r.Bytes, r.Files,
-            retention.StateOf(new Case { Status = r.Status, ShredYear = r.ShredYear, RetentionHold = r.RetentionHold, PurgedAt = r.PurgedAt }))).ToList();
+            retention.StateOf(new Case
+            {
+                Status = r.Status, ShredYear = r.PcrYear, RetentionHold = r.RetentionHold, PurgedAt = r.PurgedAt,
+                MmchInfo = r.Override is null ? null : new MmchCaseInfo { ShredYearOverride = r.Override },
+            }),
+            r.Override is null ? null : r.PcrYear)).ToList();
     }
 
     public async Task<IActionResult> OnPostHoldAsync(Guid id)

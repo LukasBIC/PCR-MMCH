@@ -49,7 +49,7 @@
                     <tr>
                         <td><strong>@(r.HandoverNumber ?? "—")</strong></td>
                         <td>@r.CaseNumber</td>
-                        <td>@r.ShredYear</td>
+                        <td>@r.ShredYear@if (r.PcrShredYear is { } orig) {<small>upraveno @b.RecipientShort · původně @orig</small>}</td>
                         <td>@r.Files<small>@AppTime.FormatSize(r.Bytes)</small></td>
                         <td><span class="tag @tag.Css">@tag.Text</span>@if (r.PurgedAt is { } p) {<small>@AppTime.Format(p)</small>}@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}<small>@(r.Status == CaseStatus.Received ? $"Převzato {b.RecipientShort}" : "Nepřevzato")</small></td>
                         <td>
