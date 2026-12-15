@@ -136,7 +136,16 @@ Pod 1240 px je panel sbalený na ikony a zůstává jen logo.
 
 Logo v produkci: `install -m 0644 logo.svg "$DATA_DIR/branding/logo.svg"` a v `.env`
 `APP_LOGO_PATH=/data/branding/logo.svg`, pak `docker compose up -d` (znovuvytvoří jen kontejner aplikace).
-Pro PDF je potřeba PNG/JPEG verze (např. `logo-pdf.png`, ideálně ~300 px na výšku) a `APP_PDF_LOGO_PATH`.
+Pro PDF je potřeba PNG/JPEG verze (např. `logo.png`, ideálně ~300 px na výšku) a `APP_PDF_LOGO_PATH`.
+Převod SVG → PNG s průhledným pozadím: `deploy/tools/svg2png.sh` v obrazu `mcr.microsoft.com/playwright`
+(Chromium headless shell, licence BSD; běží s `--network none`, nic se neinstaluje), např. jako root:
+
+```bash
+T=$(mktemp -d) && cp "$DATA_DIR/branding/logo.svg" "$T/"
+docker run --rm --network none --user 0:0 -e HOME=/tmp -v "$T":/b -v /opt/pcr-mmch/deploy/tools:/conv:ro \
+  --entrypoint sh mcr.microsoft.com/playwright:v1.57.0-noble /conv/svg2png.sh /b/logo.svg /b/logo.png 300
+install -m 0644 "$T/logo.png" "$DATA_DIR/branding/logo.png" && rm -rf "$T"
+```
 Logo i texty se do PDF vkládají při vzniku dokumentu – změna konfigurace se projeví jen u nových předání
 a převzetí, uložené protokoly a potvrzení se nepřegenerovávají.
 
