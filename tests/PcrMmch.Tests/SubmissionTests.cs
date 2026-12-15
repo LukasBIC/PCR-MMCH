@@ -72,7 +72,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
             Assert.Contains(h.Number, text);
             Assert.Contains(c.OffenderInfo, text);
             foreach (var a in saved.Attachments)
-                Assert.Contains(PcrMmch.Web.Infrastructure.AppTime.GroupHash(a.Sha256), text); // po 8 znacích
+                Assert.Contains(a.Sha256, Pdf.Flat(text)); // tiskne se po 8 znacích a může se zalomit
             Assert.Contains($"strana 1 / {doc.NumberOfPages}", text);
         }
 

@@ -1,0 +1,226 @@
+@page
+@model PcrMmch.Web.Pages.Napoveda.IndexModel
+@{
+    ViewData["Title"] = "Nápověda";
+    var b = Model.B;
+    var h = Model.Help;
+    var s = Model.Security;
+    var role = Model.Role;
+    if (!Model.SignedIn) { Layout = "_PlainLayout"; }
+    var supportText = h.HasSupport ? "podporu (kontakt níže)" : "správce aplikace";
+}
+@if (!Model.SignedIn)
+{
+    @:<div class="help-plain">
+    <div class="help-plain-head">
+        <h1>Nápověda – @b.AppTitle</h1>
+        <a class="btn btn-secondary btn-sm" href="/Account/Login">@Icons.Get("back") Zpět na přihlášení</a>
+    </div>
+}
+<div class="page-title">
+    <div>
+        <p class="subtitle">Předávání videozáznamů mezi organizacemi @b.SenderName (@b.SenderShort) a @b.RecipientName (@b.RecipientShort).
+            @if (role is null) {<span>Po přihlášení zde najdete i postupy pro svou roli.</span>}</p>
+    </div>
+</div>
+
+<div class="card help-toc">
+    <div class="body-pad">
+        <nav aria-label="Obsah nápovědy">
+            <b>Obsah:</b>
+            <a href="#prihlaseni">Přihlášení</a>
+            @if (role == Roles.Pcr) {<a href="#pcr">Předání případu (@b.SenderShort)</a>}
+            @if (role == Roles.Mmch) {<a href="#mmch">Práce s přijatými případy (@b.RecipientShort)</a>}
+            @if (role == Roles.Admin) {<a href="#admin">Správa systému</a>}
+            <a href="#caste-dotazy">Časté dotazy</a>
+            <a href="#podpora">Kontakt na podporu</a>
+        </nav>
+        @if (Model.GuideAvailable)
+        {
+            <a class="btn btn-primary mt-13" id="navod-pdf" href="@HelpGuides.Url(role!)">@Icons.Get("download") Obrázkový návod pro vaši roli (PDF)</a>
+        }
+    </div>
+</div>
+
+<section class="card help-section" id="prihlaseni">
+    <div class="section-head"><h3>Přihlášení</h3></div>
+    <div class="body-pad">
+        <ol class="help-steps">
+            <li>Otevřete v prohlížeči adresu aplikace@(Model.PublicUrl is { } url ? ": " : ".") @if (Model.PublicUrl is { } u) {<span class="mono">@u</span>}
+                Aplikace je dostupná jen z povolené sítě (@b.NetworkLabel). Pokud prohlížeč hlásí problém s certifikátem, postupujte podle <a href="#certifikat">dotazu o certifikátu</a>.</li>
+            <li>Zadejte přihlašovací jméno a heslo, které vám předal správce aplikace, a zvolte <b>Přihlásit se</b>.</li>
+            <li>Při prvním přihlášení (a po resetu hesla) máte <b>dočasné heslo</b>. Aplikace vás hned vyzve k jeho změně:
+                zadejte dočasné heslo a dvakrát nové. Nové heslo musí mít aspoň 12 znaků, velké a malé písmeno a číslici.</li>
+            <li>Po @s.MaxFailedLogins neúspěšných pokusech se účet na @s.LockoutMinutes minut zablokuje. Odblokovat ho může i správce aplikace.</li>
+            <li>Po @s.SessionIdleMinutes minutách nečinnosti a nejpozději po @s.SessionAbsoluteHours hodinách od přihlášení budete odhlášeni.
+                Rozpracovaná data uložená tlačítkem se neztratí. Po skončení práce se odhlaste ikonou vpravo nahoře.</li>
+        </ol>
+        <p class="muted">Každé přihlášení, i neúspěšné, se zaznamenává do auditu. Heslo nikomu nesdělujte, správce ho nikdy nepotřebuje znát.</p>
+    </div>
+</section>
+
+@if (role == Roles.Pcr)
+{
+<section class="card help-section" id="pcr">
+    <div class="section-head"><h3>Předání případu (@b.SenderShort)</h3></div>
+    <div class="body-pad">
+        <p>Nový případ založíte v menu <b>Nové předání</b>. Průvodce má tři kroky; rozpracovaný případ se ukládá průběžně a můžete se k němu vrátit
+            z <b>Přehledu případů</b>.
+            @(Model.Access.PcrVisibilityIsOrganization ? $"Vidíte rozpracované případy všech uživatelů {b.SenderShort}." : "Vidíte jen případy, které jste sami založili.")</p>
+        <h4>Krok 1 – Údaje o případu</h4>
+        <ol class="help-steps">
+            <li>Zvolte <b>Druh přestupku</b>: <b>Dopravní</b>, nebo <b>Obecný</b>. Volba je povinná a nic není předvybráno.
+                Podle druhu případ uvidí příslušná skupina pracovníků @b.RecipientShort. Po odeslání druh nezměníte.</li>
+            <li>Vyplňte číslo jednací (ČJ), rok skartace, název případu a údaje o přestupci. Popis je volitelný.</li>
+            <li>Zvolte <b>Uložit a pokračovat na videozáznamy</b>.</li>
+        </ol>
+        <h4>Krok 2 – Videozáznamy</h4>
+        <ol class="help-steps">
+            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.Storage.MaxFileSizeMb),
+                všechny soubory případu dohromady @IndexModel.Size(Model.Storage.MaxCaseSizeMb).</li>
+            <li>Během nahrávání nechte stránku otevřenou a sledujte průběh. Přerušené nahrávání se označí jako neúspěšné; soubor odeberte a nahrajte znovu.</li>
+            <li>U každého videa můžete rozbalit <b>Údaje o záznamu (volitelné)</b> a doplnit <b>datum a čas pořízení</b>, <b>zdroj záznamu</b>
+                (např. kamera, místo) a <b>poznámku</b>. Délku videa aplikace zjistí sama; když to u některého formátu nejde, můžete ji zadat ručně
+                (např. 4:05 nebo 1:02:03). Údaje jdou do předávacího protokolu.</li>
+            <li>Zvolte <b>Pokračovat na rekapitulaci</b>.</li>
+        </ol>
+        <h4>Krok 3 – Kontrola a odeslání</h4>
+        <ol class="help-steps">
+            <li>Zkontrolujte údaje, druh přestupku a seznam videí. Odeslat lze, až jsou všechna videa nahraná.</li>
+            <li>Zvolte <b>Odeslat na @b.RecipientShort</b>. Vznikne předávací protokol (PDF) s číslem předání a kontrolními součty SHA-256
+                a @b.RecipientShort dostane e-mailové avízo (bez údajů o přestupci a bez videí).</li>
+        </ol>
+        <h4>Profil předávajícího</h4>
+        <p>V protokolu se u předávajícího uvádí jméno, <b>útvar</b>, <b>služební číslo</b>, <b>telefon</b> a e-mail. Tyto údaje vyplňuje správce aplikace
+            v kartě vašeho účtu; při odeslání se zkopírují do neměnného snímku předání. Pokud jsou neúplné nebo se změnily, požádejte o opravu @supportText
+            ještě před odesláním.</p>
+        <h4>Po odeslání</h4>
+        <p>Odeslaný případ je zamčený – údaje, druh přestupku ani videa už nezměníte.
+            @if (Model.Access.PcrCanViewAfterSubmit) {<span>V <b>Historii předání</b> vidíte jeho údaje, stav převzetí a protokol ke stažení; videa po odeslání přehrát ani stáhnout nelze.</span>}
+            else {<span>Odeslané případy už v aplikaci neuvidíte; uschovejte si číslo předání.</span>}
+            Chybu v odeslaném případu řešte s @b.RecipientShort mimo aplikaci.</p>
+    </div>
+</section>
+}
+
+@if (role == Roles.Mmch)
+{
+<section class="card help-section" id="mmch">
+    <div class="section-head"><h3>Práce s přijatými případy (@b.RecipientShort)</h3></div>
+    <div class="body-pad">
+        <h4>Skupiny a druh přestupku</h4>
+        <p>Každý případ má druh přestupku: <span class="tag blue">Dopravní</span> <span class="tag green">Obecný</span>, u starších případů
+            <span class="tag amber">Neurčeno</span>. Vidíte jen případy druhu svých skupin (<b>Dopravní přestupky</b>, <b>Obecné přestupky</b>);
+            případy „Neurčeno“ vidí obě skupiny. Skupiny přiřazuje správce aplikace – bez skupiny nevidíte žádný případ a na přehledu
+            se zobrazí upozornění. Odkaz na případ cizího druhu skončí chybou „nenalezeno“.</p>
+        <h4>Přehled a seznam</h4>
+        <ol class="help-steps">
+            <li><b>Přehled @b.RecipientShort</b> ukazuje počty nepřevzatých a převzatých případů, počty podle druhu (kliknutím se otevře seznam s filtrem)
+                a poslední předané případy.</li>
+            <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku a filtrujete podle stavu a druhu.</li>
+            <li>Kliknutím na řádek otevřete detail případu.</li>
+        </ol>
+        <h4>Detail, videa a převzetí</h4>
+        <ol class="help-steps">
+            <li>V detailu jsou údaje od @b.SenderShort, druh přestupku a odkazy na <b>Předávací protokol PDF</b>.</li>
+            <li>Na záložce <b>Videozáznamy</b> video přehrajete (MP4, MOV) nebo stáhnete. Kontrolní součet SHA-256 v protokolu ověří,
+                že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
+            <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Vznikne <b>Potvrzení o převzetí (PDF)</b>
+                s časem, jménem přebírajícího a kontrolními součty; najdete ho v detailu případu.</li>
+        </ol>
+        <h4>Interní evidence @b.RecipientShort</h4>
+        <ol class="help-steps">
+            <li>Číslo <b>eSPIS</b> a <b>poznámka</b> jsou jen pro @b.RecipientShort; @b.SenderShort je nevidí. Uložíte je tlačítkem <b>Uložit interní údaje</b>.</li>
+            <li><b>Rok skartace</b> lze změnit s povinným důvodem; údaj @b.SenderShort v protokolu zůstává a změna se zapíše do historie.</li>
+            <li><b>Druh přestupku</b>: případ „Neurčeno“ může zařadit kdokoli z @b.RecipientShort. Opravit dopravní ↔ obecný smí jen člen skupiny,
+                kam případ právě patří, s povinným důvodem. Případ tím přejde do druhé skupiny – pokud v ní nejste, přestanete ho vidět.
+                Údaj @b.SenderShort v protokolu zůstává, změna je v historii případu.</li>
+        </ol>
+        <p class="muted">Současnou práci dvou lidí na stejném případu aplikace pozná: pokud mezitím údaje změnil někdo jiný, uložení se odmítne a stránka ukáže aktuální stav.</p>
+    </div>
+</section>
+}
+
+@if (role == Roles.Admin)
+{
+<section class="card help-section" id="admin">
+    <div class="section-head"><h3>Správa systému</h3></div>
+    <div class="body-pad">
+        <p>Administrátor spravuje účty a provoz, ale <b>nemá přístup k obsahu případů</b> (údaje o přestupci, videa, protokoly).</p>
+        <h4>Uživatelé a role</h4>
+        <ol class="help-steps">
+            <li><b>Uživatelé a role → Nový uživatel</b>: přihlašovací jméno, celé jméno, e-mail a role (@b.SenderShort, @b.RecipientShort, administrátor).</li>
+            <li>U uživatelů @b.SenderShort vyplňte <b>profil předávajícího</b> (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu.</li>
+            <li>U uživatelů @b.RecipientShort zaškrtněte <b>skupiny</b> Dopravní přestupky / Obecné přestupky (i obě). Bez skupiny uživatel nevidí žádný případ.
+                Změna skupin uživatele do minuty odhlásí.</li>
+            <li>Po uložení se jednou zobrazí <b>dočasné heslo</b>. Předejte ho uživateli bezpečnou cestou; při prvním přihlášení si ho musí změnit.</li>
+            <li>V kartě uživatele lze <b>resetovat heslo</b>, <b>odblokovat</b> účet a účet <b>deaktivovat</b> (odcházející pracovník – účty se nemažou).</li>
+        </ol>
+        <p>Založení účtu, reset hesla a změna role nebo skupin jsou <b>bezpečnostně významné změny</b>: odejde o nich avízo bezpečnostním příjemcům
+            a zobrazí se na přehledu správy systému.</p>
+        <h4>Audit, skartace a avíza</h4>
+        <ol class="help-steps">
+            <li><b>Auditní log</b>: filtrování podle operace, uživatele, objektu a data; export do CSV (s druhem přestupku) a tisková verze.</li>
+            <li><b>Skartační přehled</b>: kandidáti výmazu podle roku skartace (jen náhled, počty podle druhu), pozastavení skartace u případu s důvodem.
+                Výmaz je v konfiguraci vypnutý, dokud není schválené pravidlo.</li>
+            <li><b>Fronta avíz</b>: stav e-mailových avíz, příjemci podle druhu přestupku a opakování selhaných zpráv tlačítkem <b>Zkusit znovu</b>.</li>
+        </ol>
+    </div>
+</section>
+}
+
+<section class="card help-section" id="caste-dotazy">
+    <div class="section-head"><h3>Časté dotazy</h3></div>
+    <div class="body-pad help-faq">
+        <h4 id="certifikat">Prohlížeč hlásí, že připojení není zabezpečené (certifikát)</h4>
+        <p>Aplikace používá certifikát vydaný @(string.IsNullOrWhiteSpace(h.RootCaName) ? "interní certifikační autoritou" : $"certifikační autoritou „{h.RootCaName}“").
+            Počítač musí důvěřovat její <b>kořenové CA</b>. Na spravovaných počítačích ji obvykle nastaví IT centrálně; jinak:</p>
+        <ol class="help-steps">
+            <li>Získejte soubor certifikátu kořenové CA (.crt/.cer)@if (h.SafeRootCaUrl is { } ca) {<span>: <a href="@ca" rel="noopener">stáhnout certifikát kořenové CA</a></span>} else {<span> od @supportText</span>}.</li>
+            @if (!string.IsNullOrWhiteSpace(h.RootCaFingerprint))
+            {
+                <li>Ověřte otisk (SHA-256) – ve vlastnostech certifikátu, záložka Podrobnosti: <span class="mono wrap" id="ca-otisk">@h.RootCaFingerprint</span>. Pokud nesouhlasí, certifikát neinstalujte.</li>
+            }
+            <li><b>Windows (Edge, Chrome):</b> poklepejte na soubor → <b>Nainstalovat certifikát</b> → umístění <b>Místní počítač</b> (vyžaduje oprávnění správce)
+                nebo <b>Aktuální uživatel</b> → <b>Všechny certifikáty umístit v následujícím úložišti</b> → <b>Důvěryhodné kořenové certifikační autority</b> → Dokončit.</li>
+            <li><b>Firefox:</b> Nastavení → Soukromí a zabezpečení → Certifikáty → <b>Zobrazit certifikáty</b> → Autority → <b>Importovat</b> →
+                zaškrtnout „Důvěřovat této CA pro identifikaci webových stránek“.</li>
+            <li>Zavřete a znovu otevřete prohlížeč. Varování o certifikátu nikdy neobcházejte tlačítkem „Pokračovat“ – mohli byste se připojit k podvržené stránce.</li>
+        </ol>
+        <h4>Zapomněl(a) jsem heslo</h4>
+        <p>Samoobslužná obnova hesla není. Kontaktujte @supportText; správce aplikace vám heslo resetuje a předá nové dočasné heslo, které si při přihlášení změníte.
+            Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>
+        <h4>Jaké soubory a jak velké lze nahrát?</h4>
+        <p>Formáty @Model.Extensions. Nejvýše @IndexModel.Size(Model.Storage.MaxFileSizeMb) na jeden soubor a @IndexModel.Size(Model.Storage.MaxCaseSizeMb) na případ.
+            Aplikace kontroluje skutečný obsah souboru, nejen příponu. V prohlížeči lze přehrát MP4 a MOV; ostatní formáty si @b.RecipientShort stáhne.</p>
+        <h4>Proč jsem byl(a) odhlášen(a)?</h4>
+        <p>Po @s.SessionIdleMinutes minutách nečinnosti, po @s.SessionAbsoluteHours hodinách od přihlášení, nebo když správce změnil váš účet (role, skupiny, heslo). Přihlaste se znovu.</p>
+        <h4>Proč nevidím případ, na který mám odkaz?</h4>
+        <p>Případ buď neexistuje, nebo k němu nemáte oprávnění (jiná organizace, jiný druh přestupku, rozpracovaný případ jiného uživatele). Aplikace v obou případech
+            odpoví stejně – „nenalezeno“. Pokud si myslíte, že oprávnění mít máte, kontaktujte @supportText.</p>
+    </div>
+</section>
+
+<section class="card help-section" id="podpora">
+    <div class="section-head"><h3>Kontakt na podporu</h3></div>
+    <div class="body-pad">
+        @if (h.HasSupport)
+        {
+            <div class="kv kv-left">
+                @if (!string.IsNullOrWhiteSpace(h.SupportName)) {<span>Podpora</span><b>@h.SupportName</b>}
+                @if (!string.IsNullOrWhiteSpace(h.SupportEmail)) {<span>E-mail</span><b><a href="mailto:@h.SupportEmail">@h.SupportEmail</a></b>}
+                @if (!string.IsNullOrWhiteSpace(h.SupportPhone)) {<span>Telefon</span><b>@h.SupportPhone</b>}
+                @if (!string.IsNullOrWhiteSpace(h.SupportHours)) {<span>Dostupnost</span><b>@h.SupportHours</b>}
+            </div>
+        }
+        else
+        {
+            <p>Kontakt na podporu zatím není nastaven. Obraťte se na správce aplikace ve své organizaci.</p>
+        }
+        <p class="muted mt-13">Do e-mailu ani telefonu nesdělujte hesla ani údaje o přestupcích; stačí číslo předání. Aplikace: @AppVersion.Display.</p>
+    </div>
+</section>
+@if (!Model.SignedIn)
+{
+    @:</div>
+}

@@ -386,21 +386,23 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         var pdf = await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey));
         using var doc = PdfDocument.Open(pdf);
         var text = string.Join("\n", doc.GetPages().Select(p => p.Text));
-        Assert.Contains("Policie ČR → Magistrát města Chomutova", text);
-        Assert.Contains("Účel a právní základ", text);
-        Assert.Contains("zákona č. 250/2016 Sb.", text);
+        Assert.Contains(Pdf.Flat("Policie ČR → Magistrát města Chomutova"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("Účel a právní základ"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("zákona č. 250/2016 Sb."), Pdf.Flat(text));
         foreach (var v in new[] { "Syntetické obvodní oddělení", "SYN-123456", "+420 000 000 111", "policista@example.invalid" })
-            Assert.Contains(v, text);
-        Assert.Contains($"Datum a čas odeslání{AppTime.FormatWithZone(h.SubmittedAt)}", text.Replace("\n", ""));
-        Assert.Contains("délka 4:05", text);
-        Assert.Contains("délka 1:02:03 (zadáno ručně)", text);
-        Assert.Contains("1. 7. 2026 · 10:30:00 SELČ", text);
-        Assert.Contains("Syntetická kamera, křižovatka A", text);
-        Assert.Contains("Poznámka: Syntetická poznámka", text);
-        Assert.Contains(AppTime.GroupHash(auto.Sha256), text);
-        Assert.Contains($"Počet stran{doc.NumberOfPages}", text.Replace("\n", ""));
-        Assert.Contains("Přílohy2 videozáznamy", text.Replace("\n", ""));
-        Assert.Contains(ProtocolPdf.SealLabel, text);
+            Assert.Contains(Pdf.Flat(v), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat($"Odesláno{AppTime.FormatWithZone(h.SubmittedAt)}"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("4:05"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("1:02:03 (ručně)"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("1. 7. 2026"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("10:30 SELČ"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("Zdroj: Syntetická kamera, křižovatka A"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("Poznámka: Syntetická poznámka"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat(AppTime.GroupHash(auto.Sha256)), Pdf.Flat(text));
+        Assert.Equal(1, doc.NumberOfPages);                                   // běžný případ na jedné A4
+        Assert.DoesNotContain(Pdf.Flat("Počet stran"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("Přílohy2 videozáznamy"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat(ProtocolPdf.SealLabel), Pdf.Flat(text));
 
         // Logo (syntetický PNG) na první straně a QR kód s číslem předání a odkazem na detail.
         var page1 = doc.GetPage(1);
@@ -437,18 +439,19 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Equal(h.ReceiptSha256, Convert.ToHexStringLower(SHA256.HashData(pdf)));
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.GroupRead, File.GetUnixFileMode(path));
         var text = Text(pdf).Replace("\n", "");
-        Assert.Contains("Potvrzení o převzetí videozáznamů", text);
-        Assert.Contains(h.Number, text);
-        Assert.Contains($"Převzal{mmchUser.FullName} ({mmchUser.UserName})", text);
-        Assert.Contains($"Datum a čas převzetí{AppTime.FormatWithZone(saved.ReceivedAt)}", text);
-        Assert.Contains("Číslo eSPISESPIS-SYNT-0042", text);
-        Assert.Contains($"SHA-256 předávacího protokolu:{AppTime.GroupHash(h.ProtocolSha256)}", text);
-        Assert.Contains(c.CaseNumber, text);
-        Assert.Contains(ProtocolPdf.SealLabel, text);
-        Assert.DoesNotContain(c.OffenderInfo, text); // potvrzení dostává i PČR – bez údajů o přestupci
-        Assert.DoesNotContain(c.Title, text);
+        Assert.Contains(Pdf.Flat("Potvrzení o převzetí videozáznamů"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat(h.Number), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat($"Převzal{mmchUser.FullName} ({mmchUser.UserName})"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat($"Převzato{AppTime.FormatWithZone(saved.ReceivedAt)}"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat("Číslo eSPISESPIS-SYNT-0042"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat($"SHA-256 protokolu{AppTime.GroupHash(h.ProtocolSha256)}"), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat(c.CaseNumber), Pdf.Flat(text));
+        Assert.Contains(Pdf.Flat(ProtocolPdf.SealLabel), Pdf.Flat(text));
+        Assert.DoesNotContain(Pdf.Flat(c.OffenderInfo), Pdf.Flat(text)); // potvrzení dostává i PČR – bez údajů o přestupci
+        Assert.DoesNotContain(Pdf.Flat(c.Title), Pdf.Flat(text));
         using (var doc = PdfDocument.Open(pdf))
-            Assert.Contains($"Počet stran{doc.NumberOfPages}", text);
+            Assert.Equal(1, doc.NumberOfPages);
+        Assert.DoesNotContain("Počet stran", text);                          // jen u vícestránkového
 
         // Stažení: MMCH i PČR (stejné bajty), audit; odkaz v detailu.
         Assert.Contains("handler=Receipt", await mmch.GetStringAsync(detail));
@@ -491,6 +494,39 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         {
             await using var cmd = new NpgsqlCommand(sql, conn);
             await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Ulozeny_protokol_starsi_verze_se_pri_stazeni_nepregeneruje()
+    {
+        var (_, pcr, c) = await PcrWithProfileAsync();
+        Assert.Equal(HttpStatusCode.Created, (await pcr.UploadAsync(c.Id, "kamera.mp4", SyntheticMedia.Mp4(5))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await pcr.SubmitAsync(c.Id)).StatusCode);
+        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
+
+        // Stahuje se přesně soubor uložený při odeslání (i když ho dnešní verze sází jinak) – nikdy se nesází znovu.
+        var path = Path.Combine(app.StorageRoot, h.ProtocolStorageKey);
+        var stored = await File.ReadAllBytesAsync(path);
+        var mmch = await app.LoggedInAsync(await app.CreateUserAsync($"mmch.{Guid.NewGuid():N}"[..20], Roles.Mmch));
+        Assert.Equal(stored, await mmch.GetByteArrayAsync($"/Mmch/Cases/{c.Id}?handler=Protocol"));
+        Assert.Equal(stored, await pcr.GetByteArrayAsync($"/Pcr/Cases/{c.Id}?handler=Protocol"));
+        var rerendered = ProtocolPdf.Render(HandoverSnapshot.FromJson(h.SnapshotJson), new BrandingOptions(), "verze 9.9.9");
+        Assert.NotEqual(stored, rerendered);
+
+        // Poškozený nebo podvržený soubor se odmítne (kontrola SHA-256), náhradní protokol se nevygeneruje.
+        var mode = File.GetUnixFileMode(path);
+        File.SetUnixFileMode(path, mode | UnixFileMode.UserWrite);
+        await File.WriteAllBytesAsync(path, rerendered);
+        try
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, (await mmch.GetAsync($"/Mmch/Cases/{c.Id}?handler=Protocol")).StatusCode);
+            Assert.Equal(rerendered, await File.ReadAllBytesAsync(path));
+        }
+        finally
+        {
+            await File.WriteAllBytesAsync(path, stored);
+            File.SetUnixFileMode(path, mode);
         }
     }
 

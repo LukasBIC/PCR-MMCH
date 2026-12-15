@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Generátor návodů: místní přepsání vzhledu
+deploy/tools/navody/navody.env

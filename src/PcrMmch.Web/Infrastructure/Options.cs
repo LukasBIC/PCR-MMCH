@@ -57,6 +57,37 @@ public class BrandColors
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
 }
 
+/// <summary>
+/// Nápověda (/Napoveda): kontakt na podporu, údaje o kořenové certifikační autoritě a umístění PDF návodů.
+/// Vše je volitelné – co není nastavené, nápověda vynechá nebo odkáže na správce.
+/// </summary>
+public class HelpOptions
+{
+    public const string Section = "Help";
+    public string? SupportName { get; set; }
+    public string? SupportEmail { get; set; }
+    public string? SupportPhone { get; set; }
+    /// <summary>Např. „Po–Pá 7:30–15:30“.</summary>
+    public string? SupportHours { get; set; }
+    /// <summary>Název kořenové certifikační autority, kterou musí klienti důvěřovat (interní PKI).</summary>
+    public string? RootCaName { get; set; }
+    /// <summary>Odkaz ke stažení certifikátu kořenové CA (jen http/https), např. na intranetu.</summary>
+    public string? RootCaUrl { get; set; }
+    /// <summary>Otisk SHA-256 certifikátu kořenové CA pro ověření před importem.</summary>
+    public string? RootCaFingerprint { get; set; }
+    /// <summary>
+    /// Adresář s PDF návody (navod-pcr.pdf, navod-mmch.pdf, navod-admin.pdf). Prázdné = návody přibalené v image
+    /// (Help/ vedle aplikace). Pro jiné město lze návody přegenerovat a uložit např. do /data/napoveda.
+    /// </summary>
+    public string? GuidesPath { get; set; }
+
+    public bool HasSupport => !string.IsNullOrWhiteSpace(SupportName) || !string.IsNullOrWhiteSpace(SupportEmail) || !string.IsNullOrWhiteSpace(SupportPhone);
+
+    /// <summary>Odkaz na certifikát CA jen jako absolutní http(s) adresa – jinak se nezobrazí.</summary>
+    public string? SafeRootCaUrl =>
+        Uri.TryCreate(RootCaUrl?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) ? u.ToString() : null;
+}
+
 public class StorageOptions
 {
     public const string Section = "Storage";
@@ -68,7 +99,30 @@ public class StorageOptions
     public long MaxCaseSizeMb { get; set; } = 16384;
     /// <summary>Minimální volné místo, které musí po nahrání zůstat (MB).</summary>
     public long MinFreeSpaceMb { get; set; } = 5120;
-    public string[] AllowedExtensions { get; set; } = [".mp4", ".mov", ".avi", ".mkv"];
+    /// <summary>Formáty, které aplikace umí ověřit podle obsahu (magické bajty).</summary>
+    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv"];
+
+    /// <summary>
+    /// Seznam z konfigurace (Storage:AllowedExtensions:0, :1, …). Je to samostatná vlastnost bez výchozí hodnoty:
+    /// ConfigurationBinder by prvky z konfigurace k poli s výchozí hodnotou připojil místo náhrady.
+    /// </summary>
+    [Microsoft.Extensions.Configuration.ConfigurationKeyName("AllowedExtensions")]
+    public string[]? ConfiguredExtensions { get; set; }
+
+    /// <summary>Povolené přípony: seznam z konfigurace výchozí nahrazuje (normalizovaný: malá písmena, s tečkou, bez duplicit).</summary>
+    public string[] AllowedExtensions =>
+        Normalize(ConfiguredExtensions) is { Length: > 0 } configured ? configured : SupportedExtensions;
+
+    /// <summary>Nastavené přípony, které aplikace neumí ověřit podle obsahu (start s nimi selže).</summary>
+    public string[] UnsupportedExtensions =>
+        Normalize(ConfiguredExtensions).Except(SupportedExtensions).ToArray();
+
+    private static string[] Normalize(string[]? list) => (list ?? [])
+        .Select(e => e.Trim().ToLowerInvariant())
+        .Where(e => e.Length > 0)
+        .Select(e => e.StartsWith('.') ? e : "." + e)
+        .Distinct()
+        .ToArray();
     /// <summary>Nedokončené uploady starší než tento počet hodin se uklízí.</summary>
     public int StaleUploadHours { get; set; } = 24;
 

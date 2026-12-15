@@ -97,6 +97,7 @@
                 <h1>@pageTitle</h1>
             </div>
             <div class="topright">
+                <a class="btn btn-sm btn-icon help-link" id="napoveda-ikona" href="/Napoveda@(role is not null && !mustChange ? "#" + HelpGuides.Slugs[role] : "")" title="Nápověda">@Icons.Get("help")<span class="sr-only">Nápověda</span></a>
                 <div class="user">
                     <div class="avatar" aria-hidden="true">@initials</div>
                     <span><b>@userTitle</b><small>@userSub</small></span>

@@ -1,5 +1,8 @@
 # Zálohování a obnova
 
+> **Oddělení produkce:** po přechodu podle docs/ODDELENI_PRODUKCE.md běží produkce z `/opt/pcr-mmch-prod/deploy`
+> (klon na tagu, `.env` tam). V příkazech níže pak místo `/opt/pcr-mmch/deploy` platí `/opt/pcr-mmch-prod/deploy`.
+
 Cíl záloh mimo server a požadovaná doba obnovy (RTO/RPO) **nejsou stanoveny** (otázka 7). Tento dokument
 popisuje místní zálohu na serveru a postup obnovy; kopie mimo server je nutné doplnit.
 
