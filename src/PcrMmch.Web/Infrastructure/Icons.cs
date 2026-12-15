@@ -25,6 +25,7 @@ public static class Icons
         ["lock"] = """<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>""",
         ["play"] = """<circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4V8Z"/>""",
         ["mail"] = """<rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 7 9 7 9-7"/>""",
+        ["help"] = """<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>""",
         ["info"] = """<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/>""",
         ["arrow"] = """<path d="M5 12h14m-7-7 7 7-7 7"/>""",
         ["back"] = """<path d="M19 12H5m7-7-7 7 7 7"/>""",

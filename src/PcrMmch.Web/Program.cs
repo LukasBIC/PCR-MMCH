@@ -26,6 +26,7 @@ builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
 builder.Services.Configure<RetentionOptions>(cfg.GetSection(RetentionOptions.Section));
 builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Section));
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
+builder.Services.Configure<HelpOptions>(cfg.GetSection(HelpOptions.Section));
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
 var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
@@ -141,6 +142,8 @@ builder.Services.AddRazorPages(o =>
         m => m.EndpointMetadata.Add(new Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute(LoginRateLimiting.Policy)));
     o.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     o.Conventions.AllowAnonymousToPage("/Error");
+    // Nápověda: část o přihlášení a časté dotazy i bez přihlášení; obsah pro role jen přihlášeným (řeší stránka).
+    o.Conventions.AllowAnonymousToPage("/Napoveda/Index");
     // Role na úrovni složek; jemnější pravidla (viditelnost, zamčení) řeší CaseAccessService.
     o.Conventions.AuthorizeFolder("/Pcr", Roles.Pcr);
     o.Conventions.AuthorizeFolder("/Mmch", Roles.Mmch);
@@ -207,6 +210,7 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapBranding();
 app.MapAttachmentEndpoints();
 app.MapMmchFileEndpoints();
+app.MapHelpGuides();
 app.MapRazorPages().WithStaticAssets();
 
 app.Run();

@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Obrázkové PDF návody (deploy/tools/navody/generate.sh) – mimo wwwroot, stahují se přes /Napoveda/Navod/{role}. -->
+    <None Include="Help/*.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Font pro PDF protokol (čeština bez systémových fontů). Licence: Resources/Fonts/LICENSE-DejaVu.txt -->
     <EmbeddedResource Include="Resources/Fonts/*.ttf" LogicalName="Fonts.%(Filename)%(Extension)" />
   </ItemGroup>

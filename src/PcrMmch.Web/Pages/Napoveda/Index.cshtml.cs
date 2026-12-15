@@ -1,0 +1,41 @@
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
+using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
+
+namespace PcrMmch.Web.Pages.Napoveda;
+
+/// <summary>
+/// Nápověda. Bez přihlášení jen přihlášení, časté dotazy a kontakt; přihlášený uživatel navíc část své role
+/// (a odkaz na PDF návod své role). Obsah je statický, názvy organizací a limity jdou z konfigurace.
+/// </summary>
+public class IndexModel(
+    IOptions<BrandingOptions> branding, IOptions<HelpOptions> help, IOptions<StorageOptions> storage,
+    IOptions<SecurityOptions> security, IOptions<AccessOptions> access, IOptions<NotificationOptions> notifications) : PageModel
+{
+    public BrandingOptions B => branding.Value;
+    public HelpOptions Help => help.Value;
+    public StorageOptions Storage => storage.Value;
+    public SecurityOptions Security => security.Value;
+    public AccessOptions Access => access.Value;
+    public string? PublicUrl => string.IsNullOrWhiteSpace(notifications.Value.PublicBaseUrl) ? null : notifications.Value.PublicBaseUrl.TrimEnd('/');
+
+    /// <summary>Role přihlášeného uživatele (null = nepřihlášený nebo s dočasným heslem – vidí jen obecnou část).</summary>
+    public string? Role { get; private set; }
+    public bool SignedIn { get; private set; }
+    public bool GuideAvailable { get; private set; }
+
+    public void OnGet()
+    {
+        SignedIn = User.Identity?.IsAuthenticated == true;
+        if (SignedIn && !User.HasClaim(AppClaims.MustChangePassword, "1"))
+            Role = Roles.All.FirstOrDefault(User.IsInRole);
+        GuideAvailable = Role is not null && HelpGuides.Find(Help, Role) is not null;
+    }
+
+    public static string Size(long mb) => mb >= 1024 && mb % 1024 == 0 ? $"{mb / 1024} GB" : $"{mb:N0} MB";
+
+    public string Extensions => string.Join(", ", Storage.AllowedExtensions.Select(e => e.TrimStart('.').ToUpperInvariant()).Distinct());
+
+    public static string RoleAnchor(string role) => HelpGuides.Slugs[role];
+}

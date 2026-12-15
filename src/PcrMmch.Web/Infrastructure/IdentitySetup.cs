@@ -64,7 +64,7 @@ public static class ForcePasswordChange
     public const string ChangePasswordPath = "/Account/ChangePassword";
 
     private static readonly string[] AllowedPrefixes =
-        [ChangePasswordPath, "/Account/Logout", "/Account/AccessDenied", "/health", "/css", "/img", "/branding", "/favicon.ico", "/Error"];
+        [ChangePasswordPath, "/Account/Logout", "/Account/AccessDenied", "/health", "/css", "/img", "/branding", "/favicon.ico", "/Error", "/Napoveda"];
 
     /// <summary>Uživatel s dočasným heslem se dostane jen na změnu hesla a odhlášení.</summary>
     public static IApplicationBuilder UseForcePasswordChange(this IApplicationBuilder app) =>

@@ -80,6 +80,14 @@ services:
       Notifications__TrafficRecipients__0: ${NOTIFY_TRAFFIC_RECIPIENTS:-}
       Notifications__GeneralRecipients__0: ${NOTIFY_GENERAL_RECIPIENTS:-}
       Notifications__SecurityRecipients__0: ${NOTIFY_SECURITY_RECIPIENTS:-}
+      Help__SupportName: ${HELP_SUPPORT_NAME:-}
+      Help__SupportEmail: ${HELP_SUPPORT_EMAIL:-}
+      Help__SupportPhone: ${HELP_SUPPORT_PHONE:-}
+      Help__SupportHours: ${HELP_SUPPORT_HOURS:-}
+      Help__RootCaName: ${HELP_ROOT_CA_NAME:-}
+      Help__RootCaUrl: ${HELP_ROOT_CA_URL:-}
+      Help__RootCaFingerprint: ${HELP_ROOT_CA_FINGERPRINT:-}
+      Help__GuidesPath: ${HELP_GUIDES_PATH:-}
       Retention__AutoPurgeEnabled: "false"
       Retention__ManualPurgeEnabled: "false"
     volumes:
