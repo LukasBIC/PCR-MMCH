@@ -73,6 +73,8 @@ services:
       Smtp__UserName: ${SMTP_USERNAME:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
       Notifications__Recipients__0: ${NOTIFY_RECIPIENTS:-}
+      Notifications__TrafficRecipients__0: ${NOTIFY_TRAFFIC_RECIPIENTS:-}
+      Notifications__GeneralRecipients__0: ${NOTIFY_GENERAL_RECIPIENTS:-}
       Notifications__SecurityRecipients__0: ${NOTIFY_SECURITY_RECIPIENTS:-}
       Retention__AutoPurgeEnabled: "false"
       Retention__ManualPurgeEnabled: "false"

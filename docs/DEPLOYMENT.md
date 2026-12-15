@@ -80,7 +80,9 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
   tak předání nezablokuje ani neztratí; služba na pozadí zprávu doručuje s opakováním
   (1, 2, 4, … minut, nejvýše 60 minut mezi pokusy, nejvýše `Notifications:MaxAttempts` pokusů, výchozí 20),
   potom ji označí jako selhanou (administrace → Fronta avíz, opakování tlačítkem „Zkusit znovu“).
-- Avízo obsahuje jen číslo předání, čas, počet souborů a odkaz (`APP_PUBLIC_URL`). Neobsahuje údaje
+- Avízo obsahuje jen číslo předání, čas, počet souborů, druh přestupku a odkaz (`APP_PUBLIC_URL`).
+- Příjemci podle druhu přestupku: `NOTIFY_TRAFFIC_RECIPIENTS` (dopravní), `NOTIFY_GENERAL_RECIPIENTS` (obecné);
+  prázdné = `NOTIFY_RECIPIENTS`, případ „Neurčeno“ dostanou obě skupiny (viz OPERATIONS.md). Neobsahuje údaje
   o přestupci, číslo jednací, název případu ani videozáznamy.
 - `SMTP_MODE`: `None` (nic se neodesílá, zprávy čekají ve frontě), `Pickup` (soubory .eml do `/data/maildrop`,
   pro test), `Smtp` (skutečné odesílání). `SMTP_SECURITY`: `StartTls` (výchozí), `SslOnConnect`, `Auto`, `None`.
@@ -142,7 +144,7 @@ Uživatelské rozhraní záměrně neukazuje technické názvy voleb. Přehled p
 | Text v aplikaci | Konfigurace |
 |---|---|
 | „E-mailová upozornění na změny účtů nejsou nastavena“ (přehled admina, fronta avíz) | `Notifications:SecurityRecipients` (`NOTIFY_SECURITY_RECIPIENTS`) |
-| „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`) |
+| „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`), podle druhu `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` |
 | „Odesílání je vypnuto“, „Způsob doručení: Vypnuto / Poštovní (SMTP) server / Ukládání do souborů“ | `Smtp:Mode` = `None` / `Smtp` / `Pickup` (`SMTP_MODE`) |
 | „Není nastaven poštovní (SMTP) server“ | `Smtp:Host` (`SMTP_HOST`) |
 | Skartace: „až po skončení roku skartace“ / „už od začátku roku skartace“ | `Retention:EligibleFrom` = `AfterShredYear` / `StartOfShredYear` |
