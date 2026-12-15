@@ -1,14 +1,13 @@
 @page "/Pcr/Cases/{id:guid}/Videos"
 @model PcrMmch.Web.Pages.Pcr.Cases.VideosModel
 @{
-    ViewData["Title"] = "Videozáznamy";
-    ViewData["Breadcrumb"] = "Rozpracovaný případ";
+    ViewData["Title"] = $"Rozpracovaný případ {Model.Case.CaseNumber}";
+    ViewData["Parent"] = "Nové předání";
     var formats = string.Join(", ", Model.Extensions.Select(e => e.TrimStart('.').ToUpperInvariant()));
     var accept = string.Join(",", Model.Extensions);
 }
 <div class="page-title">
     <div>
-        <h2>Rozpracovaný případ @Model.Case.CaseNumber</h2>
         <p class="subtitle">Krok 2 ze 3 · @Model.Case.Title</p>
     </div>
 </div>

@@ -52,7 +52,7 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.DoesNotContain("Založit případ", home);
         Assert.Contains("Nové předání", home);
 
-        Assert.Contains("<h2>Nové předání</h2>", await client.GetStringAsync("/Pcr/Cases/New"));
+        Assert.Contains("<h1>Nové předání</h1>", await client.GetStringAsync("/Pcr/Cases/New"));
 
         var c = await app.SeedCaseAsync(pcr, CaseStatus.Draft, AttachmentStatus.Complete);
         var review = await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review");
@@ -143,7 +143,7 @@ public class OtherCityLayoutTests(OtherCityAppFactory app) : IClassFixture<Other
     {
         var user = await app.CreateUserAsync("jinemesto.hlavicka", Roles.Mmch);
         var home = await (await app.LoggedInAsync(user)).GetStringAsync("/");
-        Assert.Contains("<img class=\"brand-logo\" src=\"/branding/logo\"", home);
+        Assert.Contains("<span class=\"brand-logo-box\"><img class=\"brand-logo\" src=\"/branding/logo\"", home);
         Assert.DoesNotContain("class=\"brand-icon\"", home);
         Assert.Contains("Policie Synt → Magistrát Syntetického města", home);
         var logo = await app.CreateBrowser().GetAsync("/branding/logo");

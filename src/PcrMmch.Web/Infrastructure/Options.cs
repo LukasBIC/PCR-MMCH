@@ -89,7 +89,7 @@ public class NotificationOptions
     /// Avízo neobsahuje heslo ani údaje o případech.
     /// </summary>
     public string[] SecurityRecipients { get; set; } = [];
-    /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://policie.chomutov.cz</summary>
+    /// <summary>Veřejná URL aplikace pro odkaz v avízu, např. https://zaznamy-pcr.chomutov.cz</summary>
     public string? PublicBaseUrl { get; set; }
     public int MaxAttempts { get; set; } = 20;
     /// <summary>Doručování fronty avíz na pozadí (vypíná se jen v testech, kde se fronta volá explicitně).</summary>

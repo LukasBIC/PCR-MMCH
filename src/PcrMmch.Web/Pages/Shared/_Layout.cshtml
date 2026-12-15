@@ -16,6 +16,19 @@
     var currentPath = Context.Request.Path.Value ?? "/";
     var activeItem = Navigation.Active(nav, currentPath);
     var mustChange = user.HasClaim(AppClaims.MustChangePassword, "1");
+    var userName = user.Identity?.Name ?? "";
+    // Celé jméno, pokud nese informaci navíc (u účtu „Administrátor“ s rolí Administrátor by se jen opakovalo).
+    var showFullName = !string.IsNullOrWhiteSpace(fullName) && fullName != roleLabel && fullName != userName;
+    var userTitle = showFullName ? fullName : userName;
+    var userSub = showFullName ? $"{userName} · {roleLabel}" : roleLabel;
+
+    // Nadpis stránky (horní lišta) a drobečková navigace: domovská stránka role → nadřazená položka menu → stránka.
+    var pageTitle = ViewData["Title"] as string ?? "";
+    var home = nav.FirstOrDefault();
+    var parentLabel = ViewData["Parent"] as string;
+    var crumbs = new List<NavItem>();
+    if (home is not null && home.Label != pageTitle) crumbs.Add(home);
+    if (nav.FirstOrDefault(i => i.Label == parentLabel) is { } parent && parent != home) crumbs.Add(parent);
 }
 <!DOCTYPE html>
 <html lang="cs">
@@ -38,7 +51,7 @@
         <a class="brand" href="/" title="@b.AppTitle – @b.SidebarSenderName → @b.RecipientName">
             @if (b.HasLogo())
             {
-                <img class="brand-logo" src="/branding/logo" alt="Znak – @b.LegalEntity" />
+                <span class="brand-logo-box"><img class="brand-logo" src="/branding/logo" alt="Znak – @b.LegalEntity" /></span>
             }
             else
             {
@@ -69,14 +82,24 @@
     <div class="main">
         <header class="topbar">
             <div>
-                <div class="breadcrumb">@b.SenderShort ↔ @b.RecipientName / @(ViewData["Breadcrumb"] ?? ViewData["Title"])</div>
-                <h1>Elektronické předávání videozáznamů</h1>
+                @if (crumbs.Count > 0)
+                {
+                <nav class="breadcrumb" aria-label="Drobečková navigace">
+                    <ol>
+                        @foreach (var crumb in crumbs)
+                        {
+                            <li>@if (mustChange) {@crumb.Label} else {<a href="@crumb.Href">@crumb.Label</a>}</li>
+                        }
+                        <li aria-current="page">@pageTitle</li>
+                    </ol>
+                </nav>
+                }
+                <h1>@pageTitle</h1>
             </div>
             <div class="topright">
-                <div class="four-stripe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
                 <div class="user">
                     <div class="avatar" aria-hidden="true">@initials</div>
-                    <span><b>@fullName</b><small>@roleLabel</small></span>
+                    <span><b>@userTitle</b><small>@userSub</small></span>
                 </div>
                 <form method="post" asp-page="/Account/Logout">
                     <button type="submit" class="btn btn-sm btn-icon" title="Odhlásit se">@Icons.Get("logout")<span class="sr-only">Odhlásit se</span></button>

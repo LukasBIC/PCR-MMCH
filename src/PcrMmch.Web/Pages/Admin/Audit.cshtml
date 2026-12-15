@@ -5,7 +5,6 @@
 }
 <div class="page-title">
     <div>
-        <h2>Auditní log</h2>
         <p class="subtitle">Dohledatelné významné události. Záznamy nelze měnit ani mazat (ochrana triggerem v databázi).</p>
     </div>
 </div>
@@ -31,7 +30,8 @@
             </div>
         </form>
         <div class="table-wrap">
-            <table>
+            <table class="audit-table">
+                <colgroup><col class="c-time" /><col class="c-user" /><col class="c-op" /><col class="c-target" /><col class="c-detail" /><col class="c-ip" /><col class="c-result" /></colgroup>
                 <thead><tr><th>Datum a čas</th><th>Uživatel</th><th>Operace</th><th>Objekt</th><th>Podrobnosti</th><th>IP adresa</th><th>Výsledek</th></tr></thead>
                 <tbody>
                 @if (Model.Events.Count == 0)
@@ -44,9 +44,9 @@
                         <td>@AppTime.Format(e.At)</td>
                         <td>@e.UserName</td>
                         <td><strong>@AuditDisplay.Label(e.Action)</strong><small>@e.Action</small></td>
-                        <td class="wrap">@e.Target@if (e.CaseId is { } cid) {<small>případ @cid.ToString()[..8]…</small>}</td>
+                        <td class="wrap">@AuditDisplay.Target(e.Action, e.Target, e.UserName)@if (e.CaseId is { } cid) {<small>případ @cid.ToString()[..8]…</small>}</td>
                         <td class="wrap">@e.Detail</td>
-                        <td>@e.IpAddress</td>
+                        <td>@AuditDisplay.Ip(e.IpAddress)</td>
                         <td>@if (e.Success) {<span class="tag green">@Icons.Get("check") Úspěch</span>} else {<span class="tag red">@Icons.Get("warning") Neúspěch</span>}</td>
                     </tr>
                 }

@@ -1,12 +1,11 @@
 @page "/Pcr/Cases/{id:guid}/Edit"
 @model PcrMmch.Web.Pages.Pcr.Cases.EditModel
 @{
-    ViewData["Title"] = "Údaje o případu";
-    ViewData["Breadcrumb"] = "Rozpracovaný případ";
+    ViewData["Title"] = $"Rozpracovaný případ {Model.Case.CaseNumber}";
+    ViewData["Parent"] = "Nové předání";
 }
 <div class="page-title">
     <div>
-        <h2>Rozpracovaný případ @Model.Case.CaseNumber</h2>
         <p class="subtitle">Krok 1 ze 3 · údaje lze měnit až do odeslání.</p>
     </div>
 </div>

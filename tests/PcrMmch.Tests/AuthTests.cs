@@ -164,8 +164,8 @@ public class AuthTests(AppFactory app) : IClassFixture<AppFactory>
 
     [Theory]
     [InlineData(Roles.Admin, "Správa systému", true)]
-    [InlineData(Roles.Pcr, "Pracovní prostor PČR", false)]
-    [InlineData(Roles.Mmch, "Přehled přijatých případů", false)]
+    [InlineData(Roles.Pcr, "Přehled případů", false)]
+    [InlineData(Roles.Mmch, "Přehled MMCH", false)]
     public async Task Prehled_odpovida_roli(string role, string heading, bool seesUserStats)
     {
         var name = Unique(role.ToLowerInvariant());
@@ -174,7 +174,7 @@ public class AuthTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.Redirect, (await client.LoginAsync(name)).StatusCode);
 
         var html = await client.GetStringAsync("/");
-        Assert.Contains($"<h2>{heading}</h2>", html);
+        Assert.Contains($"<h1>{heading}</h1>", html);
         Assert.Equal(seesUserStats, html.Contains("Aktivní uživatelé"));
     }
 
