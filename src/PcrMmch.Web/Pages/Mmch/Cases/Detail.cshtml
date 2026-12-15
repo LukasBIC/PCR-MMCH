@@ -102,22 +102,44 @@
         else
         {
             <div class="body-pad">
-                <div class="audit-timeline">
-                    @foreach (var (ch, by) in Model.OffenseKindChanges)
+                @{ var history = Model.History(b); }
+                @if (Model.HistoryShowAll)
+                {
+                    <form method="get" class="filters history-filter" id="historie-filtr">
+                        <input type="hidden" name="tab" value="historie" />
+                        <input type="hidden" name="historie" value="vse" />
+                        <div class="field"><label for="typ">Typ události</label>
+                            <select id="typ" name="typ">
+                                <option value="">Vše</option>
+                                @foreach (var (key, label) in PcrMmch.Web.Pages.Mmch.Cases.DetailModel.HistoryKinds)
+                                {
+                                    <option value="@key" selected="@(key == Model.Typ)">@label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field"><button type="submit" class="btn btn-secondary">Filtrovat</button></div>
+                    </form>
+                }
+                <div class="audit-timeline" id="historie">
+                    @if (history.Count == 0)
                     {
-                        <div class="audit-item"><b>Druh přestupku: @CaseDisplay.KindLabel(ch.OldKind) → @CaseDisplay.KindLabel(ch.NewKind)</b><small>@AppTime.Format(ch.ChangedAt) · @by@(ch.Reason is null ? "" : " · důvod: " + ch.Reason)</small></div>
+                        <p class="form-note">Žádné události neodpovídají filtru.</p>
                     }
-                    @foreach (var (ch, by) in Model.ShredYearChanges)
+                    @foreach (var item in history)
                     {
-                        <div class="audit-item"><b>Rok skartace změněn z @ch.OldYear na @ch.NewYear</b><small>@AppTime.Format(ch.ChangedAt) · @by · důvod: @ch.Reason</small></div>
+                        <div class="audit-item"><b>@item.Title</b><small>@item.Sub</small></div>
                     }
-                    @if (c.MmchInfo is { } info)
+                </div>
+                <div class="list-more">
+                    @if (Model.HistoryShowAll)
                     {
-                        <div class="audit-item"><b>Interní evidence @b.RecipientShort naposledy upravena</b><small>@AppTime.Format(info.UpdatedAt) · @Model.InfoUpdatedByName</small></div>
+                        <a class="btn btn-secondary btn-sm" href="@TabUrl("historie")">@Icons.Get("back") Jen posledních @ListPreview.Count</a>
                     }
-                    <div class="audit-item"><b>@(c.ReceivedAt is null ? "Čeká na převzetí" : $"Převzato pracovníkem {b.RecipientShort}")</b><small>@(c.ReceivedAt is null ? "Čeká na potvrzení převzetí" : $"{AppTime.Format(c.ReceivedAt)} · {Model.ReceivedByName}")</small></div>
-                    <div class="audit-item"><b>Elektronické předání a vytvoření protokolu @h?.Number</b><small>@AppTime.Format(h?.SubmittedAt) · @h?.SubmittedByName</small></div>
-                    <div class="audit-item"><b>Založení případu na @b.SenderShort</b><small>@AppTime.Format(c.CreatedAt)</small></div>
+                    else
+                    {
+                        <span class="muted">@Math.Min(ListPreview.Count, Model.HistoryTotal) z @Model.HistoryTotal</span>
+                        <a class="btn btn-secondary btn-sm show-all" id="vse-historie" href="/Mmch/Cases/@c.Id?tab=historie&amp;historie=vse">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+                    }
                 </div>
             </div>
         }

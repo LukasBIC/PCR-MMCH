@@ -40,6 +40,7 @@
                     <option value="@f.Value" selected="@(f.Value == Model.Stav)">@f.Label</option>
                 }
             </select>
+            @if (Model.Vse) { <input type="hidden" name="vse" value="true" /> }
             <button type="submit" class="btn btn-secondary">Zobrazit</button>
         </form>
         <div class="table-wrap">
@@ -71,6 +72,20 @@
                 </tbody>
             </table>
         </div>
-        <div class="alertline">@Icons.Get("info") Avíza neobsahují osobní údaje ani videozáznamy. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.OutboxModel.Limit posledních zpráv.</div>
+        <div class="list-more">
+            @if (Model.Vse)
+            {
+                <span class="muted">@Model.Matching zpráv · strana @Model.Strana z @Model.Pages</span>
+                @if (Model.Strana > 1) { <a class="btn btn-secondary btn-sm" href="@Model.ListUrl(true, Model.Strana - 1)">@Icons.Get("back") Novější</a> }
+                @if (Model.Strana < Model.Pages) { <a class="btn btn-secondary btn-sm" href="@Model.ListUrl(true, Model.Strana + 1)">Starší @Icons.Get("arrow")</a> }
+                <a class="btn btn-secondary btn-sm" href="@Model.ListUrl(false)">Jen posledních @ListPreview.Count</a>
+            }
+            else
+            {
+                <span class="muted">@Math.Min(ListPreview.Count, Model.Matching) z @Model.Matching</span>
+                <a class="btn btn-secondary btn-sm show-all" id="vse-avize" href="@Model.ListUrl(true)">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+            }
+        </div>
+        <div class="alertline">@Icons.Get("info") Avíza neobsahují osobní údaje ani videozáznamy.</div>
     </div>
 </div>

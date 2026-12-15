@@ -20,6 +20,16 @@
                     }
                 </select>
             </div>
+            <div class="field"><label for="skupina">Skupina</label>
+                <select id="skupina" name="skupina">
+                    <option value="">Všechny události</option>
+                    <option value="@PcrMmch.Web.Services.Admin.AuditFilter.SecurityGroup" selected="@Model.Filter.SecurityOnly">Bezpečnostní změny účtů</option>
+                </select>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.Ucet))
+            {
+                <div class="field" id="filtr-ucet"><label for="ucet">Účet (provedl nebo se ho týká)</label><input id="ucet" name="ucet" value="@Model.Ucet" maxlength="256" /></div>
+            }
             <div class="field"><label for="uzivatel">Uživatel</label><input id="uzivatel" name="uzivatel" value="@Model.Uzivatel" maxlength="100" /></div>
             <div class="field"><label for="objekt">Objekt / ID případu</label><input id="objekt" name="objekt" value="@Model.Objekt" maxlength="100" placeholder="např. PRE-2026-000001" /></div>
             <div class="field"><label for="od">Od</label><input id="od" name="od" type="date" value="@Model.Od?.ToString("yyyy-MM-dd")" /></div>

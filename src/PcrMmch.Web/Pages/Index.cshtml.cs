@@ -65,10 +65,10 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             StorageWritable = StorageInitializer.IsWritable(st);
             FreeBytes = freeSpace.AvailableBytes(st.Root);
             MinFreeBytes = st.MinFreeSpaceMb * 1024L * 1024;
-            RecentAudit = await db.AuditEvents.AsNoTracking().OrderByDescending(e => e.Id).Take(8).ToListAsync();
+            RecentAudit = await db.AuditEvents.AsNoTracking().OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
             var securityActions = PcrMmch.Web.Services.Mail.OutboxService.SecurityActions;
             SecurityChanges = await db.AuditEvents.AsNoTracking().Where(e => securityActions.Contains(e.Action))
-                .OrderByDescending(e => e.Id).Take(10).ToListAsync();
+                .OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
             SecurityRecipientsConfigured = outbox.SecurityRecipients().Length > 0;
         }
         else if (Role == Roles.Pcr)
@@ -78,7 +78,7 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             Drafts = counts.Where(x => x.Key == CaseStatus.Draft).Sum(x => x.Count);
             Submitted = counts.Where(x => x.Key == CaseStatus.Submitted).Sum(x => x.Count);
             Received = counts.Where(x => x.Key == CaseStatus.Received).Sum(x => x.Count);
-            RecentCases = await visible.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(10).AsNoTracking().ToListAsync();
+            RecentCases = await visible.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(ListPreview.Count).AsNoTracking().ToListAsync();
         }
         else if (Role == Roles.Mmch)
         {
@@ -95,7 +95,7 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
                 && (c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear) <= year);
             StorageBytes = await visible.Where(c => c.PurgedAt == null)
                 .SelectMany(c => c.Attachments).Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
-            RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(10).ToListAsync();
+            RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(ListPreview.Count).ToListAsync();
         }
     }
 }

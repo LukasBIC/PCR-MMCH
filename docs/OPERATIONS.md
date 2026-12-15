@@ -108,6 +108,19 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - Export i otevření tiskové verze se zapisují do auditu (`audit.exported`, `audit.printed`: filtry a počet řádků),
   ještě před přenosem dat. Jen role Admin.
 
+## Seznamy událostí a historie
+
+Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobrazit vše** na úplný seznam s filtrem:
+
+| Kde | Úplný seznam |
+|---|---|
+| Přehled administrace – poslední auditní události | Auditní log |
+| Přehled administrace – bezpečnostně významné změny účtů | Auditní log, filtr „Skupina: Bezpečnostní změny účtů“ (`?skupina=bezpecnost`) |
+| Detail uživatele – poslední události | Auditní log, filtr účtu (`?ucet=jmeno` – co účet provedl i správa účtu) |
+| Detail případu MMCH – Historie | `?tab=historie&historie=vse`, filtr podle typu události |
+| Fronta avíz | `?vse=true`, stránkování po 50, filtr stavu |
+| Přehled PČR / MMCH – poslední případy | seznam případů |
+
 ## Fronta avíz
 
 - Stav v administraci → Fronta avíz. Selhané avízo (např. dlouhý výpadek SMTP nebo chybějící příjemci) lze po

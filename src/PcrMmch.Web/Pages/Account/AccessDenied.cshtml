@@ -1,11 +1,45 @@
 @page
 @model PcrMmch.Web.Pages.Account.AccessDeniedModel
+@inject IOptions<BrandingOptions> BrandingOpts
 @{
     Layout = "_PlainLayout";
+    ViewData["FooterInPanel"] = true;
     ViewData["Title"] = "Přístup odepřen";
+    var b = BrandingOpts.Value;
 }
-<div class="card form-card single">
-    <h3>Přístup odepřen</h3>
-    <p class="form-note">K této části aplikace nemáte oprávnění. Pokus o přístup byl zaznamenán.</p>
-    <a class="btn btn-primary" href="/">@Icons.Get("back") Zpět na přehled</a>
+<div class="login-demo card" id="pristup-odepren">
+    <div class="login-hero">
+        <div>
+            <div class="login-visual">@Icons.Get("lock")</div>
+            <h2>Přístup<br>odepřen</h2>
+            <p>Každá část aplikace je určena jen pro určitou roli. Pokus o přístup byl zaznamenán do auditu.</p>
+        </div>
+        <div>
+            <span class="login-brand">@b.SenderShort ↔ @b.RecipientShort · @b.NetworkLabel</span>
+            <partial name="_AppFooter" />
+        </div>
+    </div>
+    <div class="login-panel">
+        <h3>K této stránce nemáte oprávnění</h3>
+        @if (Model.CurrentUser is not null)
+        {
+            <p id="odepreno-uzivatel">Jste přihlášen jako <strong>@Model.CurrentUser</strong> (@Model.CurrentRole).
+                @if (Model.IntendedFor is not null)
+                {
+                    <text>Tato stránka je určena pro <strong>@Model.IntendedFor</strong>.</text>
+                }
+            </p>
+            <form method="post" asp-page="/Account/Logout" class="access-denied-actions">
+                <input type="hidden" name="returnUrl" value="@Model.Target" />
+                <button type="submit" class="btn btn-primary" id="jiny-uzivatel">@Icons.Get("logout") Přihlásit se jako jiný uživatel</button>
+                <a class="btn" href="/">@Icons.Get("back") Zpět na přehled</a>
+            </form>
+        }
+        else
+        {
+            <p>Nejste přihlášen.</p>
+            <a class="btn btn-primary" href="/Account/Login">@Icons.Get("lock") Přihlásit se</a>
+        }
+        <p class="login-help"><a href="/Napoveda#prihlaseni">@Icons.Get("help") Nápověda k přihlášení a rolím</a></p>
+    </div>
 </div>

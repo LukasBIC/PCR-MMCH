@@ -29,7 +29,7 @@
         </div>
         <div class="grid split split-dash split-even">
             <div class="card">
-                <div class="section-head"><h3>Poslední auditní události</h3><a class="btn btn-secondary btn-sm" href="/Admin/Audit">Auditní log @Icons.Get("arrow")</a></div>
+                <div class="section-head"><h3>Poslední auditní události</h3><a class="btn btn-secondary btn-sm show-all" id="vse-audit" href="/Admin/Audit">@ListPreview.ShowAllText @Icons.Get("arrow")</a></div>
                 <div class="table-wrap">
                     <table>
                         <thead><tr><th>Datum a čas</th><th>Uživatel</th><th>Operace</th><th>Objekt</th></tr></thead>
@@ -61,7 +61,7 @@
             </div>
         </div>
         <div class="card mt-18" id="zmeny-uctu">
-            <div class="section-head"><h3>Bezpečnostně významné změny účtů</h3><a class="btn btn-secondary btn-sm" href="/Admin/Audit">Auditní log @Icons.Get("arrow")</a></div>
+            <div class="section-head"><h3>Bezpečnostně významné změny účtů</h3><a class="btn btn-secondary btn-sm show-all" id="vse-zmeny-uctu" href="/Admin/Audit?skupina=@PcrMmch.Web.Services.Admin.AuditFilter.SecurityGroup">@ListPreview.ShowAllText @Icons.Get("arrow")</a></div>
             @if (!Model.SecurityRecipientsConfigured)
             {
                 <div class="body-pad"><div class="retention-warning"><strong>E-mailová upozornění na změny účtů nejsou nastavena.</strong>Založení účtů, resety hesel a změny rolí se zapisují do auditu, ale nikomu se neoznamují e-mailem. Příjemce upozornění nastaví správce serveru v konfiguraci aplikace.</div></div>
@@ -100,7 +100,7 @@
         <div class="card">
             <div class="section-head">
                 <div><h3>Poslední případy</h3><small>Po odeslání pouze ke čtení · videozáznamy nejsou pro @b.SenderShort dostupné.</small></div>
-                <a class="btn btn-secondary btn-sm" href="@Navigation.PcrCases">Zobrazit vše @Icons.Get("arrow")</a>
+                <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.PcrCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
             </div>
             <partial name="/Pages/Pcr/Cases/_CaseTable.cshtml" model="Model.RecentCases" />
         </div>
@@ -141,7 +141,7 @@
             <div class="card">
                 <div class="section-head">
                     <div><h3>Poslední předané případy</h3><small>Seřazeno od posledního předání</small></div>
-                    <a class="btn btn-secondary btn-sm" href="@Navigation.MmchCases">Všechny případy @Icons.Get("arrow")</a>
+                    <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.MmchCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
                 </div>
                 <partial name="/Pages/Mmch/Cases/_MmchCaseTable.cshtml" model="Model.RecentCases" />
             </div>
