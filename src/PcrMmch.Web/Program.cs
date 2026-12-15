@@ -26,7 +26,7 @@ builder.Services.AddOptions<StorageOptions>().Bind(cfg.GetSection(StorageOptions
 builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section));
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
-builder.Services.Configure<RetentionOptions>(cfg.GetSection(RetentionOptions.Section));
+builder.Services.Configure<ShredOptions>(cfg.GetSection(ShredOptions.Section));
 builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Section));
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
 builder.Services.Configure<HelpOptions>(cfg.GetSection(HelpOptions.Section));
@@ -57,7 +57,8 @@ builder.Services.AddScoped<MmchCaseService>();
 builder.Services.AddScoped<StorageVerifier>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.UserAdminService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.RetentionService>();
-builder.Services.AddHostedService<PcrMmch.Web.Services.Admin.RetentionWorker>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Admin.ShredJob>();
+builder.Services.AddHostedService<PcrMmch.Web.Services.Admin.ShredWorker>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Mail.OutboxService>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.Web.Services.Mail.ConfiguredMailTransport>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.OutboxSignal>();

@@ -1,29 +1,53 @@
 @page
 @model PcrMmch.Web.Pages.Admin.RetentionModel
+@using PcrMmch.Web.Services.Admin
 @inject IOptions<BrandingOptions> BrandingOpts
 @{
     var b = BrandingOpts.Value;
     var o = Model.Options;
     ViewData["Title"] = "Skartační přehled";
-    var filters = new (string? Value, string Label)[] { (null, "Všechny nevymazané"), ("kandidati", "Kandidáti výmazu"), ("pozastavene", "Pozastavené"), ("vymazane", "Vymazané") };
+    var filters = new (string? Value, string Label)[] { (null, "Všechny odeslané"), ("termin", $"Po termínu a do {o.WarnDays} dní"), ("pozastavene", "Pozastavené") };
+    var run = Model.LastRun;
 }
 <div class="page-title">
     <div>
-        <p class="subtitle">Kontrola případů podle roku skartace. Výpis kandidátů je jen náhled (dry-run) – nic nemaže.</p>
+        <p class="subtitle">Datum skartace = den a měsíc odeslání na @b.RecipientShort v roce skartace. Výmaz provádí automaticky denní úloha (@o.RunAtTime.ToString("HH:mm")) – nikdo nemá tlačítko pro výmaz.</p>
     </div>
 </div>
-<div class="hint warn">@Icons.Get("warning")<strong>Pravidlo výmazu zatím není schválené</strong>Rok skartace je plánovací údaj, ne automatický pokyn k odstranění. Za kandidáty výmazu se nyní považují
-    @(o.IncludeNotReceived ? "všechny předané případy" : $"případy převzaté {b.RecipientShort}") s rokem skartace @Model.EligibleUpTo nebo dřívějším
-    (@(Model.FromStartOfShredYear ? "už od začátku roku skartace" : "až po skončení roku skartace")).
-    Výmaz v aplikaci nemaže okamžitě zálohy.</div>
-<div class="grid stats stats-4 mt-18">
-    <div class="card stat"><div class="stat-top"><span>Kandidáti výmazu</span><div class="iconbox">@Icons.Get("archive")</div></div><b>@Model.Candidates</b><small>Rok skartace nejvýše @Model.EligibleUpTo</small>
-        <small id="kandidati-druh">Dopravní @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.Traffic) · obecné @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.General) · neurčeno @Model.CandidatesByKind.GetValueOrDefault(OffenseKind.Unspecified)</small></div>
-    <div class="card stat"><div class="stat-top"><span>Pozastavené skartace</span><div class="iconbox">@Icons.Get("lock")</div></div><b>@Model.Held</b><small>Evidované výjimky</small></div>
-    <div class="card stat"><div class="stat-top"><span>Vymazané případy</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Purged</b><small>Zůstává technický záznam a audit</small></div>
-    <div class="card stat"><div class="stat-top"><span>Výmaz</span><div class="iconbox">@Icons.Get("gear")</div></div><b>@(o.ManualPurgeEnabled || o.AutoPurgeEnabled ? "Zapnut" : "Vypnut")</b><small>Ruční @(o.ManualPurgeEnabled ? "ano" : "ne") · automatický @(o.AutoPurgeEnabled ? "ano" : "ne")</small></div>
+@if (Model.Mode == ShredMode.MissingRole)
+{
+    <div class="alert alert-error" role="alert" id="skartace-bez-role"><strong>Skartace je zapnutá, ale chybí skartační DB role.</strong> Nastavte SHRED_DB_PASSWORD a spusťte migrate. Do té doby se nic nemaže.</div>
+}
+@if (Model.NotReceived > 0)
+{
+    <div class="alert alert-error" role="alert" id="skartace-neprevzato"><strong>Po termínu, @b.RecipientShort dosud nepřevzalo: @Model.NotReceived.</strong> Výmaz se u těchto případů neprovede, dokud převzetí nepotvrdí.</div>
+}
+<div class="stats-compact" id="skartace-pocty">
+    <a class="mini-stat@(Model.Due > 0 ? " mini-stat-alert" : "")" href="?stav=termin"><b>@Model.Due</b><span>Po termínu (k výmazu @Model.Deletable)</span></a>
+    <a class="mini-stat" href="?stav=termin"><b>@Model.Upcoming</b><span>Do @o.WarnDays dní</span></a>
+    <a class="mini-stat" href="?stav=pozastavene"><b>@Model.Held</b><span>Pozastaveno</span></a>
+    <div class="mini-stat"><b>@Model.NotReceived</b><span>Nepřevzato po termínu</span></div>
+    <div class="mini-stat"><b>@Model.PurgedTotal</b><span>Skartováno celkem</span></div>
 </div>
-<div class="card">
+<div class="card mt-18" id="skartace-beh">
+    <div class="section-head"><h3>Skartační úloha</h3></div>
+    <div class="body-pad">
+        <div class="kv">
+            <span>Režim</span><b><span class="tag @(Model.Mode == ShredMode.Enabled ? "green" : Model.Mode == ShredMode.MissingRole ? "red" : "amber")">@PcrMmch.Web.Pages.Admin.RetentionModel.ModeText(Model.Mode)</span></b>
+            <span>Poslední běh</span><b>@if (run is null) {<span>zatím neproběhl</span>} else {<span>@AppTime.Format(run.StartedAt) · @(run.DryRun ? "dry-run" : "výmaz") · po termínu @run.Due · vymazáno @run.Deleted · pozastaveno @run.Held · nepřevzato @run.BlockedNotReceived@(run.Failed > 0 ? $" · chyba {run.Failed}" : "")@(run.DigestQueued ? " · odeslán týdenní souhrn" : "")</span>}</b>
+            @if (run?.Error is { } err)
+            {
+                <span>Chyba</span><b class="wrap"><span class="tag red">@err</span></b>
+            }
+            @if (Model.LastLiveRun is { } live && live.Id != run?.Id)
+            {
+                <span>Poslední výmaz</span><b>@AppTime.Format(live.StartedAt) · vymazáno @live.Deleted</b>
+            }
+            <span>Upozornění</span><b>@o.WarnDays dní předem; souhrnný e-mail @b.RecipientShort každý týden (@AppTime.Culture.DateTimeFormat.GetDayName(o.DigestDay))</b>
+        </div>
+    </div>
+</div>
+<div class="card mt-18">
     <div class="body-pad">
         <form method="get" class="toolbar">
             <label class="sr-only" for="stav">Výběr</label>
@@ -37,7 +61,7 @@
         </form>
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Číslo předání</th><th>Číslo jednací</th><th>Rok skartace</th><th>Soubory</th><th>Stav</th><th>Postup</th></tr></thead>
+                <thead><tr><th>Číslo předání</th><th>Odesláno</th><th>Datum skartace</th><th>Stav</th><th>Pozastavení</th></tr></thead>
                 <tbody>
                 @if (Model.Rows.Count == 0)
                 {
@@ -45,40 +69,26 @@
                 }
                 @foreach (var r in Model.Rows)
                 {
-                    var tag = PcrMmch.Web.Pages.Admin.RetentionModel.StateTag(r.State);
+                    var tag = RetentionService.StateTag(r.State);
                     <tr>
                         <td><strong>@(r.HandoverNumber ?? "—")</strong></td>
-                        <td>@r.CaseNumber</td>
-                        <td>@r.ShredYear@if (r.PcrShredYear is { } orig) {<small>upraveno @b.RecipientShort · původně @orig</small>}</td>
-                        <td>@r.Files<small>@AppTime.FormatSize(r.Bytes)</small></td>
-                        <td><span class="tag @tag.Css">@tag.Text</span>@if (r.PurgedAt is { } p) {<small>@AppTime.Format(p)</small>}@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}<small>@(r.Status == CaseStatus.Received ? $"Převzato {b.RecipientShort}" : "Nepřevzato")</small></td>
+                        <td>@AppTime.FormatDate(r.SubmittedAt)</td>
+                        <td>@AppTime.FormatDate(r.ShredDate)@if (r.YearChangedByMmch) {<small>rok upraven @b.RecipientShort</small>}</td>
+                        <td><span class="tag @tag.Css">@tag.Text</span>@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}</td>
                         <td>
-                            @if (r.PurgedAt is null)
+                            @if (r.Hold)
                             {
-                                @if (r.Hold)
-                                {
-                                    <form method="post" asp-page-handler="Release" asp-route-id="@r.Id" asp-route-stav="@Model.Stav"><button type="submit" class="btn btn-secondary btn-sm">Zrušit pozastavení</button></form>
-                                }
-                                else
-                                {
-                                    <details>
-                                        <summary class="btn btn-secondary btn-sm">Pozastavit</summary>
-                                        <form method="post" asp-page-handler="Hold" asp-route-id="@r.Id" asp-route-stav="@Model.Stav" class="inline-form mt-13">
-                                            <input name="Reason" maxlength="1000" required placeholder="Důvod (např. probíhající řízení)" aria-label="Důvod pozastavení" />
-                                            <button type="submit" class="btn btn-secondary btn-sm">Uložit</button>
-                                        </form>
-                                    </details>
-                                }
-                                @if (r.State == PcrMmch.Web.Services.Admin.RetentionState.Candidate && o.ManualPurgeEnabled)
-                                {
-                                    <details class="mt-13">
-                                        <summary class="btn btn-danger btn-sm">Vymazat</summary>
-                                        <form method="post" asp-page-handler="Purge" asp-route-id="@r.Id" asp-route-stav="@Model.Stav" class="mt-13">
-                                            <label class="check-row"><input type="checkbox" name="Confirm" value="true" /> <span>Potvrzuji nevratný výmaz souborů a osobních údajů.</span></label>
-                                            <button type="submit" class="btn btn-danger btn-sm">Vymazat</button>
-                                        </form>
-                                    </details>
-                                }
+                                <form method="post" asp-page-handler="Release" asp-route-id="@r.Id" asp-route-stav="@Model.Stav"><button type="submit" class="btn btn-secondary btn-sm">Zrušit pozastavení</button></form>
+                            }
+                            else
+                            {
+                                <details>
+                                    <summary class="btn btn-secondary btn-sm">Pozastavit</summary>
+                                    <form method="post" asp-page-handler="Hold" asp-route-id="@r.Id" asp-route-stav="@Model.Stav" class="inline-form mt-13">
+                                        <input name="Reason" maxlength="1000" required placeholder="Důvod (např. probíhající řízení)" aria-label="Důvod pozastavení" />
+                                        <button type="submit" class="btn btn-secondary btn-sm">Uložit</button>
+                                    </form>
+                                </details>
                             }
                         </td>
                     </tr>
@@ -86,6 +96,6 @@
                 </tbody>
             </table>
         </div>
-        <div class="alertline">@Icons.Get("info") Výmaz odstraní videozáznamy, předávací protokol PDF, název případu, údaje o přestupci, popis, interní poznámku @b.RecipientShort a původní názvy souborů. Zůstane technický záznam o předání (číslo, čas, počty, velikosti, SHA-256) a audit. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.RetentionModel.Limit případů.</div>
+        <div class="alertline">@Icons.Get("info") Skartace vymaže celý případ: videa, protokol, potvrzení o převzetí, snímek, evidenci @b.RecipientShort, historii, frontu avíz i záznam případu. Zůstane jen auditní záznam „Skartace provedena“ (číslo předání, ČJ, druh, datum odeslání a skartace). Data zůstávají v zálohách serveru do jejich expirace. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.RetentionModel.Limit případů.</div>
     </div>
 </div>

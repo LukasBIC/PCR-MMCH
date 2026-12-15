@@ -43,7 +43,8 @@ public record SnapshotParty(string Name, string ShortName);
 public record SnapshotUser(Guid Id, string UserName, string FullName,
     string? Unit = null, string? ServiceNumber = null, string? Phone = null, string? Email = null);
 public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.OffenseKind>))] Domain.OffenseKind? OffenseKind = null);
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.OffenseKind>))] Domain.OffenseKind? OffenseKind = null,
+    DateOnly? ShredDate = null);
 public record SnapshotAttachment(Guid Id, string OriginalFileName, long SizeBytes, string Sha256, string ContentType, DateTimeOffset UploadedAt,
     double? DurationSeconds = null, bool DurationManual = false, DateTimeOffset? RecordedAt = null,
     string? RecordingSource = null, string? Note = null);

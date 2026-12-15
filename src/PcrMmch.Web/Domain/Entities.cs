@@ -74,8 +74,17 @@ public class Case
     public bool RetentionHold { get; set; }
     public string? RetentionHoldReason { get; set; }
 
-    /// <summary>Kdy byl obsah případu vymazán podle retenčního pravidla. Zůstává jen technický záznam.</summary>
+    /// <summary>
+    /// Zastaralé (pravidlo do 0.9.0: výmaz obsahu se zachováním záznamu). Od 0.9.1 skartace maže celý případ;
+    /// sloupec zůstává kvůli případným starým záznamům a kontrolám přístupu.
+    /// </summary>
     public DateTimeOffset? PurgedAt { get; set; }
+
+    /// <summary>
+    /// Datum skartace (místní datum): den a měsíc odeslání na MMCH v platném roce skartace. Vzniká při odeslání,
+    /// přepočítá se při změně roku skartace MMCH. Null = rozpracovaný případ.
+    /// </summary>
+    public DateOnly? ShredDate { get; set; }
 
     public List<Attachment> Attachments { get; set; } = [];
     public Handover? Handover { get; set; }
@@ -224,6 +233,27 @@ public class MmchCaseInfo
     public Guid UpdatedById { get; set; }
 }
 
+/// <summary>Běh skartační úlohy (jen počty a stav, bez obsahu případů).</summary>
+public class ShredRun
+{
+    public long Id { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    /// <summary>Jen výpis do logu (SHRED_ENABLED=false nebo chybí skartační DB role) – nic se nemazalo.</summary>
+    public bool DryRun { get; set; }
+    /// <summary>Případy po termínu skartace (bez rozpracovaných).</summary>
+    public int Due { get; set; }
+    public int Deleted { get; set; }
+    /// <summary>Po termínu, ale MMCH je dosud nepřevzalo – výmaz se neprovede.</summary>
+    public int BlockedNotReceived { get; set; }
+    /// <summary>Po termínu, ale skartace je pozastavená.</summary>
+    public int Held { get; set; }
+    public int Failed { get; set; }
+    /// <summary>Souhrnné upozornění MMCH (týdenní) bylo při tomto běhu zařazeno do fronty.</summary>
+    public bool DigestQueued { get; set; }
+    public string? Error { get; set; }
+}
+
 public class AuditEvent
 {
     public long Id { get; set; }
@@ -251,6 +281,8 @@ public enum OutboxKind
 {
     Handover = 0,
     Security = 1,
+    /// <summary>Týdenní souhrn případů ke skartaci pro MMCH (bez osobních údajů).</summary>
+    ShredDigest = 2,
 }
 
 public class OutboxEmail

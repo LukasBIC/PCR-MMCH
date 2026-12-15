@@ -102,13 +102,15 @@ s právy 0700 pro `vyvojar` a po testu smažte.
 2. `/health/ready` = 200, přihlášení administrátora, auditní log obsahuje události do času zálohy.
 3. **Skartace po obnově:** obnova staré zálohy vrátí i data, která byla mezitím skartována. V auditním logu
    vyhledejte `retention.purged` s časem po vytvoření zálohy (v původním prostředí, nebo z exportu auditu)
-   a výmaz zopakujte. Dokud nebude pravidlo výmazu schválené, k tomu v praxi nedojde (výmaz je vypnutý).
+   a výmaz zopakujte: obnovené případy po termínu smaže další noční běh skartační úlohy sám (je-li zapnutá);
+   případy, u kterých se mezitím změnil rok skartace, zkontrolujte ručně podle auditu.
 
 ## Výmaz v aplikaci a zálohy
 
-Výmaz (skartace) v aplikaci **nemaže okamžitě zálohy**. Data skartovaného případu zůstávají v dříve
-vytvořených zálohách až do jejich expirace (místně `KEEP_DAYS`, mimo server podle tamní retence). Doba
-uchování záloh je proto součástí pravidla výmazu (otázka 3) a musí být schválena společně s ním.
+Výmaz (skartace) v aplikaci **nemaže okamžitě zálohy**. Data skartovaného případu – videa, protokoly i osobní
+údaje – zůstávají v dříve vytvořených zálohách serveru až do jejich expirace (místně `KEEP_DAYS`, mimo server
+podle tamní retence). Skutečné odstranění všech kopií tedy nastane až uplynutím doby uchování záloh;
+uveďte to ve skartačním řádu a dobu uchování záloh volte s ohledem na něj.
 
 ## Ověřeno 14. 12. 2026 (syntetická data)
 

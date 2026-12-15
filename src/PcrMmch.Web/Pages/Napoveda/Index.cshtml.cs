@@ -11,13 +11,15 @@ namespace PcrMmch.Web.Pages.Napoveda;
 /// </summary>
 public class IndexModel(
     IOptions<BrandingOptions> branding, IOptions<HelpOptions> help, IOptions<StorageOptions> storage,
-    IOptions<SecurityOptions> security, IOptions<AccessOptions> access, IOptions<NotificationOptions> notifications) : PageModel
+    IOptions<SecurityOptions> security, IOptions<AccessOptions> access, IOptions<NotificationOptions> notifications,
+    IOptions<ShredOptions> shred) : PageModel
 {
     public BrandingOptions B => branding.Value;
     public HelpOptions Help => help.Value;
     public StorageOptions Storage => storage.Value;
     public SecurityOptions Security => security.Value;
     public AccessOptions Access => access.Value;
+    public int ShredWarnDays => shred.Value.WarnDays;
     public string? PublicUrl => string.IsNullOrWhiteSpace(notifications.Value.PublicBaseUrl) ? null : notifications.Value.PublicBaseUrl.TrimEnd('/');
 
     /// <summary>Role přihlášeného uživatele (null = nepřihlášený nebo s dočasným heslem – vidí jen obecnou část).</summary>

@@ -19,8 +19,9 @@ public static class ProtocolPdf
 
     /// <summary>
     /// Sazba na jednu A4 pro běžný případ (do cca 5 videí): kompaktní hlavička, údaje o předání a předávající ve dvou
-    /// sloupcích, videa jako tabulka (při velkém počtu pokračuje na dalších stranách se zopakovaným záhlavím),
-    /// prohlášení s místem pro pečeť vedle sebe.
+    /// sloupcích a přílohy pod nimi, videa jako tabulka (při velkém počtu pokračuje na dalších stranách se zopakovaným
+    /// záhlavím), prohlášení přes celou šířku a pečeť na pevném místě vpravo dole na poslední straně. Hodnoty běžným řezem,
+    /// tučně jen titulek a nadpisy.
     /// </summary>
     internal static PdfLayout Compose(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath, int pageCount, SealStamp? stamp = null)
     {
@@ -31,8 +32,7 @@ public static class ProtocolPdf
         w.Builder.DocumentInformation.Creator = b.AppTitle;
 
         w.Header(logoPath, PdfTexts.Parties(b, s.Sender, s.Recipient), PdfTexts.Subtitle(b),
-            PdfTexts.QrText(s.HandoverNumber, s.DetailUrl), s.HandoverNumber);
-        w.Text("Předávací protokol videozáznamů", 15, bold: true);
+            PdfTexts.QrText(s.HandoverNumber, s.DetailUrl), "Předávací protokol videozáznamů");
 
         var u = s.SubmittedBy;
         w.Columns(150,
@@ -44,7 +44,6 @@ public static class ProtocolPdf
                 w.KeyValue("Předává", s.Sender.Name);
                 w.KeyValue("Přebírá", s.Recipient.Name);
                 if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
-                w.KeyValue("Přílohy", $"{PdfTexts.Videos(s.Attachments.Count)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
             },
             () =>
             {
@@ -57,6 +56,7 @@ public static class ProtocolPdf
                         if (!string.IsNullOrWhiteSpace(value)) w.KeyValue(key, value.Trim());
                 }
             });
+        w.KeyValue("Přílohy", $"{PdfTexts.Videos(s.Attachments.Count)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
 
         w.Heading("Údaje o případu");
         w.KeyValue("Číslo jednací", s.Case.CaseNumber);
@@ -66,17 +66,20 @@ public static class ProtocolPdf
         w.KeyValue("Přestupce", s.Case.OffenderInfo);
         if (!string.IsNullOrWhiteSpace(s.Case.Description))
             w.KeyValue("Popis případu", s.Case.Description.Trim());
-        w.KeyValue("Rok skartace", s.Case.ShredYear.ToString());
+        if (s.Case.ShredDate is { } shred)
+            w.KeyValue("Datum skartace", AppTime.FormatDate(shred));
+        else
+            w.KeyValue("Rok skartace", s.Case.ShredYear.ToString());
         if (!string.IsNullOrWhiteSpace(s.Purpose))
-            w.KeyValue("Účel a právní základ", s.Purpose.Trim(), boldValue: false);
+            w.KeyValue("Účel a právní základ", s.Purpose.Trim());
 
         w.Heading($"Předané videozáznamy ({s.Attachments.Count}, celkem {AppTime.FormatSize(s.TotalBytes)})", keepWith: 90);
         var rows = s.Attachments.Select((a, i) =>
         {
             var name = new List<PdfLayout.Run>
             {
-                new(a.OriginalFileName, Bold: true),
-                new($"SHA-256: {AppTime.GroupHash(a.Sha256)}", PdfLayout.Small, Color: PdfLayout.Muted),
+                new(a.OriginalFileName),
+                new(AppTime.GroupHash(a.Sha256), 7.5, Color: PdfLayout.Muted),   // 7,5 pt = na jeden řádek; popis nese záhlaví sloupce
             };
             var extra = string.Join(" · ", new[]
             {
@@ -97,13 +100,12 @@ public static class ProtocolPdf
                     : [new("—")],
             ];
         });
-        w.Table([("č.", 4, false), ("Název souboru a SHA-256", 59, false), ("Velikost", 10.5, true), ("Délka", 11.5, true), ("Pořízeno", 15, false)], rows);
+        w.Table([("č.", 4, false), ("Název souboru a SHA-256", 65.5, false), ("Velikost", 9.5, true), ("Délka", 9, true), ("Pořízeno", 12, false)], rows);
 
-        w.TextBesideSeal("Prohlášení",
+        w.DeclarationAndSeal("Prohlášení",
         [
             new("Údaje odpovídají neměnnému snímku z okamžiku odeslání, integritu souborů ověří SHA-256. " +
-                $"Převzetí potvrzuje {s.Recipient.ShortName} v aplikaci."),
-            new("Obsahuje osobní údaje.", Color: PdfLayout.Muted),
+                $"Převzetí potvrzuje {s.Recipient.ShortName} v aplikaci. Obsahuje osobní údaje."),
         ], SealLabel, stamp);
 
         w.Footers(page => $"{s.HandoverNumber} · vygenerováno aplikací {b.AppTitle}, {appVersion} · strana {page.Number} / {page.Total}");
@@ -119,8 +121,11 @@ internal static class PdfTexts
 
     public static string Subtitle(BrandingOptions b) => $"{b.LegalEntity} · {b.AppTitle}";
 
-    /// <summary>Obsah QR: číslo předání a (je-li nastavena veřejná adresa) odkaz na detail.</summary>
-    public static string QrText(string number, string? url) => url is null ? number : $"{number}\n{url}";
+    /// <summary>
+    /// Obsah QR: krátký odkaz /p/&lt;číslo předání&gt; (je-li nastavena veřejná adresa), jinak jen číslo předání.
+    /// Krátký obsah = méně modulů = čitelnější kód.
+    /// </summary>
+    public static string QrText(string number, string? url) => url ?? number;
 
     public static string OrDash(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s.Trim();
 

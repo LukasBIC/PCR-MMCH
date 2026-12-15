@@ -9,7 +9,7 @@ namespace PcrMmch.Web.Services.Handovers;
 
 /// <summary>Stav pečeti pro přehled administrace (bez hesla a bez obsahu certifikátu kromě vlastníka a platnosti).</summary>
 public sealed record SealStatus(bool Configured, bool Ready, string? Owner, string? Issuer, DateTimeOffset? NotBefore, DateTimeOffset? NotAfter,
-    bool TimestampEnabled, string? Problem, string? LastError, DateTimeOffset? LastErrorAt);
+    bool TimestampEnabled, bool TimestampLogin, string? Problem, string? LastError, DateTimeOffset? LastErrorAt);
 
 /// <summary>
 /// Elektronická pečeť PAdES: certifikát se načte jednou při startu (chyba = hláška v logu bez hesla, aplikace běží dál
@@ -67,7 +67,9 @@ public sealed class SealService : IDisposable
             log.LogError("Elektronická pečeť není k dispozici: {Problem} Soubor: {Path}. PDF se vytvářejí bez pečeti.", loadProblem, o.PfxPath);
         else
             log.LogInformation("Elektronická pečeť načtena: {Owner}, platnost do {NotAfter:yyyy-MM-dd}, časové razítko: {Tsa}.",
-                cert!.Subject, cert.NotAfter, o.SafeTsaUrl is null ? "vypnuto" : o.SafeTsaUrl.Host);
+                cert!.Subject, cert.NotAfter, o.SafeTsaUrl is null ? "vypnuto" : o.SafeTsaUrl.Host + (o.TsaLogin ? " (s přihlášením)" : ""));
+            if (o.TsaLogin && o.SafeTsaUrl is { } tsaUrl && tsaUrl.Scheme != Uri.UriSchemeHttps)
+                log.LogWarning("Přihlášení k TSA je nastavené, ale adresa TSA není https:// – razítko se nebude žádat (heslo se po HTTP neposílá).");
     }
 
     private string? ValidityProblem(DateTimeOffset now) =>
@@ -83,7 +85,7 @@ public sealed class SealService : IDisposable
         var problem = !o.Configured ? null : loadProblem ?? ValidityProblem(time.GetUtcNow());
         return new SealStatus(o.Configured, Ready, cert?.Subject, cert?.Issuer,
             cert is null ? null : new DateTimeOffset(cert.NotBefore.ToUniversalTime()), cert is null ? null : new DateTimeOffset(cert.NotAfter.ToUniversalTime()),
-            o.SafeTsaUrl is not null, problem, lastError, lastErrorAt);
+            o.SafeTsaUrl is not null, o.TsaLogin, problem, lastError, lastErrorAt);
     }
 
     /// <summary>Upozornění na konec platnosti (Seal:WarnDays předem).</summary>
@@ -115,8 +117,10 @@ public sealed class SealService : IDisposable
             catch (Exception ex) when (tsa is not null && ex is HttpRequestException or TaskCanceledException or CryptographicException)
             {
                 // Bez razítka (B-B) je pečeť stále platná; výpadek TSA nesmí zablokovat předání.
-                Remember($"Časové razítko se nepodařilo získat ({ex.GetType().Name}); dokument zapečetěn bez razítka.");
-                log.LogWarning("Časové razítko z {Tsa} selhalo ({Error}); pečeť bez razítka (PAdES-B-B).", url!.Host, ex.GetType().Name);
+                // Zpráva výjimky neobsahuje heslo (jen naše texty / stavový kód / typ chyby).
+                var why = ex is HttpRequestException { Message: var m } && (m.StartsWith("TSA ") || m.StartsWith("Přihlášení")) ? m : ex.GetType().Name;
+                Remember($"Časové razítko se nepodařilo získat ({why}); dokument zapečetěn bez razítka.");
+                log.LogWarning("Časové razítko z {Tsa} selhalo ({Error}); pečeť bez razítka (PAdES-B-B).", url!.Host, why);
                 return await PdfSealer.SealAsync(doc.Bytes, area.Page, area.Rect, cert, chain, at, reason, null, ct);
             }
         }
@@ -140,7 +144,18 @@ public sealed class SealService : IDisposable
         cts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.TsaTimeoutSeconds)));
         using var content = new ByteArrayContent(query);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/timestamp-query");
-        using var res = await http.CreateClient(TsaHttpClient).PostAsync(url, content, cts.Token);
+        using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+        if (o.TsaLogin)
+        {
+            // Heslo jen přes HTTPS (přes HTTP by šlo po síti čitelně) – jinak se požadavek vůbec neodešle.
+            if (url.Scheme != Uri.UriSchemeHttps)
+                throw new HttpRequestException("Přihlášení k TSA vyžaduje adresu https://.");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{o.TsaUsername!.Trim()}:{o.TsaPassword}")));
+        }
+        using var res = await http.CreateClient(TsaHttpClient).SendAsync(req, cts.Token);
+        if (res.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            throw new HttpRequestException($"TSA odmítla přihlášení (HTTP {(int)res.StatusCode}) – zkontrolujte SEAL_TSA_USERNAME a SEAL_TSA_PASSWORD.");
         res.EnsureSuccessStatusCode();
         return await res.Content.ReadAsByteArrayAsync(cts.Token);
     }

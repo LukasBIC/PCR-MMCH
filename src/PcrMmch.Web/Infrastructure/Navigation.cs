@@ -20,6 +20,7 @@ public static class Navigation
     public const string PcrNewCase = "/Pcr/Cases/New";
     public const string PcrCases = "/Pcr/Cases";
     public const string MmchCases = "/Mmch/Cases";
+    public const string MmchShred = "/Mmch/Skartace";
     public const string AdminUsers = "/Admin/Users";
 
     public static IReadOnlyList<NavItem> For(string? role, BrandingOptions b) => role switch
@@ -42,6 +43,7 @@ public static class Navigation
         [
             new("/", $"Přehled {b.RecipientShort}", "dashboard"),
             new(MmchCases, "Přijaté případy", "folder"),
+            new(MmchShred, "K výmazu", "archive"),
         ],
         _ => [],
     };

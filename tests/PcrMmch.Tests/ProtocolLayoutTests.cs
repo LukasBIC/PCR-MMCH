@@ -42,8 +42,8 @@ public class ProtocolLayoutTests : IDisposable
                 : new SnapshotUser(Guid.NewGuid(), "pcr.ukazka", "Petr Ukázkový", Phone: "+420 000 000 001"),
             new SnapshotCase(Guid.NewGuid(), "KRPU-000000-1/PŘ-2026-UKAZKA", "Nedovolené stání – syntetický ukázkový případ",
                 "Modelová osoba A, nar. 1. 1. 1990, Ukázková 1, Vzorov (syntetická data)",
-                "Syntetický popis: vozidlo stálo na vyhrazeném parkovišti bez oprávnění, záznam z kamer MKDS.", 2031, at.AddDays(-1), OffenseKind.Traffic),
-            atts, ProtocolOptions.DefaultPurpose, "https://zaznamy.example.invalid/Mmch/Cases/00000000-0000-4000-8000-000000000123");
+                "Syntetický popis: vozidlo stálo na vyhrazeném parkovišti bez oprávnění, záznam z kamer MKDS.", 2031, at.AddDays(-1), OffenseKind.Traffic, AppTime.ShredDate(at, 2031)),
+            atts, ProtocolOptions.DefaultPurpose, "https://zaznamy.example.invalid/p/PRE-2026-000123");
     }
 
     private static ReceiptData Receipt(HandoverSnapshot s) => new(s.HandoverNumber, s.Case.CaseNumber, s.Sender, s.Recipient, s.SubmittedAt,
@@ -86,6 +86,8 @@ public class ProtocolLayoutTests : IDisposable
         Assert.Contains(Pdf.Flat($"Číslo předání{s.HandoverNumber}"), Pdf.Flat(text));
         // 4) Počet stran jen u vícestránkového, zkrácené přílohy.
         Assert.DoesNotContain("Počet stran", text);
+        // Skartace 0.9.1: přesné datum (den a měsíc odeslání v roce skartace).
+        Assert.Contains(Pdf.Flat($"Datum skartace{AppTime.FormatDate(s.Case.ShredDate)}"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat($"Přílohy{PdfTextsVideos(videos)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže"), Pdf.Flat(text));
         // 6) tabulka videí
         Assert.Contains("Název souboru a SHA-256", text);
@@ -111,7 +113,7 @@ public class ProtocolLayoutTests : IDisposable
     private static string PdfTextsVideos(int n) => n switch { 1 => "1 videozáznam", >= 2 and <= 4 => $"{n} videozáznamy", _ => $"{n} videozáznamů" };
 
     [Fact]
-    public void Logo_14_mm_pecet_70x25_mm_vedle_prohlaseni_a_prazdna_pole_predavajiciho_vynechana()
+    public void Logo_14_mm_pecet_70x25_mm_vpravo_dole_a_prazdna_pole_predavajiciho_vynechana()
     {
         var s = Snapshot(2, fullProfile: false);
         var layout = ProtocolPdf.Compose(s, Branding, "test", logo, 1);
@@ -122,10 +124,6 @@ public class ProtocolLayoutTests : IDisposable
 
         using var doc = PdfDocument.Open(layout.Build());
         var page = doc.GetPage(1);
-        // Pečeť vpravo vedle nadpisu Prohlášení (ne pod ním).
-        var heading = page.GetWords().Single(w => w.Text == "Prohlášení");
-        Assert.InRange(heading.BoundingBox.Bottom, seal.Rect.Bottom, seal.Rect.Top + 4);
-        Assert.True(heading.BoundingBox.Right < seal.Rect.Left);
         // Logo 14 mm vysoké.
         var img = Assert.Single(page.GetImages());
         Assert.Equal(14 * PdfLayout.Mm, img.Bounds.Height, 1);
@@ -140,6 +138,82 @@ public class ProtocolLayoutTests : IDisposable
         var right = page.GetWords().First(w => w.Text == "Předávající" && w.Letters[0].PointSize > 10);
         Assert.Equal(left.BoundingBox.Bottom, right.BoundingBox.Bottom, 1);
         Assert.True(right.BoundingBox.Left > PdfLayout.PageWidth / 2 - 10);
+    }
+
+    /// <summary>Pečeť (prázdný rámeček i razítko) je vždy na stejném místě vpravo dole na poslední straně, nad zápatím.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(5, false)]
+    [InlineData(5, true)]
+    [InlineData(30, false)]
+    [InlineData(30, true)]
+    public void Pecet_vpravo_dole_na_posledni_strane_na_pevne_pozici(int videos, bool withStamp)
+    {
+        var s = Snapshot(videos, longNames: videos > 5);
+        SealStamp? stamp = withStamp ? new("Syntetické město (testovací pečeť)", "Testovací pečeť", s.SubmittedAt) : null;
+        var r = ProtocolPdf.RenderSealable(s, Branding, "test", logo, stamp);
+        using var doc = PdfDocument.Open(r.Bytes);
+        var seal = r.SealArea!.Value;
+        Assert.Equal(doc.NumberOfPages, seal.Page);
+        Assert.Equal(PdfLayout.SealRect, seal.Rect);
+        Assert.Equal(PdfLayout.PageWidth - PdfLayout.Margin, seal.Rect.Right, 1);
+        Assert.InRange(seal.Rect.Bottom, PdfLayout.Bottom - 18 + 4, PdfLayout.Bottom + 6);     // těsně nad linkou zápatí
+        // Nic kromě obsahu rámečku do něj nezasahuje.
+        var page = doc.GetPage(seal.Page);
+        var inside = page.Letters.Where(l => !string.IsNullOrWhiteSpace(l.Value) && Overlaps(l.GlyphRectangle, seal.Rect)).ToList();
+        var expected = Pdf.Flat(withStamp ? "Elektronicky zapečetěno" : ProtocolPdf.SealLabel);
+        Assert.StartsWith(expected, string.Concat(inside.Select(l => l.Value)));
+        Assert.All(inside, l => Assert.True(l.GlyphRectangle.Left >= seal.Rect.Left && l.GlyphRectangle.Right <= seal.Rect.Right + 0.5));
+        var outside = page.Letters.Where(l => !string.IsNullOrWhiteSpace(l.Value) && !Overlaps(l.GlyphRectangle, seal.Rect)
+            && l.GlyphRectangle.Bottom > PdfLayout.Bottom);
+        Assert.All(outside, l => Assert.True(l.GlyphRectangle.Bottom > seal.Rect.Top + 2, $"„{l.Value}“ zasahuje do pásu pečeti"));
+    }
+
+    private static bool Overlaps(UglyToad.PdfPig.Core.PdfRectangle a, UglyToad.PdfPig.Core.PdfRectangle b) =>
+        a.Left < b.Right && a.Right > b.Left && a.Bottom < b.Top && a.Top > b.Bottom;
+
+    [Fact]
+    public void Kdyz_obsah_dosahuje_do_pasu_pecete_prohlaseni_a_pecet_prejdou_na_novou_stranu()
+    {
+        var w = new PdfLayout();
+        w.Space(w.CursorY - PdfLayout.SealRect.Top - 20);     // obsah končí 20 pt nad rámečkem – prohlášení se nevejde
+        w.DeclarationAndSeal("Prohlášení", [new("Syntetické prohlášení přes celou šířku stránky.")], ProtocolPdf.SealLabel);
+        Assert.Equal(2, w.PageCount);
+        Assert.Equal((2, PdfLayout.SealRect), w.SealArea!.Value);
+
+        var fits = new PdfLayout();
+        fits.Space(fits.CursorY - PdfLayout.SealRect.Top - 60);
+        fits.DeclarationAndSeal("Prohlášení", [new("Syntetické prohlášení přes celou šířku stránky.")], ProtocolPdf.SealLabel);
+        Assert.Equal(1, fits.PageCount);
+    }
+
+    [Fact]
+    public void Prohlaseni_a_prilohy_pres_celou_sirku_hodnoty_bez_tucneho_pisma()
+    {
+        var s = Snapshot(3);
+        using var doc = PdfDocument.Open(ProtocolPdf.Render(s, Branding, "test", logo));
+        var page = doc.GetPage(1);
+        var words = page.GetWords().ToList();
+        static bool IsBold(Word w) => w.Letters[0].FontName?.Contains("Bold", StringComparison.OrdinalIgnoreCase) == true;
+
+        // Prohlášení: text sahá přes levou hranu rámečku pečeti (celá šířka).
+        var decl = words.Single(w => w.Text == "Prohlášení");
+        var below = words.Where(w => w.BoundingBox.Top < decl.BoundingBox.Bottom && w.BoundingBox.Bottom > PdfLayout.SealRect.Top).ToList();
+        Assert.Contains(below, w => w.BoundingBox.Right > PdfLayout.SealRect.Left + 20);
+
+        // Přílohy: pod oběma sloupci, od levého okraje, hodnota přes celou šířku.
+        var prilohy = words.Single(w => w.Text == "Přílohy");
+        Assert.Equal(PdfLayout.Margin, prilohy.BoundingBox.Left, 1);
+        var telefon = words.Single(w => w.Text == "Telefon");
+        var email = words.Single(w => w.Text == "E-mail");
+        Assert.True(prilohy.BoundingBox.Top < Math.Min(telefon.BoundingBox.Bottom, email.BoundingBox.Bottom));
+        Assert.Contains(words, w => Math.Abs(w.BoundingBox.Bottom - prilohy.BoundingBox.Bottom) < 1 && w.BoundingBox.Left > PdfLayout.PageWidth / 2);
+
+        // Hodnoty běžným řezem, tučně jen titulek a nadpisy sekcí.
+        foreach (var value in new[] { "PRE-2026-000123", "Ukázkový", "KRPU-000000-1/PŘ-2026-UKAZKA", "2031", "kamera_01_krizovatka_2026-07-01_0830.mp4", "Obvodní" })
+            Assert.All(words.Where(w => w.Text.Contains(value) && w.BoundingBox.Bottom > PdfLayout.Bottom), w => Assert.False(IsBold(w), $"{w.Text} je tučně"));
+        foreach (var heading in new[] { "Předávací", "Údaje", "Předávající", "Předané", "Prohlášení" })
+            Assert.Contains(words, w => w.Text == heading && IsBold(w));
     }
 
     [Fact]
@@ -160,16 +234,17 @@ public class ProtocolLayoutTests : IDisposable
         }
         for (var i = 1; i <= 30; i++) Assert.Contains($"{i}.", text);
         // Každá strana s řádky tabulky začíná zopakovaným záhlavím.
-        var pagesWithRows = doc.GetPages().Where(p => p.Text.Contains("SHA-256:")).ToList();
+        var pagesWithRows = doc.GetPages().Where(p => s.Attachments.Any(a => Pdf.Flat(p.Text).Contains(a.Sha256))).ToList();
         Assert.True(pagesWithRows.Count > 1);
         Assert.All(pagesWithRows, p => Assert.Contains("Název souboru a SHA-256", p.Text));
         // Pečeť i prohlášení na poslední straně, zápatí s číslováním na každé.
         Assert.Contains(ProtocolPdf.SealLabel, doc.GetPage(doc.NumberOfPages).Text);
+        Assert.Contains("Prohlášení", doc.GetPage(doc.NumberOfPages).Text);
         foreach (var p in doc.GetPages()) Assert.Contains($"strana {p.Number} / {doc.NumberOfPages}", p.Text);
     }
 
     [Fact]
-    public void Potvrzeni_o_prevzeti_je_na_jedne_strane_s_peceti_vedle_prohlaseni()
+    public void Potvrzeni_o_prevzeti_je_na_jedne_strane_s_peceti_vpravo_dole()
     {
         var s = Snapshot(5);
         var pdf = ReceiptPdf.Render(Receipt(s), Branding, "test", logo);
@@ -182,6 +257,13 @@ public class ProtocolLayoutTests : IDisposable
         Assert.Contains(Pdf.Flat($"SHA-256 protokolu{AppTime.GroupHash(new string('a', 64))}"), Pdf.Flat(text));
         Assert.Contains(ProtocolPdf.SealLabel, text);
         Assert.DoesNotContain(s.Case.OffenderInfo, text);
+        // Řádek „Videozáznamy“ přes celou šířku pod oběma sloupci.
+        var words = doc.GetPage(1).GetWords().ToList();
+        var videa = words.Single(w => w.Text == "Videozáznamy");
+        Assert.Equal(PdfLayout.Margin, videa.BoundingBox.Left, 1);
+        Assert.True(videa.BoundingBox.Top < words.Single(w => w.Text == "Přebírá").BoundingBox.Bottom);
+        var r = ReceiptPdf.RenderSealable(Receipt(s), Branding, "test", logo, null);
+        Assert.Equal((1, PdfLayout.SealRect), r.SealArea!.Value);
     }
 
     [Fact]

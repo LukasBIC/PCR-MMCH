@@ -87,7 +87,7 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
     {
         var (_, admin) = await app.AdminAsync();
         var html = await admin.GetStringAsync(url);
-        foreach (var key in new[] { "Notifications:", "Retention:", "Smtp:", "SMTP_MODE", "EligibleFrom", "<code>" })
+        foreach (var key in new[] { "Notifications:", "Shred:", "Smtp:", "SMTP_MODE", "EligibleFrom", "<code>" })
             Assert.DoesNotContain(key, html);
     }
 

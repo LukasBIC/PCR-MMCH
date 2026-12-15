@@ -525,6 +525,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("retention_hold_reason");
 
+                    b.Property<DateOnly?>("ShredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("shred_date");
+
                     b.Property<int>("ShredYear")
                         .HasColumnType("integer")
                         .HasColumnName("shred_year");
@@ -560,6 +564,9 @@ namespace PcrMmch.Web.Data.Migrations
 
                     b.HasIndex("ReceivedById")
                         .HasDatabaseName("ix_cases_received_by_id");
+
+                    b.HasIndex("ShredDate")
+                        .HasDatabaseName("ix_cases_shred_date");
 
                     b.HasIndex("ShredYear")
                         .HasDatabaseName("ix_cases_shred_year");
@@ -807,6 +814,65 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasDatabaseName("ix_outbox_emails_status_next_attempt_at");
 
                     b.ToTable("outbox_emails", (string)null);
+                });
+
+            modelBuilder.Entity("PcrMmch.Web.Domain.ShredRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BlockedNotReceived")
+                        .HasColumnType("integer")
+                        .HasColumnName("blocked_not_received");
+
+                    b.Property<int>("Deleted")
+                        .HasColumnType("integer")
+                        .HasColumnName("deleted");
+
+                    b.Property<bool>("DigestQueued")
+                        .HasColumnType("boolean")
+                        .HasColumnName("digest_queued");
+
+                    b.Property<bool>("DryRun")
+                        .HasColumnType("boolean")
+                        .HasColumnName("dry_run");
+
+                    b.Property<int>("Due")
+                        .HasColumnType("integer")
+                        .HasColumnName("due");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("Held")
+                        .HasColumnType("integer")
+                        .HasColumnName("held");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shred_runs");
+
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("ix_shred_runs_started_at");
+
+                    b.ToTable("shred_runs", (string)null);
                 });
 
             modelBuilder.Entity("PcrMmch.Web.Domain.ShredYearChange", b =>

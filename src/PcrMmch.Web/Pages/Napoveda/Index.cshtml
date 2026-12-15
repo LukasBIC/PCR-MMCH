@@ -115,8 +115,8 @@
             se zobrazí upozornění. Odkaz na případ cizího druhu skončí chybou „nenalezeno“.</p>
         <h4>Přehled a seznam</h4>
         <ol class="help-steps">
-            <li><b>Přehled @b.RecipientShort</b> ukazuje počty nepřevzatých a převzatých případů, počty podle druhu (kliknutím se otevře seznam s filtrem)
-                a poslední předané případy.</li>
+            <li><b>Přehled @b.RecipientShort</b> ukazuje v jednom řádku počty nepřevzatých a převzatých případů, počty podle druhu, případy
+                k výmazu (kliknutím se otevře seznam s filtrem), obsazení úložiště, tlačítka nejčastějších akcí a poslední předané případy.</li>
             <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku a filtrujete podle stavu a druhu.</li>
             <li>Kliknutím na řádek otevřete detail případu.</li>
         </ol>
@@ -135,6 +135,20 @@
             <li><b>Druh přestupku</b>: případ „Neurčeno“ může zařadit kdokoli z @b.RecipientShort. Opravit dopravní ↔ obecný smí jen člen skupiny,
                 kam případ právě patří, s povinným důvodem. Případ tím přejde do druhé skupiny – pokud v ní nejste, přestanete ho vidět.
                 Údaj @b.SenderShort v protokolu zůstává, změna je v historii případu.</li>
+        </ol>
+        <h4 id="pravidla-pristupu">Pravidla přístupu</h4>
+        <div class="hint"><strong>@Icons.Get("lock") Obsah dostupný pouze @b.RecipientShort</strong>@b.SenderShort po odeslání nemůže upravovat metadata ani otevírat
+            původní videozáznamy. Každý přístup (zobrazení, přehrání, stažení) je auditován.</div>
+        <h4 id="skartace">Skartace</h4>
+        <ol class="help-steps">
+            <li><b>Datum skartace</b> je den a měsíc odeslání na @b.RecipientShort v roce skartace (odesláno 15. 12. 2026, rok 2030 → 15. 12. 2030;
+                29. 2. v nepřestupném roce → 28. 2.). Vidíte ho v seznamech, v detailu i v protokolu. Po změně roku skartace se přepočítá.</li>
+            <li>Stránka <b>K výmazu</b> ukazuje případy vašich skupin po termínu a s termínem do @Model.ShredWarnDays dní. Souhrn chodí jednou týdně e-mailem.</li>
+            <li>Po termínu případ <b>automaticky vymaže systém</b> (denní úloha) – videa, protokol, potvrzení, snímek, interní evidenci, historii
+                i samotný záznam. Žádný uživatel nemá tlačítko pro výmaz. Zůstane jen auditní záznam „Skartace provedena“ bez osobních údajů.</li>
+            <li>Výmaz se <b>neprovede</b>, dokud @b.RecipientShort případ nepřevzalo (upozornění na přehledu), nebo když je skartace <b>pozastavená</b>
+                (např. probíhající řízení – požádejte administrátora).</li>
+            <li>Data mohou zůstat v <b>zálohách serveru</b> až do jejich expirace.</li>
         </ol>
         <p class="muted">Současnou práci dvou lidí na stejném případu aplikace pozná: pokud mezitím údaje změnil někdo jiný, uložení se odmítne a stránka ukáže aktuální stav.</p>
     </div>
@@ -161,8 +175,9 @@
         <h4>Audit, skartace a avíza</h4>
         <ol class="help-steps">
             <li><b>Auditní log</b>: filtrování podle operace, uživatele, objektu a data; export do CSV (s druhem přestupku) a tisková verze.</li>
-            <li><b>Skartační přehled</b>: kandidáti výmazu podle roku skartace (jen náhled, počty podle druhu), pozastavení skartace u případu s důvodem.
-                Výmaz je v konfiguraci vypnutý, dokud není schválené pravidlo.</li>
+            <li><b>Skartační přehled</b>: počty případů po termínu, do @Model.ShredWarnDays dní, pozastavených a nepřevzatých, režim a poslední běh
+                skartační úlohy; pozastavení skartace u případu s důvodem. Výmaz provádí jen denní úloha (bez tlačítka); dokud ji správce serveru
+                nezapne (SHRED_ENABLED), jen vypisuje do logu, co by vymazala. Data zůstávají v zálohách serveru do jejich expirace.</li>
             <li><b>Fronta avíz</b>: stav e-mailových avíz, příjemci podle druhu přestupku a opakování selhaných zpráv tlačítkem <b>Zkusit znovu</b>.</li>
         </ol>
     </div>

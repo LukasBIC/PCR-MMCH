@@ -43,7 +43,10 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
     public MmchGroups MyGroups { get; private set; }
     /// <summary>Počty viditelných případů podle platného druhu přestupku.</summary>
     public Dictionary<OffenseKind, int> ByKind { get; private set; } = [];
-    public long StorageBytes { get; private set; }
+    public int ShredOverdue { get; private set; }
+    public int ShredNotReceived { get; private set; }
+    public int ShredWarnDays => retention.Options.WarnDays;
+    public StorageLine? Storage { get; private set; }
 
     public async Task OnGetAsync()
     {
@@ -62,7 +65,7 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             AuditLast24h = await db.AuditEvents.CountAsync(e => e.At >= since);
             OutboxPending = await db.OutboxEmails.CountAsync(m => m.Status == OutboxStatus.Pending);
             OutboxFailed = await db.OutboxEmails.CountAsync(m => m.Status == OutboxStatus.Failed);
-            RetentionCandidates = await retention.Candidates().CountAsync();
+            RetentionCandidates = await retention.Due().CountAsync();
             var st = storage.Value;
             StorageWritable = StorageInitializer.IsWritable(st);
             FreeBytes = freeSpace.AvailableBytes(st.Root);
@@ -93,13 +96,23 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             Submitted = await visible.CountAsync(c => c.Status == CaseStatus.Submitted);
             Received = await visible.CountAsync(c => c.Status == CaseStatus.Received);
             Total = Submitted + Received;
-            // „Blíží se skartace“ = rok skartace letos nebo dříve; pravidlo výmazu zatím není schválené (jen informativně).
-            var year = AppTime.CurrentYear(time);
-            ShredSoon = await visible.CountAsync(c => c.PurgedAt == null
-                && (c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear) <= year);
-            StorageBytes = await visible.Where(c => c.PurgedAt == null)
-                .SelectMany(c => c.Attachments).Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
+            // Skartace: po termínu a do Shred:WarnDays dní (případy skupin uživatele).
+            ShredSoon = await retention.DueOrUpcoming(visible).CountAsync();
+            ShredOverdue = await retention.Due(visible).CountAsync();
+            ShredNotReceived = await retention.Due(visible).CountAsync(c => !c.RetentionHold && c.Status == CaseStatus.Submitted);
+            // Úložiště: všechna dokončená videa aplikace vůči volnému místu na oddílu (sdílený prostředek).
+            var used = await db.Attachments.Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
+            Storage = new StorageLine(used, freeSpace.AvailableBytes(storage.Value.Root));
             RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(ListPreview.Count).ToListAsync();
         }
     }
+}
+
+/// <summary>Řádek „Úložiště: X obsazeno · Y volné · Z %“ – podíl videí aplikace na místě, které jim je k dispozici.</summary>
+public record StorageLine(long UsedBytes, long FreeBytes)
+{
+    public const double WarnPercent = 80;
+    public double Percent => UsedBytes + FreeBytes <= 0 ? 0 : 100.0 * UsedBytes / (UsedBytes + FreeBytes);
+    public bool Warning => Percent > WarnPercent;
+    public string PercentText => Percent.ToString(Percent < 10 ? "0.0" : "0", PcrMmch.Web.Infrastructure.AppTime.Culture) + " %";
 }

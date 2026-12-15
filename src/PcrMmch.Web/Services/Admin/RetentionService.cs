@@ -1,59 +1,78 @@
-using System.Security.Claims;
-using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
 using PcrMmch.Web.Infrastructure;
-using PcrMmch.Web.Services.Handovers;
+using PcrMmch.Web.Services.Mail;
 
 namespace PcrMmch.Web.Services.Admin;
 
-public enum RetentionState { NotYet, Candidate, Held, Purged, NotTransferred }
-
-public enum PurgeResult { Purged, Disabled, NotEligible, NotFound }
+/// <summary>Stav případu vůči skartaci.</summary>
+public enum RetentionState
+{
+    /// <summary>Rozpracovaný (neodeslaný) – skartace se ho netýká.</summary>
+    NotTransferred,
+    /// <summary>Termín je dál než za <see cref="ShredOptions.WarnDays"/> dní.</summary>
+    NotYet,
+    /// <summary>Termín do <see cref="ShredOptions.WarnDays"/> dní.</summary>
+    Upcoming,
+    /// <summary>Po termínu, převzato, nepozastaveno – nejbližší běh úlohy případ vymaže.</summary>
+    Due,
+    /// <summary>Skartace pozastavena (blokuje výmaz).</summary>
+    Held,
+    /// <summary>Po termínu, ale MMCH dosud nepřevzalo – výmaz se neprovede.</summary>
+    NotReceived,
+}
 
 /// <summary>
-/// Skartace podle roku skartace. PRAVIDLO NENÍ SCHVÁLENO (docs/OTEVRENE_OTAZKY.md, bod 3), proto:
-/// kandidáti se jen vypisují (dry-run), výmaz je za přepínači Retention:ManualPurgeEnabled / AutoPurgeEnabled
-/// (výchozí false). Výmaz odstraní soubory a osobní údaje, ponechá technický záznam o předání a audit.
-/// Zálohy se výmazem v aplikaci nemažou (docs/BACKUP_RESTORE.md).
+/// Skartace (od 0.9.1): datum skartace = den a měsíc odeslání na MMCH v (platném) roce skartace (<see cref="Case.ShredDate"/>).
+/// Výmaz provádí jen <see cref="ShredJob"/> (denní úloha) – žádný uživatel nemá tlačítko pro výmaz. Tato služba dává
+/// dotazy pro přehledy a pozastavení skartace.
 /// </summary>
-public class RetentionService(AppDbContext db, AuditService audit, IOptions<RetentionOptions> options,
-    IOptions<StorageOptions> storage, TimeProvider time, ILogger<RetentionService> log)
+public class RetentionService(AppDbContext db, AuditService audit, IOptions<ShredOptions> options, TimeProvider time)
 {
-    public const string Erased = "[vymazáno]";
     public const int HoldReasonMax = 1000;
-    private RetentionOptions O => options.Value;
+    public ShredOptions Options => options.Value;
+    public DateOnly Today => AppTime.Today(time);
+    public DateOnly WarnUntil => Today.AddDays(Options.WarnDays);
 
-    /// <summary>Poslední rok skartace, který už je k výmazu (podle Retention:EligibleFrom).</summary>
-    public int EligibleUpToYear()
+    /// <summary>Odeslané případy po termínu skartace (včetně pozastavených a nepřevzatých).</summary>
+    public IQueryable<Case> Due() => Due(db.Cases);
+
+    public IQueryable<Case> Due(IQueryable<Case> q)
     {
-        var year = AppTime.CurrentYear(time);
-        return string.Equals(O.EligibleFrom, "StartOfShredYear", StringComparison.OrdinalIgnoreCase) ? year : year - 1;
+        var today = Today;
+        return q.Where(c => c.Status != CaseStatus.Draft && c.ShredDate != null && c.ShredDate <= today);
     }
 
-    /// <summary>Případy, které by výmaz zasáhl (bez pozastavených a již vymazaných).</summary>
-    public IQueryable<Case> Candidates()
+    /// <summary>Odeslané případy po termínu nebo s termínem do <see cref="ShredOptions.WarnDays"/> dní.</summary>
+    public IQueryable<Case> DueOrUpcoming(IQueryable<Case> q)
     {
-        var upTo = EligibleUpToYear();
-        // Platný rok: úprava MMCH (mmch_case_info.shred_year_override), jinak rok od PČR.
-        var q = db.Cases.Where(c => c.PurgedAt == null && !c.RetentionHold
-            && (c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear) <= upTo);
-        return O.IncludeNotReceived
-            ? q.Where(c => c.Status != CaseStatus.Draft)
-            : q.Where(c => c.Status == CaseStatus.Received);
+        var until = WarnUntil;
+        return q.Where(c => c.Status != CaseStatus.Draft && c.ShredDate != null && c.ShredDate <= until);
     }
 
-    public RetentionState StateOf(Case c)
+    /// <summary>Případy, které nejbližší běh úlohy vymaže (po termínu, převzaté, nepozastavené).</summary>
+    public IQueryable<Case> Deletable() => Due().Where(c => c.Status == CaseStatus.Received && !c.RetentionHold);
+
+    public RetentionState StateOf(CaseStatus status, bool hold, DateOnly? shredDate)
     {
-        if (c.PurgedAt is not null) return RetentionState.Purged;
-        if (c.Status == CaseStatus.Draft) return RetentionState.NotTransferred;
-        if (c.RetentionHold) return RetentionState.Held;
-        if (c.EffectiveShredYear > EligibleUpToYear()) return RetentionState.NotYet; // vyžaduje načtené MmchInfo
-        if (c.Status == CaseStatus.Submitted && !O.IncludeNotReceived) return RetentionState.NotYet;
-        return RetentionState.Candidate;
+        if (status == CaseStatus.Draft || shredDate is null) return RetentionState.NotTransferred;
+        if (shredDate > Today) return hold ? RetentionState.Held : shredDate <= WarnUntil ? RetentionState.Upcoming : RetentionState.NotYet;
+        if (hold) return RetentionState.Held;
+        return status == CaseStatus.Received ? RetentionState.Due : RetentionState.NotReceived;
     }
+
+    public static (string Text, string Css) StateTag(RetentionState s) => s switch
+    {
+        RetentionState.Due => ("Po termínu – bude vymazáno", "red"),
+        RetentionState.NotReceived => ("Nepřevzato – výmaz se neprovede", "red"),
+        RetentionState.Held => ("Skartace pozastavena", "blue"),
+        RetentionState.Upcoming => ("Blíží se termín", "amber"),
+        RetentionState.NotYet => ("Lhůta neuplynula", "gray"),
+        _ => ("Neodesláno", "gray"),
+    };
 
     public async Task<bool> SetHoldAsync(Guid caseId, bool hold, string? reason)
     {
@@ -64,7 +83,7 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE");
         var c = await db.Cases.Include(x => x.Handover).FirstOrDefaultAsync(x => x.Id == caseId);
-        if (c is null || c.Status == CaseStatus.Draft || c.PurgedAt is not null) return false;
+        if (c is null || c.Status == CaseStatus.Draft) return false;
         c.RetentionHold = hold;
         c.RetentionHoldReason = hold ? reason : null;
         // Důvod se do auditu nepíše (volný text), jen změna stavu.
@@ -74,136 +93,262 @@ public class RetentionService(AppDbContext db, AuditService audit, IOptions<Rete
         await tx.CommitAsync();
         return true;
     }
+}
 
-    /// <summary>Ruční výmaz jednoho případu (jen při Retention:ManualPurgeEnabled).</summary>
-    public Task<PurgeResult> PurgeManuallyAsync(ClaimsPrincipal actor, Guid caseId) =>
-        O.ManualPurgeEnabled ? PurgeAsync(caseId, "ručně") : Task.FromResult(PurgeResult.Disabled);
+/// <summary>Režim skartační úlohy pro přehledy.</summary>
+public enum ShredMode { DryRun, Enabled, MissingRole }
 
-    /// <summary>Automatický výmaz všech kandidátů (jen při Retention:AutoPurgeEnabled). Vrací počet vymazaných.</summary>
-    public async Task<int> PurgeAllCandidatesAsync(CancellationToken ct = default)
+/// <summary>
+/// Skartační úloha: vymaže celý případ (videa, protokol, potvrzení, snímek, evidenci MMCH, historii, frontu avíz
+/// a záznam případu) v DB i na disku. Maže pod samostatnou DB rolí (Database:ShredRole) – jen ta smí podle grantů
+/// a triggerů mazat odeslané případy a předání. Zůstane jen auditní záznam „Skartace provedena“ bez osobních údajů.
+/// Bez Shred:Enabled (SHRED_ENABLED) nebo bez skartační role běží jako dry-run: jen výpis do logu.
+/// </summary>
+public class ShredJob(AppDbContext db, RetentionService retention, OutboxService outbox, IOptions<ShredOptions> options,
+    IOptions<DatabaseOptions> dbOptions, IConfiguration cfg, IOptions<StorageOptions> storage, TimeProvider time, ILogger<ShredJob> log)
+{
+    public const string SystemUser = "systém (skartace)";
+    private ShredOptions O => options.Value;
+
+    /// <summary>Jeden účet DB (vývoj, testy): výmaz se pozná podle nastavení relace; v produkci podle role.</summary>
+    private bool SingleAccount => string.IsNullOrWhiteSpace(dbOptions.Value.AppRole);
+
+    /// <summary>Připojení skartační role; null = role není nastavená (chybí heslo).</summary>
+    public string? ShredConnectionString()
     {
-        if (!O.AutoPurgeEnabled) return 0;
-        var ids = await Candidates().Select(c => c.Id).ToListAsync(ct);
-        var n = 0;
-        foreach (var id in ids)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (await PurgeAsync(id, "automaticky") == PurgeResult.Purged) n++;
-        }
-        return n;
+        var def = cfg.GetConnectionString("Default");
+        if (string.IsNullOrWhiteSpace(def)) return null;
+        if (SingleAccount) return def;
+        var d = dbOptions.Value;
+        if (string.IsNullOrEmpty(d.ShredRolePassword) || !DatabaseRoles.IsValidRoleName(d.ShredRole)) return null;
+        return new NpgsqlConnectionStringBuilder(def) { Username = d.ShredRole, Password = d.ShredRolePassword }.ToString();
     }
 
-    private async Task<PurgeResult> PurgeAsync(Guid caseId, string mode)
+    public static string ModeText(ShredMode m) => m switch
     {
-        var files = new List<string>();
-        await using (var tx = await db.Database.BeginTransactionAsync())
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE");
-            db.ChangeTracker.Clear();
-            var c = await db.Cases.Include(x => x.Attachments).Include(x => x.Handover).Include(x => x.MmchInfo)
-                .FirstOrDefaultAsync(x => x.Id == caseId);
-            if (c is null) return PurgeResult.NotFound;
-            // Kontrola pod zámkem – mezitím mohlo přibýt pozastavení.
-            if (StateOf(c) != RetentionState.Candidate) return PurgeResult.NotEligible;
+        ShredMode.Enabled => "Zapnuto – úloha maže",
+        ShredMode.MissingRole => "Zapnuto, ale chybí skartační DB role – nic se nemaže",
+        _ => "Dry-run – jen výpis do logu",
+    };
 
-            var root = storage.Value.Root;
-            foreach (var a in c.Attachments)
-            {
-                if (a.StorageKey.Length > 0) files.Add(Path.Combine(root, a.StorageKey));
-                a.OriginalFileName = Erased + Path.GetExtension(a.OriginalFileName);
-                a.FailureReason = null;
-                a.RecordingSource = null;
-                a.Note = null;
-            }
-            var totalBytes = c.Attachments.Where(a => a.Status == AttachmentStatus.Complete).Sum(a => a.SizeBytes);
-            c.Title = Erased;
-            c.OffenderInfo = Erased;
-            c.Description = null;
-            c.RetentionHoldReason = null;
-            if (c.MmchInfo is { } info) info.Note = null;
-            if (c.Handover is { } h)
-            {
-                if (h.ProtocolStorageKey.Length > 0) files.Add(Path.Combine(root, h.ProtocolStorageKey));
-                h.ProtocolStorageKey = "";
-                // Potvrzení o převzetí: soubor pryč, otisk (ReceiptSha256) zůstává jako technický záznam.
-                if (!string.IsNullOrEmpty(h.ReceiptStorageKey)) files.Add(Path.Combine(root, h.ReceiptStorageKey));
-                h.ReceiptStorageKey = null;
-                h.SnapshotJson = Scrub(h.SnapshotJson);
-            }
-            var now = time.GetUtcNow();
-            c.PurgedAt = now;
-            c.UpdatedAt = now;
-            audit.Add(AuditService.Actions.RetentionPurged, caseId: c.Id, target: c.Handover?.Number ?? c.CaseNumber,
-                detail: $"{mode}; souborů={files.Count}; bytes={totalBytes}; rok skartace={c.EffectiveShredYear}");
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-        }
+    public ShredMode Mode => !O.Enabled ? ShredMode.DryRun : ShredConnectionString() is null ? ShredMode.MissingRole : ShredMode.Enabled;
 
-        // Soubory až po potvrzení transakce; chyba mazání se loguje (soubor bez záznamu najde kontrola úložiště).
-        foreach (var f in files)
+    public async Task<ShredRun> RunAsync(CancellationToken ct = default)
+    {
+        var run = new ShredRun { StartedAt = time.GetUtcNow() };
+        var mode = Mode;
+        run.DryRun = mode != ShredMode.Enabled;
+        try
         {
-            try { if (File.Exists(f)) File.Delete(f); }
-            catch (Exception ex) { log.LogError("Skartace: soubor {File} se nepodařilo smazat: {Error}", Path.GetFileName(f), ex.Message); }
+            var due = await retention.Due().AsNoTracking()
+                .Select(c => new { c.Id, c.Status, c.RetentionHold, Number = c.Handover != null ? c.Handover.Number : c.CaseNumber })
+                .ToListAsync(ct);
+            run.Due = due.Count;
+            run.Held = due.Count(x => x.RetentionHold);
+            var notReceived = due.Where(x => !x.RetentionHold && x.Status != CaseStatus.Received).ToList();
+            run.BlockedNotReceived = notReceived.Count;
+            var deletable = due.Where(x => !x.RetentionHold && x.Status == CaseStatus.Received).ToList();
+
+            if (notReceived.Count > 0)
+                log.LogWarning("Skartace: po termínu, ale MMCH dosud nepřevzalo ({Count}) – výmaz se neprovede: {Numbers}",
+                    notReceived.Count, string.Join(", ", notReceived.Select(x => x.Number)));
+
+            if (run.DryRun)
+            {
+                if (mode == ShredMode.MissingRole)
+                    log.LogError("Skartace je zapnutá (SHRED_ENABLED=true), ale chybí skartační DB role (SHRED_DB_PASSWORD) – nic se nemaže.");
+                log.LogInformation("Skartace (dry-run, nic se nemaže): po termínu {Due}, vymazalo by se {Count}: {Numbers}; pozastaveno {Held}; nepřevzato {Blocked}.",
+                    run.Due, deletable.Count, deletable.Count == 0 ? "—" : string.Join(", ", deletable.Select(x => x.Number)), run.Held, run.BlockedNotReceived);
+            }
+            else
+            {
+                var cs = ShredConnectionString()!;
+                foreach (var c in deletable)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (await DeleteCaseAsync(cs, c.Id, ct)) run.Deleted++;
+                    }
+                    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+                    {
+                        run.Failed++;
+                        log.LogError("Skartace případu {Number} selhala: {Error}", c.Number, ex.Message);
+                    }
+                }
+                log.LogInformation("Skartace: vymazáno {Deleted} z {Count} případů po termínu (pozastaveno {Held}, nepřevzato {Blocked}, chyba {Failed}).",
+                    run.Deleted, run.Due, run.Held, run.BlockedNotReceived, run.Failed);
+            }
+
+            run.DigestQueued = await QueueDigestIfDueAsync(ct);
         }
-        return PurgeResult.Purged;
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var msg = $"{ex.GetType().Name}: {ex.Message}";
+            run.Error = msg.Length > 2000 ? msg[..2000] : msg;
+            log.LogError("Skartační úloha selhala: {Error}", ex.Message);
+        }
+        run.FinishedAt = time.GetUtcNow();
+        db.ChangeTracker.Clear();
+        db.ShredRuns.Add(run);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return run;
     }
 
     /// <summary>
-    /// Snímek bez osobních údajů: zůstane číslo předání, strany, čas, počty, velikosti a otisky.
-    /// Pracuje s JSON uzly, takže zvládne i starší nebo neúplné verze snímku.
+    /// Výmaz jednoho případu v jedné transakci pod skartační rolí. Podmínky se ověřují znovu pod zámkem řádku
+    /// (mezitím mohlo přibýt pozastavení nebo změna roku skartace). Soubory se mažou až po potvrzení transakce.
     /// </summary>
-    public static string Scrub(string json)
+    private async Task<bool> DeleteCaseAsync(string cs, Guid id, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(json)) return json;
-        var root = JsonNode.Parse(json) as JsonObject;
-        if (root is null) return "{}";
-        if (root["case"] is JsonObject c)
+        var today = retention.Today;
+        var files = new List<string>();
+        await using (var conn = new NpgsqlConnection(cs))
         {
-            c["title"] = Erased;
-            c["offenderInfo"] = Erased;
-            c["description"] = null;
-        }
-        if (root["attachments"] is JsonArray atts)
-            foreach (var a in atts.OfType<JsonObject>())
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            async Task<int> Exec(string sql)
             {
-                a["originalFileName"] = Erased + Path.GetExtension(a["originalFileName"]?.GetValue<string>() ?? "");
-                if (a.ContainsKey("recordingSource")) a["recordingSource"] = null;
-                if (a.ContainsKey("note")) a["note"] = null;
+                await using var cmd = new NpgsqlCommand(sql, conn, tx);
+                cmd.Parameters.AddWithValue("id", id);
+                return await cmd.ExecuteNonQueryAsync(ct);
             }
-        root["purged"] = true;
-        return root.ToJsonString(HandoverSnapshot.Json);
+            if (SingleAccount)
+                await Exec("SELECT set_config('pcrmmch.shred_job', 'on', true) WHERE @id IS NOT NULL");
+
+            string number, caseNumber;
+            int kind;
+            DateTimeOffset submittedAt;
+            DateOnly shredDate;
+            await using (var cmd = new NpgsqlCommand("""
+                SELECT h.number, c.case_number, COALESCE(mi.offense_kind_override, c.offense_kind), h.submitted_at, c.shred_date,
+                       h.protocol_storage_key, h.receipt_storage_key
+                FROM cases c
+                JOIN handovers h ON h.case_id = c.id
+                LEFT JOIN mmch_case_info mi ON mi.case_id = c.id
+                WHERE c.id = @id AND c.status = 2 AND NOT c.retention_hold AND c.shred_date <= @today
+                FOR UPDATE OF c
+                """, conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                cmd.Parameters.AddWithValue("today", today);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                if (!await r.ReadAsync(ct)) return false;
+                number = r.GetString(0);
+                caseNumber = r.GetString(1);
+                kind = r.GetInt32(2);
+                submittedAt = r.GetFieldValue<DateTimeOffset>(3);
+                shredDate = r.GetFieldValue<DateOnly>(4);
+                if (!r.IsDBNull(5) && r.GetString(5).Length > 0) files.Add(r.GetString(5));
+                if (!r.IsDBNull(6) && r.GetString(6).Length > 0) files.Add(r.GetString(6));
+            }
+            await using (var cmd = new NpgsqlCommand("SELECT storage_key FROM attachments WHERE case_id = @id", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("id", id);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    if (!r.IsDBNull(0) && r.GetString(0).Length > 0) files.Add(r.GetString(0));
+            }
+
+            foreach (var table in new[] { "attachments", "mmch_case_info", "shred_year_changes", "offense_kind_changes", "outbox_emails", "handovers" })
+                await Exec($"DELETE FROM {table} WHERE case_id = @id");
+            if (await Exec("DELETE FROM cases WHERE id = @id") != 1)
+                throw new InvalidOperationException("Záznam případu se nepodařilo smazat.");
+
+            // Jediná stopa: audit bez osobních údajů (číslo předání, ČJ, druh, datum odeslání a skartace).
+            await using (var cmd = new NpgsqlCommand("""
+                INSERT INTO audit_events (at, user_id, user_name, action, case_id, target, detail, ip_address, success)
+                VALUES (@at, NULL, @user, @action, @id, @target, @detail, NULL, TRUE)
+                """, conn, tx))
+            {
+                cmd.Parameters.AddWithValue("at", time.GetUtcNow());
+                cmd.Parameters.AddWithValue("user", SystemUser);
+                cmd.Parameters.AddWithValue("action", AuditService.Actions.RetentionPurged);
+                cmd.Parameters.AddWithValue("id", id);
+                cmd.Parameters.AddWithValue("target", number);
+                cmd.Parameters.AddWithValue("detail",
+                    $"Skartace provedena; číslo předání {number}; ČJ {caseNumber}; druh {CaseDisplay.KindLabel((OffenseKind)kind)}; " +
+                    $"odesláno {AppTime.FormatDate(submittedAt)}; datum skartace {AppTime.FormatDate(shredDate)}; souborů {files.Count}");
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+        }
+
+        // Soubory až po potvrzení transakce; chyba mazání se loguje (soubor bez záznamu najde verify-storage).
+        var root = Path.GetFullPath(storage.Value.Root);
+        foreach (var key in files)
+        {
+            var path = Path.GetFullPath(Path.Combine(root, key));
+            if (!path.StartsWith(root, StringComparison.Ordinal)) continue;
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.LogError("Skartace: soubor {File} se nepodařilo smazat: {Error}", Path.GetFileName(path), ex.Message);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Týdenní souhrn pro MMCH: jednou za týden (Shred:DigestDay), jen když je co hlásit.</summary>
+    private async Task<bool> QueueDigestIfDueAsync(CancellationToken ct)
+    {
+        if (!O.DigestEnabled || AppTime.ToLocal(time.GetUtcNow()).DayOfWeek != O.DigestDay) return false;
+        var since = time.GetUtcNow().AddDays(-6);
+        if (await db.ShredRuns.AnyAsync(r => r.DigestQueued && r.StartedAt >= since, ct)) return false;
+        var items = await retention.DueOrUpcoming(db.Cases).AsNoTracking()
+            .OrderBy(c => c.ShredDate)
+            .Select(c => new ShredDigestItem(c.Handover != null ? c.Handover.Number : c.CaseNumber,
+                c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind,
+                c.ShredDate!.Value, c.Status, c.RetentionHold))
+            .ToListAsync(ct);
+        if (items.Count == 0) return false;
+        outbox.EnqueueShredDigest(items, retention.Today, O.WarnDays);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 }
 
-/// <summary>Denní automatická skartace – běží jen při Retention:AutoPurgeEnabled=true.</summary>
-public class RetentionWorker(IServiceScopeFactory scopes, IOptions<RetentionOptions> options, ILogger<RetentionWorker> log) : BackgroundService
+/// <summary>Položka týdenního souhrnu – bez osobních údajů (číslo předání, druh, datum, stav).</summary>
+public record ShredDigestItem(string Number, OffenseKind Kind, DateOnly ShredDate, CaseStatus Status, bool Hold);
+
+/// <summary>Denní spuštění skartační úlohy v Shred:RunAt (místní čas).</summary>
+public class ShredWorker(IServiceScopeFactory scopes, IOptions<ShredOptions> options, TimeProvider time, ILogger<ShredWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.Value.AutoPurgeEnabled)
-            return;
-        log.LogWarning("Automatická skartace je ZAPNUTA (Retention:AutoPurgeEnabled=true)");
-        // Ne hned po startu – při nasazení je čas zkontrolovat konfiguraci a případně ji vrátit.
-        try { await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken); }
-        catch (OperationCanceledException) { return; }
+        var o = options.Value;
+        if (!o.BackgroundJob) return;
+        log.LogInformation("Skartační úloha: denně v {RunAt}, režim {Mode}.", o.RunAtTime.ToString("HH:mm"),
+            o.Enabled ? "výmaz zapnut (SHRED_ENABLED=true)" : "dry-run (jen výpis do logu)");
         while (!stoppingToken.IsCancellationRequested)
         {
+            try { await Task.Delay(UntilNextRun(time.GetUtcNow(), o.RunAtTime), time, stoppingToken); }
+            catch (OperationCanceledException) { break; }
             try
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (!(await db.Database.GetPendingMigrationsAsync(stoppingToken)).Any())
+                if ((await db.Database.GetPendingMigrationsAsync(stoppingToken)).Any())
                 {
-                    var n = await scope.ServiceProvider.GetRequiredService<RetentionService>().PurgeAllCandidatesAsync(stoppingToken);
-                    if (n > 0) log.LogInformation("Automatická skartace: vymazáno {Count} případů", n);
+                    log.LogWarning("Skartace přeskočena: databáze čeká na migrace.");
+                    continue;
                 }
+                await scope.ServiceProvider.GetRequiredService<ShredJob>().RunAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.LogError("Automatická skartace selhala: {Error}", ex.Message);
+                log.LogError("Skartační úloha selhala: {Error}", ex.Message);
             }
-            try { await Task.Delay(TimeSpan.FromHours(24), stoppingToken); }
-            catch (OperationCanceledException) { break; }
         }
+    }
+
+    /// <summary>Doba do nejbližšího místního času <paramref name="at"/> (nejméně minuta – ať neběží dvakrát po sobě).</summary>
+    public static TimeSpan UntilNextRun(DateTimeOffset nowUtc, TimeOnly at)
+    {
+        var local = AppTime.ToLocal(nowUtc);
+        var target = DateOnly.FromDateTime(local.DateTime).ToDateTime(at);
+        if (target <= local.DateTime.AddMinutes(1)) target = target.AddDays(1);
+        var targetUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(target, DateTimeKind.Unspecified), AppTime.Zone);
+        return targetUtc - nowUtc.UtcDateTime;
     }
 }

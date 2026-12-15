@@ -8,7 +8,8 @@ PAdES (ETSI EN 319 142-1):
 | **PAdES-B-B** | výchozí | CMS (CAdES) podpis SHA-256, atribut ESS signing-certificate-v2, `SubFilter ETSI.CAdES.detached`, čas pečetění v `/M` |
 | **PAdES-B-T** | při `SEAL_TSA_URL` | navíc časové razítko RFC 3161 nad hodnotou podpisu (nepodepsaný atribut signature-time-stamp) |
 
-- Pečeť se vkládá do vyhrazeného rámečku 70 × 25 mm vedle prohlášení jako **viditelné razítko**: „Elektronicky zapečetěno“,
+- Pečeť se vkládá do vyhrazeného rámečku 70 × 25 mm (od 0.9.1 na pevném místě vpravo dole na poslední straně, nad
+  zápatím) jako **viditelné razítko**: „Elektronicky zapečetěno“,
   organizace z certifikátu (atribut O, jinak CN), datum a čas (SEČ/SELČ), název pečeti (CN). Rámeček je zároveň podpisové
   pole, na které lze v Readeru klepnout.
 - Pečeť se připojuje inkrementální aktualizací ke stejnému PDF, jaké vzniká bez pečeti. **SHA-256 v databázi se počítá
@@ -24,6 +25,7 @@ PAdES (ETSI EN 319 142-1):
 | `SEAL_PFX_PATH` | cesta k .pfx **uvnitř kontejneru**, např. `/data/secrets/pecet.pfx` (= `DATA_DIR/secrets/pecet.pfx` na serveru) |
 | `SEAL_PFX_PASSWORD` | heslo k .pfx – tajemství; aplikace ho nikdy neloguje ani nezobrazuje |
 | `SEAL_TSA_URL` | URL autority časových razítek (RFC 3161, `application/timestamp-query`); prázdné = B-B |
+| `SEAL_TSA_USERNAME`, `SEAL_TSA_PASSWORD` | přihlášení k TSA (HTTP Basic), vyžaduje-li ho poskytovatel (např. placená TSA certifikační autority). Posílá se jen přes `https://`; heslo se neloguje. Odmítnuté přihlášení (401/403) = dokument zapečetěn bez razítka a přehled administrace ukáže „TSA odmítla přihlášení“ |
 
 - Soubor .pfx musí číst uživatel aplikace v kontejneru (**UID 1654**): vlastník 1654, práva 0400; adresář
   `secrets/` průchozí pro 1654 (např. vlastník 1654, 0500).

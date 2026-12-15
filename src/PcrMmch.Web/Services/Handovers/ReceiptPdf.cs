@@ -39,8 +39,7 @@ public static class ReceiptPdf
         w.Builder.DocumentInformation.Creator = b.AppTitle;
 
         w.Header(logoPath, PdfTexts.Parties(b, d.Sender, d.Recipient), PdfTexts.Subtitle(b),
-            PdfTexts.QrText(d.HandoverNumber, d.DetailUrl), d.HandoverNumber);
-        w.Text("Potvrzení o převzetí videozáznamů", 15, bold: true);
+            PdfTexts.QrText(d.HandoverNumber, d.DetailUrl), "Potvrzení o převzetí videozáznamů");
 
         w.Columns(150,
             () =>
@@ -59,15 +58,15 @@ public static class ReceiptPdf
                 w.KeyValue("Odesláno", AppTime.FormatWithZone(d.SubmittedAt));
                 w.KeyValue("Přebírá", d.Recipient.Name);
                 if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
-                w.KeyValue("Videozáznamy", $"{PdfTexts.Videos(d.AttachmentCount)} ({AppTime.FormatSize(d.TotalBytes)}), seznam v předávacím protokolu");
             });
+        w.KeyValue("Videozáznamy", $"{PdfTexts.Videos(d.AttachmentCount)} ({AppTime.FormatSize(d.TotalBytes)}), seznam v předávacím protokolu");
 
         w.Heading("Vazba na předávací protokol");
         w.KeyValue("SHA-256 protokolu", AppTime.GroupHash(d.ProtocolSha256));
         w.Paragraph($"Shodu ověří výpočet SHA-256 souboru protokolu {d.HandoverNumber} (např. sha256sum nebo Get-FileHash).",
             PdfLayout.Body, color: PdfLayout.Muted);
 
-        w.TextBesideSeal("Prohlášení",
+        w.DeclarationAndSeal("Prohlášení",
         [
             new($"{d.Recipient.Name} potvrzuje elektronické převzetí videozáznamů uvedených v předávacím protokolu {d.HandoverNumber}. " +
                 "Potvrzení vzniklo automaticky při převzetí a později se nemění."),

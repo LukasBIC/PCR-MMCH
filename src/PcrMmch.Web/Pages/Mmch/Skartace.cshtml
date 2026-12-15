@@ -1,0 +1,45 @@
+@page
+@model PcrMmch.Web.Pages.Mmch.SkartaceModel
+@using PcrMmch.Web.Services.Admin
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = "K výmazu";
+}
+<div class="page-title">
+    <div>
+        <p class="subtitle">Případy vašich skupin po termínu skartace a s termínem do @Model.WarnDays dní. Výmaz provede automaticky systém – videa, protokol, potvrzení, evidence i historie se odstraní.</p>
+    </div>
+    <div class="page-actions"><a class="btn btn-secondary" href="@Navigation.MmchCases">@Icons.Get("folder") Přijaté případy</a></div>
+</div>
+@if (Model.NotReceived > 0)
+{
+    <div class="alert alert-error" role="alert" id="neprevzate-po-terminu"><strong>Po termínu, dosud nepřevzato: @Model.NotReceived.</strong> Výmaz se neprovede, dokud převzetí nepotvrdíte.</div>
+}
+<div class="card">
+    <div class="section-head"><div><h3>K výmazu</h3><small>Po termínu @Model.Overdue · do @Model.WarnDays dní @(Model.Rows.Count - Model.Overdue)</small></div></div>
+    <div class="table-wrap">
+        <table id="k-vymazu">
+            <thead><tr><th>Číslo předání</th><th>Číslo jednací</th><th>Druh</th><th>Odesláno</th><th>Datum skartace</th><th>Stav</th></tr></thead>
+            <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr><td colspan="6"><div class="empty">Žádný případ není po termínu ani do @Model.WarnDays dní.</div></td></tr>
+            }
+            @foreach (var r in Model.Rows)
+            {
+                var tag = RetentionService.StateTag(r.State);
+                <tr>
+                    <td><a class="text-link" href="/Mmch/Cases/@r.Id">@r.Number</a></td>
+                    <td>@r.CaseNumber</td>
+                    <td>@CaseDisplay.KindTag(r.Kind)</td>
+                    <td>@AppTime.FormatDate(r.SubmittedAt)</td>
+                    <td><strong>@AppTime.FormatDate(r.ShredDate)</strong><small>@(r.DaysLeft > 0 ? $"za {r.DaysLeft} dní" : r.DaysLeft == 0 ? "dnes" : $"před {-r.DaysLeft} dny")</small></td>
+                    <td><span class="tag @tag.Css">@tag.Text</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="body-pad"><p class="form-note">Skartaci případu může pozastavit administrátor aplikace (např. probíhající řízení). Rok skartace lze změnit v detailu případu – datum se přepočítá. Data zůstávají v zálohách serveru do jejich expirace.</p></div>
+</div>
