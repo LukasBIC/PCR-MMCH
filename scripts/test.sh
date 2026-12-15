@@ -24,7 +24,8 @@ done
 docker exec "$pg" pg_isready -U postgres -h 127.0.0.1 >/dev/null
 
 mkdir -p "$repo/tests/TestResults"
-DOTNET_DOCKER_ARGS="--network $net -e TEST_PG_ADMIN=Host=$pg;Username=postgres;Password=test-only;GssEncryptionMode=Disable" \
+# TEST_DOCKER_ARGS: další parametry kontejneru, např. "-e UKAZKY_OUT=/src/docs/ukazky" (ukázková PDF z testů).
+DOTNET_DOCKER_ARGS="--network $net -e TEST_PG_ADMIN=Host=$pg;Username=postgres;Password=test-only;GssEncryptionMode=Disable ${TEST_DOCKER_ARGS:-}" \
   "$repo/scripts/dotnet.sh" test PcrMmch.slnx \
     --logger "console;verbosity=normal" \
     --logger "trx;LogFileName=results.trx" \

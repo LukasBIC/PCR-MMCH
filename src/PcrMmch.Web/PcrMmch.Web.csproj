@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Testy rozvržení PDF (PdfLayout, ProtocolPdf.Compose). -->
+    <InternalsVisibleTo Include="PcrMmch.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Obrázkové PDF návody (deploy/tools/navody/generate.sh) – mimo wwwroot, stahují se přes /Napoveda/Navod/{role}. -->
     <None Include="Help/*.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
