@@ -5,8 +5,19 @@ using PcrMmch.Web.Services;
 namespace PcrMmch.Web.Pages.Pcr.Cases;
 
 /// <summary>Údaje případu z kroku 1 průvodce (založení i úprava).</summary>
-public class CaseInput
+public class CaseInput : IValidatableObject
 {
+    /// <summary>Druh přestupku – povinná volba bez výchozí hodnoty (Dopravní / Obecný).</summary>
+    [Required(ErrorMessage = "Zvolte druh přestupku.")]
+    [Display(Name = "Druh přestupku")]
+    public OffenseKind? OffenseKind { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (OffenseKind is { } k && k is not (Domain.OffenseKind.Traffic or Domain.OffenseKind.General))
+            yield return new ValidationResult("Zvolte druh přestupku.", [nameof(OffenseKind)]);
+    }
+
     [Required(ErrorMessage = "Zadejte číslo jednací.")]
     [StringLength(CaseRules.CaseNumberMax, ErrorMessage = "Číslo jednací může mít nejvýše {1} znaků.")]
     [Display(Name = "Číslo jednací (ČJ)")]
@@ -36,6 +47,7 @@ public class CaseInput
     public static CaseInput From(Case c, uint version) => new()
     {
         CaseNumber = c.CaseNumber,
+        OffenseKind = c.OffenseKind == Domain.OffenseKind.Unspecified ? null : c.OffenseKind,
         ShredYear = c.ShredYear,
         Title = c.Title,
         OffenderInfo = c.OffenderInfo,
@@ -59,6 +71,11 @@ public class CaseInput
         Set(nameof(Case.Title), c.Title, Title.Trim(), v => c.Title = v!);
         Set(nameof(Case.OffenderInfo), c.OffenderInfo, OffenderInfo.Trim(), v => c.OffenderInfo = v!);
         Set(nameof(Case.Description), c.Description, string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(), v => c.Description = v);
+        if (OffenseKind is { } kind && c.OffenseKind != kind)
+        {
+            c.OffenseKind = kind;
+            changed.Add(nameof(Case.OffenseKind));
+        }
         if (c.ShredYear != ShredYear)
         {
             c.ShredYear = ShredYear!.Value;

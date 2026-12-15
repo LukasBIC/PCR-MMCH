@@ -13,6 +13,9 @@ public static class Roles
 
 public class AppUser : IdentityUser<Guid>
 {
+    /// <summary>Skupiny MMCH (druhy přestupků, které uživatel MMCH vidí). Bez skupiny nevidí žádný případ.</summary>
+    public MmchGroups MmchGroups { get; set; }
+
     public string FullName { get; set; } = "";
     public bool IsActive { get; set; } = true;
     public bool MustChangePassword { get; set; }
@@ -47,6 +50,9 @@ public class Case
     public string? Description { get; set; }
     public int ShredYear { get; set; }
 
+    /// <summary>Druh přestupku zvolený PČR (po odeslání se nemění). Neurčeno = případy z doby před zavedením druhu.</summary>
+    public OffenseKind OffenseKind { get; set; }
+
     public CaseStatus Status { get; set; }
     public Guid CreatedById { get; set; }
     public AppUser? CreatedBy { get; set; }
@@ -68,6 +74,15 @@ public class Case
     public Handover? Handover { get; set; }
     public MmchCaseInfo? MmchInfo { get; set; }
     public List<ShredYearChange> ShredYearChanges { get; set; } = [];
+    public List<OffenseKindChange> OffenseKindChanges { get; set; } = [];
+
+    /// <summary>Platný druh přestupku: zařazení/oprava MMCH, jinak údaj PČR. Jen v paměti (vyžaduje načtené MmchInfo).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public OffenseKind EffectiveOffenseKind => MmchInfo?.OffenseKindOverride ?? OffenseKind;
+
+    /// <summary>Platný druh přestupku pro dotazy EF (přeložitelné do SQL).</summary>
+    public static readonly System.Linq.Expressions.Expression<Func<Case, OffenseKind>> OffenseKindEffective =
+        c => c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind;
 
     /// <summary>
     /// Platný rok skartace: úprava MMCH, jinak rok od PČR. Jen v paměti (vyžaduje načtené MmchInfo);
@@ -92,6 +107,36 @@ public class ShredYearChange
     public int OldYear { get; set; }
     public int NewYear { get; set; }
     public string Reason { get; set; } = "";
+    public DateTimeOffset ChangedAt { get; set; }
+    public Guid ChangedById { get; set; }
+}
+
+/// <summary>Druh přestupku. Hodnoty 1 a 2 odpovídají bitům <see cref="MmchGroups"/>.</summary>
+public enum OffenseKind
+{
+    /// <summary>Neurčeno – případy odeslané před zavedením druhu; vidí je obě skupiny MMCH.</summary>
+    Unspecified = 0,
+    Traffic = 1,
+    General = 2,
+}
+
+/// <summary>Skupiny uživatelů MMCH podle druhu přestupku (uživatel může být v obou).</summary>
+[Flags]
+public enum MmchGroups
+{
+    None = 0,
+    Traffic = 1,
+    General = 2,
+}
+
+/// <summary>Historie zařazení a oprav druhu přestupku pracovníkem MMCH (aplikace smí jen přidávat).</summary>
+public class OffenseKindChange
+{
+    public long Id { get; set; }
+    public Guid CaseId { get; set; }
+    public OffenseKind OldKind { get; set; }
+    public OffenseKind NewKind { get; set; }
+    public string? Reason { get; set; }
     public DateTimeOffset ChangedAt { get; set; }
     public Guid ChangedById { get; set; }
 }
@@ -150,6 +195,8 @@ public class MmchCaseInfo
     public string? Note { get; set; }
     /// <summary>Rok skartace upravený MMCH (null = platí rok od PČR). Historie změn je v <see cref="ShredYearChange"/>.</summary>
     public int? ShredYearOverride { get; set; }
+    /// <summary>Druh přestupku zařazený nebo opravený MMCH (null = platí údaj PČR). Historie v <see cref="OffenseKindChange"/>.</summary>
+    public OffenseKind? OffenseKindOverride { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid UpdatedById { get; set; }
 }

@@ -8,6 +8,7 @@ namespace PcrMmch.Web.Services.Handovers;
 /// <summary>
 /// Neměnný snímek předaných údajů v okamžiku odeslání (ukládá se jako jsonb a z něj se generuje PDF).
 /// Verze schématu umožní budoucí změny bez reinterpretace starých snímků.
+/// Schéma 2: druh přestupku v údajích o případu (volitelné pole; snímky schématu 1 ho nemají = Neurčeno).
 /// </summary>
 public record HandoverSnapshot(
     int Schema,
@@ -19,7 +20,7 @@ public record HandoverSnapshot(
     SnapshotCase Case,
     IReadOnlyList<SnapshotAttachment> Attachments)
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -36,5 +37,6 @@ public record HandoverSnapshot(
 
 public record SnapshotParty(string Name, string ShortName);
 public record SnapshotUser(Guid Id, string UserName, string FullName);
-public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt);
+public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.OffenseKind>))] Domain.OffenseKind? OffenseKind = null);
 public record SnapshotAttachment(Guid Id, string OriginalFileName, long SizeBytes, string Sha256, string ContentType, DateTimeOffset UploadedAt);

@@ -37,7 +37,7 @@
                 {
                     <tr>
                         <td><strong>@u.FullName</strong><small>@u.UserName@(u.Email is null ? "" : " · " + u.Email)</small></td>
-                        <td>@PcrMmch.Web.Pages.Admin.Users.IndexModel.RoleLabel(u.Role, b)</td>
+                        <td>@PcrMmch.Web.Pages.Admin.Users.IndexModel.RoleLabel(u.Role, b)@if (u.Role == Roles.Mmch) {<small>@CaseDisplay.GroupsLabel(u.MmchGroups)</small>}</td>
                         <td>
                             <span class="tag @(u.IsActive ? "green" : "gray")">@(u.IsActive ? "Aktivní" : "Neaktivní")</span>
                             @if (u.LockedOut) { <span class="tag red">Zablokován</span> }

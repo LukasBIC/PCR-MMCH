@@ -27,7 +27,17 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         if (mail is null) return false;
         if (string.IsNullOrWhiteSpace(mail.To))
         {
-            var recipients = mail.Kind == OutboxKind.Security ? SecurityRecipients() : Recipients();
+            string[] recipients;
+            if (mail.Kind == OutboxKind.Security)
+                recipients = SecurityRecipients();
+            else
+            {
+                // Avízo k předání: příjemci podle aktuálního (platného) druhu případu.
+                var kind = mail.CaseId is { } cid
+                    ? await db.Cases.Where(c => c.Id == cid).Select(Case.OffenseKindEffective).FirstOrDefaultAsync()
+                    : OffenseKind.Unspecified;
+                recipients = RecipientsFor(kind);
+            }
             if (recipients.Length == 0) return false;
             mail.To = string.Join(", ", recipients);
         }
@@ -44,6 +54,22 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     /// <summary>Jedna položka může obsahovat víc adres oddělených čárkou nebo středníkem (pohodlné v .env).</summary>
     public string[] Recipients() => Split(notifications.Value.Recipients);
 
+    /// <summary>
+    /// Příjemci avíza podle druhu přestupku: dopravní / obecné, bez nastavení společní příjemci (Recipients).
+    /// Neurčeno = příjemci obou skupin.
+    /// </summary>
+    public string[] RecipientsFor(OffenseKind kind)
+    {
+        var n = notifications.Value;
+        string[] Of(string[] specific) => Split(specific) is { Length: > 0 } s ? s : Recipients();
+        return kind switch
+        {
+            OffenseKind.Traffic => Of(n.TrafficRecipients),
+            OffenseKind.General => Of(n.GeneralRecipients),
+            _ => Of(n.TrafficRecipients).Concat(Of(n.GeneralRecipients)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+        };
+    }
+
     /// <summary>Příjemci bezpečnostních avíz (Notifications:SecurityRecipients).</summary>
     public string[] SecurityRecipients() => Split(notifications.Value.SecurityRecipients);
 
@@ -55,7 +81,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     public static readonly string[] SecurityActions =
     [
         AuditService.Actions.UserCreated, AuditService.Actions.AdminBootstrapped,
-        AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged,
+        AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged, AuditService.Actions.UserGroupsChanged,
     ];
 
     /// <summary>
@@ -115,6 +141,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         // Odkaz se do uloženého textu NEVKLÁDÁ: doplní se až při odeslání z aktuální veřejné adresy
         // (změna adresy aplikace se tak projeví i u avíz, která čekají nebo se posílají znovu).
         var link = LinkPlaceholder;
+        var kind = s.Case.OffenseKind ?? OffenseKind.Unspecified;
         var body = $"""
             Dobrý den,
 
@@ -123,12 +150,13 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             Číslo předání: {s.HandoverNumber}
             Odesláno: {AppTime.Format(s.SubmittedAt)}
             Počet videozáznamů: {s.Attachments.Count}
+            Druh přestupku: {CaseDisplay.KindLabel(kind)}
 
             {LinkLinePrefix}{link}
 
             Zpráva neobsahuje osobní údaje ani videozáznamy. Byla vygenerována automaticky, neodpovídejte na ni.
             """;
-        var recipients = Recipients();
+        var recipients = RecipientsFor(kind);
         var now = time.GetUtcNow();
         var mail = new OutboxEmail
         {

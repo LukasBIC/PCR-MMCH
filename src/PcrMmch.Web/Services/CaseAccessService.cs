@@ -47,11 +47,35 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
         return q.FirstOrDefaultAsync(c => c.Id == id, ct);
     }
 
-    /// <summary>Případy viditelné pro MMCH: všechny odeslané (i převzaté), nikdy rozpracované.</summary>
-    public IQueryable<Case> VisibleToMmch(ClaimsPrincipal user) =>
+    /// <summary>
+    /// Případy viditelné pro MMCH: odeslané (i převzaté), nikdy rozpracované, a jen druhu skupin uživatele
+    /// (platný druh = zařazení MMCH, jinak údaj PČR). „Neurčeno“ vidí člen kterékoli skupiny; bez skupiny nic.
+    /// Skupiny se čtou z databáze při každém dotazu – odebrání skupiny platí okamžitě, ne až po odhlášení.
+    /// </summary>
+    public IQueryable<Case> VisibleToMmch(ClaimsPrincipal user)
+    {
+        if (!user.IsInRole(Roles.Mmch))
+            return db.Cases.Where(_ => false);
+        var uid = UserId(user);
+        var groups = db.Users.Where(u => u.Id == uid && u.IsActive).Select(u => u.MmchGroups);
+        return db.Cases.Where(c => c.Status != CaseStatus.Draft && groups.Any(g => g != MmchGroups.None &&
+            ((c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind) == OffenseKind.Unspecified
+             || ((int)g & (int)(c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind)) != 0)));
+    }
+
+    /// <summary>Skupiny MMCH přihlášeného uživatele (aktuální stav v databázi).</summary>
+    public Task<MmchGroups> MmchGroupsAsync(ClaimsPrincipal user, CancellationToken ct = default) =>
         user.IsInRole(Roles.Mmch)
-            ? db.Cases.Where(c => c.Status != CaseStatus.Draft)
-            : db.Cases.Where(_ => false);
+            ? db.Users.Where(u => u.Id == UserId(user)).Select(u => u.MmchGroups).FirstOrDefaultAsync(ct)
+            : Task.FromResult(MmchGroups.None);
+
+    /// <summary>Skupina, do které případ daného druhu patří (Neurčeno = žádná konkrétní, vidí ho obě).</summary>
+    public static MmchGroups GroupOf(OffenseKind kind) => kind switch
+    {
+        OffenseKind.Traffic => MmchGroups.Traffic,
+        OffenseKind.General => MmchGroups.General,
+        _ => MmchGroups.None,
+    };
 
     public Task<Case?> FindForMmchAsync(ClaimsPrincipal user, Guid id, bool includeDetails = false, CancellationToken ct = default)
     {

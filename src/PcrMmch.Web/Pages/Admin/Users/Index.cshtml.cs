@@ -7,7 +7,7 @@ using PcrMmch.Web.Infrastructure;
 namespace PcrMmch.Web.Pages.Admin.Users;
 
 public record UserRow(Guid Id, string UserName, string FullName, string? Email, string? Role, bool IsActive,
-    bool MustChangePassword, bool LockedOut, DateTimeOffset? LastLoginAt);
+    bool MustChangePassword, bool LockedOut, DateTimeOffset? LastLoginAt, Domain.MmchGroups MmchGroups = Domain.MmchGroups.None);
 
 public class IndexModel(AppDbContext db, TimeProvider time) : PageModel
 {
@@ -30,7 +30,7 @@ public class IndexModel(AppDbContext db, TimeProvider time) : PageModel
             q = q.Where(x => x.role == Role);
         Users = await q.OrderBy(x => x.u.UserName)
             .Select(x => new UserRow(x.u.Id, x.u.UserName!, x.u.FullName, x.u.Email, x.role, x.u.IsActive, x.u.MustChangePassword,
-                x.u.LockoutEnd != null && x.u.LockoutEnd > now, x.u.LastLoginAt))
+                x.u.LockoutEnd != null && x.u.LockoutEnd > now, x.u.LastLoginAt, x.u.MmchGroups))
             .Take(500).ToListAsync();
     }
 

@@ -7,7 +7,7 @@ namespace PcrMmch.Web.Data;
 /// Oddělení databázových rolí (N2). Tabulky vlastní role, pod kterou běží <c>migrate</c> (ConnectionStrings:Owner).
 /// Aplikace se připojuje jako <see cref="Infrastructure.DatabaseOptions.AppRole"/>: nevlastní žádnou tabulku, takže
 /// nemůže měnit schéma ani vypnout triggery (ALTER TABLE … DISABLE TRIGGER vyžaduje vlastnictví), a navíc nemá
-/// UPDATE/DELETE na auditu a historii změn roku skartace, DELETE na předáních ani zápis do historie migrací.
+/// UPDATE/DELETE na auditu a historii změn roku skartace a druhu přestupku, DELETE na předáních ani zápis do historie migrací.
 /// Granty se nastavují při každém <c>migrate</c> znovu (pokryjí i nové tabulky) a heslo role se tím i rotuje.
 /// </summary>
 public static partial class DatabaseRoles
@@ -52,6 +52,7 @@ public static partial class DatabaseRoles
             EXECUTE format('REVOKE UPDATE, DELETE ON audit_events FROM %I', r);
             EXECUTE format('REVOKE DELETE ON handovers FROM %I', r);
             EXECUTE format('REVOKE UPDATE, DELETE ON shred_year_changes FROM %I', r);
+            EXECUTE format('REVOKE UPDATE, DELETE ON offense_kind_changes FROM %I', r);
             EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON "__EFMigrationsHistory" FROM %I', r);
             EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
             EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', r);

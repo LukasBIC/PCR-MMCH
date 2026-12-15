@@ -11,7 +11,11 @@
     var tab = Model.Tab is "videa" or "historie" ? Model.Tab : "udaje";
     var meta = new (string Label, string Value)[]
     {
-        ("Číslo jednací", c.CaseNumber), ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Číslo jednací", c.CaseNumber),
+        ("Druh přestupku", c.MmchInfo?.OffenseKindOverride is null
+            ? CaseDisplay.KindLabel(c.OffenseKind) + (c.OffenseKind == OffenseKind.Unspecified ? " (předáno před zavedením druhu – zařaďte v interní evidenci)" : "")
+            : $"{CaseDisplay.KindLabel(c.EffectiveOffenseKind)} (zařazeno {b.RecipientShort}, od {b.SenderShort}: {CaseDisplay.KindLabel(c.OffenseKind)})"),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Rok skartace", c.MmchInfo?.ShredYearOverride is null ? c.ShredYear.ToString() : $"{c.EffectiveShredYear} (upraveno {b.RecipientShort}, původně {c.ShredYear} od {b.SenderShort})"),
         ("Předávající organizace", b.SenderName),
@@ -23,6 +27,7 @@
 <div class="detail-head">
     <a class="btn btn-secondary btn-sm" href="@Navigation.MmchCases">@Icons.Get("back") Přijaté případy</a>
     @CaseDisplay.StatusTag(c, b)
+    @CaseDisplay.KindTag(c.EffectiveOffenseKind)
 </div>
 <div class="page-title">
     <div>
@@ -90,6 +95,10 @@
         {
             <div class="body-pad">
                 <div class="audit-timeline">
+                    @foreach (var (ch, by) in Model.OffenseKindChanges)
+                    {
+                        <div class="audit-item"><b>Druh přestupku: @CaseDisplay.KindLabel(ch.OldKind) → @CaseDisplay.KindLabel(ch.NewKind)</b><small>@AppTime.Format(ch.ChangedAt) · @by@(ch.Reason is null ? "" : " · důvod: " + ch.Reason)</small></div>
+                    }
                     @foreach (var (ch, by) in Model.ShredYearChanges)
                     {
                         <div class="audit-item"><b>Rok skartace změněn z @ch.OldYear na @ch.NewYear</b><small>@AppTime.Format(ch.ChangedAt) · @by · důvod: @ch.Reason</small></div>
@@ -141,6 +150,45 @@
                                 <small>Viditelné jen pro @b.RecipientShort, @b.SenderShort tyto údaje nevidí.</small>
                             </div>
                             <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("check") Uložit interní údaje</button>
+                        </form>
+                        var curKind = c.EffectiveOffenseKind;
+                        var classify = curKind == OffenseKind.Unspecified;
+                        var target = curKind == OffenseKind.Traffic ? OffenseKind.General : OffenseKind.Traffic;
+                        <form method="post" asp-page-handler="OffenseKind" asp-route-id="@c.Id" class="mt-18" id="druh-prestupku">
+                            <h4>Druh přestupku</h4>
+                            @if (Model.OffenseKindError is { } kerr)
+                            {
+                                <div class="alert alert-error" role="alert">@kerr</div>
+                            }
+                            <input type="hidden" asp-for="InfoVersion" id="InfoVersionKind" />
+                            <p class="form-note">Platí @CaseDisplay.KindTag(curKind)@if (c.MmchInfo?.OffenseKindOverride is not null) {<text> (od @b.SenderShort: @CaseDisplay.KindLabel(c.OffenseKind))</text>}.</p>
+                            @if (classify)
+                            {
+                                <div class="field">
+                                    <label for="NewOffenseKind">Zařadit jako</label>
+                                    <select id="NewOffenseKind" name="NewOffenseKind" required>
+                                        <option value="">— zvolte —</option>
+                                        <option value="@OffenseKind.Traffic">Dopravní</option>
+                                        <option value="@OffenseKind.General">Obecný</option>
+                                    </select>
+                                </div>
+                                <div class="field mt-13">
+                                    <label for="OffenseKindReason">Poznámka k zařazení (volitelná)</label>
+                                    <textarea id="OffenseKindReason" name="OffenseKindReason" rows="2" maxlength="@PcrMmch.Web.Services.MmchCaseService.OffenseKindReasonMaxLength">@Model.OffenseKindReason</textarea>
+                                    <small>Případ pak uvidí jen příslušná skupina. Zařazení se zapisuje do historie a auditu.</small>
+                                </div>
+                                <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("check") Zařadit</button>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="NewOffenseKind" value="@target" />
+                                <div class="field">
+                                    <label for="OffenseKindReason">Důvod opravy na „@CaseDisplay.KindLabel(target)“ <span class="req">*</span></label>
+                                    <textarea id="OffenseKindReason" name="OffenseKindReason" rows="2" maxlength="@PcrMmch.Web.Services.MmchCaseService.OffenseKindReasonMaxLength" required placeholder="Např. jde o přestupek proti veřejnému pořádku">@Model.OffenseKindReason</textarea>
+                                    <small>Případ přejde do skupiny „@CaseDisplay.GroupLabel(PcrMmch.Web.Services.CaseAccessService.GroupOf(target))“; pokud v ní nejste, přestanete ho vidět. Údaj @b.SenderShort v protokolu zůstává.</small>
+                                </div>
+                                <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("refresh") Opravit na „@CaseDisplay.KindLabel(target)“</button>
+                            }
                         </form>
                         <form method="post" asp-page-handler="ShredYear" asp-route-id="@c.Id" class="mt-18" id="rok-skartace">
                             <h4>Rok skartace</h4>

@@ -28,12 +28,16 @@ public class RetentionModel(AppDbContext db, RetentionService retention, IOption
     public int Candidates { get; private set; }
     public int Held { get; private set; }
     public int Purged { get; private set; }
+    /// <summary>Kandidáti výmazu podle platného druhu přestupku – admin vidí jen počty, ne obsah.</summary>
+    public Dictionary<OffenseKind, int> CandidatesByKind { get; private set; } = [];
     public int EligibleUpTo => retention.EligibleUpToYear();
     public bool FromStartOfShredYear => string.Equals(options.Value.EligibleFrom, "StartOfShredYear", StringComparison.OrdinalIgnoreCase);
 
     public async Task OnGetAsync()
     {
         Candidates = await retention.Candidates().CountAsync();
+        CandidatesByKind = (await retention.Candidates().Select(Case.OffenseKindEffective).GroupBy(k => k)
+            .Select(g => new { g.Key, Count = g.Count() }).ToListAsync()).ToDictionary(x => x.Key, x => x.Count);
         Held = await db.Cases.CountAsync(c => c.RetentionHold && c.PurgedAt == null && c.Status != CaseStatus.Draft);
         Purged = await db.Cases.CountAsync(c => c.PurgedAt != null);
 

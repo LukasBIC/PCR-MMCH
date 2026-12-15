@@ -40,6 +40,8 @@ public static class ProtocolPdf
 
         w.Heading("Údaje o případu");
         w.KeyValue("Číslo jednací", s.Case.CaseNumber);
+        if (s.Case.OffenseKind is { } kind)
+            w.KeyValue("Druh přestupku", CaseDisplay.KindLabel(kind));
         w.KeyValue("Název případu", s.Case.Title);
         w.KeyValue("Přestupce", s.Case.OffenderInfo);
         w.KeyValue("Popis případu", string.IsNullOrWhiteSpace(s.Case.Description) ? "—" : s.Case.Description!);

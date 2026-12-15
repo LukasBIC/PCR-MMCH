@@ -23,7 +23,8 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
 
     public const int FullNameMax = 200;
 
-    public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role)
+    public async Task<UserAdminResult> CreateAsync(string userName, string fullName, string? email, string role,
+        MmchGroups groups = MmchGroups.None)
     {
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         userName = userName.Trim();
@@ -40,18 +41,26 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             MustChangePassword = true,
             CreatedAt = time.GetUtcNow(),
             LockoutEnabled = true,
+            MmchGroups = groups & (MmchGroups.Traffic | MmchGroups.General),
         };
         var res = await users.CreateAsync(user, password);
         if (!res.Succeeded)
             return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
         await users.AddToRoleAsync(user, role);
-        outbox.EnqueueSecurityNotice("založení účtu", userName, $"role {role}", Actor, "web");
-        await audit.WriteAsync(AuditService.Actions.UserCreated, target: userName, detail: $"role={role}; zdroj=web");
+        var groupText = role == Roles.Mmch ? $"; skupiny {Infrastructure.CaseDisplay.GroupsLabel(user.MmchGroups)}" : "";
+        outbox.EnqueueSecurityNotice("založení účtu", userName, $"role {role}{groupText}", Actor, "web");
+        await audit.WriteAsync(AuditService.Actions.UserCreated, target: userName, detail: $"role={role}{groupText}; zdroj=web");
         signal.Notify();
         return new(true, TemporaryPassword: password, UserId: user.Id);
     }
 
-    public async Task<UserAdminResult> UpdateAsync(ClaimsPrincipal actor, Guid id, string fullName, string? email, string role, bool isActive)
+    /// <summary>
+    /// Úprava uživatele. <paramref name="groups"/> null = skupiny MMCH beze změny. Změna skupin je bezpečnostně
+    /// významná: audit, bezpečnostní avízo a odhlášení uživatele (security stamp, do 1 minuty). Přístup k případům
+    /// se tím mění okamžitě – skupiny se čtou z databáze při každém dotazu.
+    /// </summary>
+    public async Task<UserAdminResult> UpdateAsync(ClaimsPrincipal actor, Guid id, string fullName, string? email, string role, bool isActive,
+        MmchGroups? groups = null)
     {
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         var user = await users.FindByIdAsync(id.ToString());
@@ -71,6 +80,14 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         var signOut = false;
         if (user.IsActive != isActive) { user.IsActive = isActive; changed.Add(isActive ? "aktivován" : "deaktivován"); signOut = !isActive; }
         if (currentRole != role) { changed.Add($"role {currentRole}→{role}"); signOut = true; }
+        string? groupsChange = null;
+        if (groups is { } g && (g & (MmchGroups.Traffic | MmchGroups.General)) is var newGroups && newGroups != user.MmchGroups)
+        {
+            groupsChange = $"{Infrastructure.CaseDisplay.GroupsLabel(user.MmchGroups)} → {Infrastructure.CaseDisplay.GroupsLabel(newGroups)}";
+            user.MmchGroups = newGroups;
+            changed.Add("skupiny MMCH");
+            signOut = true;
+        }
         if (changed.Count == 0) return new(true);
 
         var res = await users.UpdateAsync(user);
@@ -86,8 +103,13 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             outbox.EnqueueSecurityNotice("změna role", user.UserName!, $"{currentRole ?? "žádná"} → {role}", Actor, "web");
             audit.Add(AuditService.Actions.UserRoleChanged, target: user.UserName, detail: $"{currentRole ?? "žádná"}→{role}");
         }
+        if (groupsChange is not null)
+        {
+            outbox.EnqueueSecurityNotice("změna skupin MMCH", user.UserName!, groupsChange, Actor, "web");
+            audit.Add(AuditService.Actions.UserGroupsChanged, target: user.UserName, detail: groupsChange);
+        }
         await audit.WriteAsync(AuditService.Actions.UserUpdated, target: user.UserName, detail: "změněno: " + string.Join(", ", changed));
-        if (currentRole != role) signal.Notify();
+        if (currentRole != role || groupsChange is not null) signal.Notify();
         return new(true);
     }
 

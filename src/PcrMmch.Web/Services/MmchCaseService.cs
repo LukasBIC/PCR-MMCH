@@ -16,6 +16,7 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
     public const int EspisMaxLength = 100;
     public const int NoteMaxLength = 4000;
     public const int ShredYearReasonMaxLength = 500;
+    public const int OffenseKindReasonMaxLength = 500;
 
     public async Task<MmchResult> ReceiveAsync(ClaimsPrincipal user, Guid caseId, CancellationToken ct = default)
     {
@@ -137,6 +138,74 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
         // cases.updated_at se záměrně nemění – PČR změnu nevidí ani nepřímo (řazení svých případů).
         audit.Add(AuditService.Actions.ShredYearChanged, caseId: c.Id, target: c.Handover?.Number,
             detail: $"rok skartace {old} → {year}; důvod: {reason}");
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return (MmchResult.Ok, null);
+    }
+
+    /// <summary>
+    /// Zařazení („Neurčeno“ → druh) nebo oprava druhu přestupku (dopravní ↔ obecný). Údaj PČR v případu i snímku zůstává,
+    /// platný druh je v mmch_case_info, historie v offense_kind_changes (aplikace smí jen přidávat), audit.
+    /// Zařadit „Neurčeno“ smí kdokoli z MMCH, kdo případ vidí (má skupinu); opravit jen člen skupiny, kam případ právě
+    /// patří – a to s povinným důvodem. Případ tím přejde do druhé skupiny (uživatel bez ní ho přestane vidět).
+    /// </summary>
+    public async Task<(MmchResult Result, string? Error)> ChangeOffenseKindAsync(ClaimsPrincipal user, Guid caseId, OffenseKind? newKind,
+        string? reason, long expectedVersion, CancellationToken ct = default)
+    {
+        reason = Normalize(reason);
+        if (newKind is not (OffenseKind.Traffic or OffenseKind.General))
+            return (MmchResult.Invalid, "Zvolte druh přestupku (dopravní / obecný).");
+        if (reason?.Length > OffenseKindReasonMaxLength)
+            return (MmchResult.Invalid, $"Důvod může mít nejvýše {OffenseKindReasonMaxLength} znaků.");
+        if (await access.FindForMmchAsync(user, caseId, ct: ct) is null)
+            return (await DeniedAsync(caseId, "offense-kind", ct), null);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
+        db.ChangeTracker.Clear();
+        var c = await db.Cases.Include(x => x.MmchInfo).Include(x => x.Handover).FirstAsync(x => x.Id == caseId, ct);
+        if (c.PurgedAt is not null)
+            return (MmchResult.Invalid, "Případ byl skartován, druh přestupku nelze měnit.");
+
+        var info = c.MmchInfo;
+        if ((info?.UpdatedAt.UtcTicks ?? 0) != expectedVersion)
+            return (MmchResult.Conflict, null);
+        var old = c.EffectiveOffenseKind;
+        if (old == newKind)
+            return (MmchResult.AlreadyDone, null);
+
+        var uid = CaseAccessService.UserId(user);
+        var groups = await db.Users.Where(u => u.Id == uid).Select(u => u.MmchGroups).FirstAsync(ct);
+        if (old != OffenseKind.Unspecified)
+        {
+            // Oprava: jen člen skupiny, kam případ patří (pod zámkem – druh se mohl mezitím změnit).
+            if (!groups.HasFlag(CaseAccessService.GroupOf(old)))
+            {
+                await tx.RollbackAsync(ct);
+                return (await DeniedAsync(caseId, "offense-kind", ct), null);
+            }
+            if (reason is null)
+                return (MmchResult.Invalid, "Uveďte důvod opravy druhu přestupku.");
+        }
+        else if (groups == MmchGroups.None)
+        {
+            await tx.RollbackAsync(ct);
+            return (await DeniedAsync(caseId, "offense-kind", ct), null);
+        }
+
+        var now = time.GetUtcNow();
+        now = now.AddTicks(-(now.UtcTicks % 10)); // přesnost PostgreSQL (µs) = verze ve formuláři
+        if (info is null)
+        {
+            info = new MmchCaseInfo { CaseId = c.Id };
+            db.MmchCaseInfos.Add(info);
+        }
+        info.OffenseKindOverride = newKind;
+        info.UpdatedAt = now;
+        info.UpdatedById = uid;
+        db.OffenseKindChanges.Add(new OffenseKindChange { CaseId = c.Id, OldKind = old, NewKind = newKind.Value, Reason = reason, ChangedAt = now, ChangedById = uid });
+        audit.Add(AuditService.Actions.OffenseKindChanged, caseId: c.Id, target: c.Handover?.Number,
+            detail: $"druh {Infrastructure.CaseDisplay.KindLabel(old)} → {Infrastructure.CaseDisplay.KindLabel(newKind.Value)}" + (reason is null ? "" : $"; důvod: {reason}"));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return (MmchResult.Ok, null);

@@ -113,10 +113,27 @@
             </div>
             <div class="page-actions"><a class="btn btn-primary" href="@Navigation.MmchCases">@Icons.Get("folder") Zobrazit všechny případy</a></div>
         </div>
+        @if (Model.MyGroups == MmchGroups.None)
+        {
+            <div class="alert alert-error" role="alert" id="bez-skupiny"><strong>Nejste zařazen(a) do žádné skupiny @b.RecipientShort.</strong> Bez skupiny „Dopravní přestupky“ nebo „Obecné přestupky“ nevidíte žádné případy. Požádejte administrátora o přiřazení.</div>
+        }
+        else
+        {
+            <p class="form-note" id="moje-skupiny">Vaše skupiny: <b>@CaseDisplay.GroupsLabel(Model.MyGroups)</b> – vidíte případy těchto druhů a dosud nezařazené.</p>
+        }
         <div class="grid stats">
             <div class="card stat"><div class="stat-top"><span>Nepřevzaté</span><div class="iconbox">@Icons.Get("mail")</div></div><b>@Model.Submitted</b><small>Nutné potvrdit převzetí</small></div>
             <div class="card stat"><div class="stat-top"><span>Převzaté</span><div class="iconbox">@Icons.Get("check")</div></div><b>@Model.Received</b><small>Potvrzeno @b.RecipientShort</small></div>
-            <div class="card stat"><div class="stat-top"><span>Celkem případů</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.Total</b><small>V rámci evidence</small></div>
+            <div class="card stat"><div class="stat-top"><span>Celkem případů</span><div class="iconbox">@Icons.Get("folder")</div></div><b>@Model.Total</b>
+                <div class="kind-counts" id="pocty-druhu">
+                    @foreach (var k in new[] { OffenseKind.Traffic, OffenseKind.General, OffenseKind.Unspecified })
+                    {
+                        if (k != OffenseKind.Unspecified || Model.ByKind.GetValueOrDefault(k) > 0)
+                        {
+                            <a href="@Navigation.MmchCases?druh=@CaseDisplay.KindSlug(k)">@CaseDisplay.KindTag(k, $": {Model.ByKind.GetValueOrDefault(k)}")</a>
+                        }
+                    }
+                </div></div>
             <div class="card stat"><div class="stat-top"><span>Rok skartace dosažen</span><div class="iconbox">@Icons.Get("calendar")</div></div><b>@Model.ShredSoon</b><small>K posouzení (pravidlo zatím neschváleno)</small></div>
             <div class="card stat"><div class="stat-top"><span>Obsazené úložiště</span><div class="iconbox">@Icons.Get("harddrive")</div></div><b>@AppTime.FormatSize(Model.StorageBytes)</b><small>Videozáznamy přijatých případů</small></div>
         </div>

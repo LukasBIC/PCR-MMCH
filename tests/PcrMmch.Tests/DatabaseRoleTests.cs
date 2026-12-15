@@ -48,6 +48,8 @@ public class DatabaseRoleTests(SeparateDbRoleAppFactory app) : IClassFixture<Sep
     [InlineData("DELETE FROM handovers", "42501")]
     [InlineData("UPDATE shred_year_changes SET reason = 'x'", "42501")]
     [InlineData("DELETE FROM shred_year_changes", "42501")]
+    [InlineData("UPDATE offense_kind_changes SET reason = 'x'", "42501")]
+    [InlineData("DELETE FROM offense_kind_changes", "42501")]
     [InlineData("INSERT INTO \"__EFMigrationsHistory\" VALUES ('x', 'y')", "42501")]
     [InlineData("CREATE TABLE cizi (id int)", "42501")]
     [InlineData("CREATE ROLE dalsi_role", "42501")]

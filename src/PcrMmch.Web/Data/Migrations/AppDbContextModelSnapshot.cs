@@ -237,6 +237,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("lockout_end");
 
+                    b.Property<int>("MmchGroups")
+                        .HasColumnType("integer")
+                        .HasColumnName("mmch_groups");
+
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("boolean")
                         .HasColumnName("must_change_password");
@@ -464,6 +468,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("offender_info");
 
+                    b.Property<int>("OffenseKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("offense_kind");
+
                     b.Property<DateTimeOffset?>("PurgedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("purged_at");
@@ -514,6 +522,9 @@ namespace PcrMmch.Web.Data.Migrations
 
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_cases_created_by_id");
+
+                    b.HasIndex("OffenseKind")
+                        .HasDatabaseName("ix_cases_offense_kind");
 
                     b.HasIndex("ReceivedById")
                         .HasDatabaseName("ix_cases_received_by_id");
@@ -612,6 +623,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("note");
 
+                    b.Property<int?>("OffenseKindOverride")
+                        .HasColumnType("integer")
+                        .HasColumnName("offense_kind_override");
+
                     b.Property<int?>("ShredYearOverride")
                         .HasColumnType("integer")
                         .HasColumnName("shred_year_override");
@@ -634,6 +649,52 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasDatabaseName("ix_mmch_case_info_updated_by_id");
 
                     b.ToTable("mmch_case_info", (string)null);
+                });
+
+            modelBuilder.Entity("PcrMmch.Web.Domain.OffenseKindChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_id");
+
+                    b.Property<int>("NewKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_kind");
+
+                    b.Property<int>("OldKind")
+                        .HasColumnType("integer")
+                        .HasColumnName("old_kind");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_offense_kind_changes");
+
+                    b.HasIndex("ChangedById")
+                        .HasDatabaseName("ix_offense_kind_changes_changed_by_id");
+
+                    b.HasIndex("CaseId", "ChangedAt")
+                        .HasDatabaseName("ix_offense_kind_changes_case_id_changed_at");
+
+                    b.ToTable("offense_kind_changes", (string)null);
                 });
 
             modelBuilder.Entity("PcrMmch.Web.Domain.OutboxEmail", b =>
@@ -881,6 +942,23 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasConstraintName("fk_mmch_case_info_users_updated_by_id");
                 });
 
+            modelBuilder.Entity("PcrMmch.Web.Domain.OffenseKindChange", b =>
+                {
+                    b.HasOne("PcrMmch.Web.Domain.Case", null)
+                        .WithMany("OffenseKindChanges")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_offense_kind_changes_cases_case_id");
+
+                    b.HasOne("PcrMmch.Web.Domain.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_offense_kind_changes_users_changed_by_id");
+                });
+
             modelBuilder.Entity("PcrMmch.Web.Domain.ShredYearChange", b =>
                 {
                     b.HasOne("PcrMmch.Web.Domain.Case", null)
@@ -905,6 +983,8 @@ namespace PcrMmch.Web.Data.Migrations
                     b.Navigation("Handover");
 
                     b.Navigation("MmchInfo");
+
+                    b.Navigation("OffenseKindChanges");
 
                     b.Navigation("ShredYearChanges");
                 });

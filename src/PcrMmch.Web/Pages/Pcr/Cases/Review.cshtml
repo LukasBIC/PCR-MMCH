@@ -10,6 +10,7 @@
     var rows = new (string Label, string Value)[]
     {
         ("Číslo jednací", c.CaseNumber), ("Rok skartace", c.ShredYear.ToString()),
+        ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
         ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Předává", $"{b.SenderName} · {Model.SubmitterName}"),

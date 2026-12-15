@@ -45,6 +45,12 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
     /// <summary>Historie změn roku skartace (nejnovější první) se jmény pracovníků.</summary>
     public IReadOnlyList<(ShredYearChange Change, string? ByName)> ShredYearChanges { get; private set; } = [];
 
+    /// <summary>Nový druh přestupku (zařazení „Neurčeno“ nebo oprava). Údaj PČR ve snímku zůstává.</summary>
+    [BindProperty] public OffenseKind? NewOffenseKind { get; set; }
+    [BindProperty] public string? OffenseKindReason { get; set; }
+    public string? OffenseKindError { get; private set; }
+    public IReadOnlyList<(OffenseKindChange Change, string? ByName)> OffenseKindChanges { get; private set; } = [];
+
     public Attachment? Playing => Prehrat is { } p ? Attachments.FirstOrDefault(a => a.Id == p) : null;
 
     public async Task<IActionResult> OnGetAsync(Guid id)
@@ -124,6 +130,40 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         return Page();
     }
 
+    public async Task<IActionResult> OnPostOffenseKindAsync(Guid id)
+    {
+        ModelState.Remove(nameof(NewOffenseKind));
+        var (r, error) = await mmch.ChangeOffenseKindAsync(User, id, NewOffenseKind, OffenseKindReason, InfoVersion);
+        switch (r)
+        {
+            case MmchResult.NotFound:
+                return NotFound();
+            case MmchResult.Ok:
+                var label = Infrastructure.CaseDisplay.KindLabel(NewOffenseKind!.Value);
+                // Po přeřazení do skupiny, ve které uživatel není, případ přestane vidět.
+                if (await access.FindForMmchAsync(User, id) is null)
+                {
+                    TempData["Message"] = $"Případ byl zařazen jako „{label}“ a předán příslušné skupině – mezi vašimi případy už není.";
+                    return Redirect(Infrastructure.Navigation.MmchCases);
+                }
+                TempData["Message"] = $"Druh přestupku byl nastaven na „{label}“.";
+                return RedirectToPage(new { id });
+            case MmchResult.AlreadyDone:
+                TempData["Message"] = "Druh přestupku se nezměnil.";
+                return RedirectToPage(new { id });
+            case MmchResult.Conflict:
+                OffenseKindError = "Interní evidenci mezitím změnil jiný pracovník. Zkontrolujte aktuální druh a změnu zopakujte.";
+                break;
+            default:
+                OffenseKindError = error ?? "Druh přestupku nelze změnit.";
+                break;
+        }
+        if (await LoadAsync(id) is { } stop) return stop;
+        EspisNumber = Case.MmchInfo?.EspisNumber;
+        Note = Case.MmchInfo?.Note;
+        return Page();
+    }
+
     /// <summary>Stažení PDF protokolu (kontrolovaný endpoint, ověření SHA-256, audit).</summary>
     public async Task<IActionResult> OnGetProtocolAsync(Guid id)
     {
@@ -155,9 +195,11 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         CreatedByName = names.GetValueOrDefault(c.CreatedById);
 
         var changes = await db.ShredYearChanges.AsNoTracking().Where(x => x.CaseId == c.Id).OrderByDescending(x => x.Id).ToListAsync();
-        var changers = changes.Select(x => x.ChangedById).Distinct().ToList();
+        var kindChanges = await db.OffenseKindChanges.AsNoTracking().Where(x => x.CaseId == c.Id).OrderByDescending(x => x.Id).ToListAsync();
+        var changers = changes.Select(x => x.ChangedById).Concat(kindChanges.Select(x => x.ChangedById)).Distinct().ToList();
         var changerNames = await db.Users.Where(u => changers.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
         ShredYearChanges = changes.Select(x => (x, changerNames.GetValueOrDefault(x.ChangedById))).ToList();
+        OffenseKindChanges = kindChanges.Select(x => (x, changerNames.GetValueOrDefault(x.ChangedById))).ToList();
         return null;
     }
 }

@@ -1,9 +1,19 @@
 @model PcrMmch.Web.Pages.Pcr.Cases.CaseInput
 @inject TimeProvider Time
+@inject IOptions<BrandingOptions> BrandingOpts
 @{
     var year = AppTime.CurrentYear(Time);
 }
 <div class="form-grid">
+    <fieldset class="field full kind-choice">
+        <legend>@Html.DisplayNameFor(m => m.OffenseKind) <span class="req">*</span></legend>
+        <div class="kind-options">
+            <label class="kind-option"><input type="radio" asp-for="OffenseKind" value="@OffenseKind.Traffic" /> <span><b>Dopravní</b><small>přestupky v dopravě (např. parkování, rychlost)</small></span></label>
+            <label class="kind-option"><input type="radio" asp-for="OffenseKind" value="@OffenseKind.General" /> <span><b>Obecný</b><small>ostatní přestupky (např. veřejný pořádek, majetek)</small></span></label>
+        </div>
+        <span asp-validation-for="OffenseKind" class="field-validation-error"></span>
+        <small>Podle druhu případ uvidí příslušná skupina @BrandingOpts.Value.RecipientShort. Po odeslání druh nelze změnit.</small>
+    </fieldset>
     <div class="field">
         <label asp-for="CaseNumber">@Html.DisplayNameFor(m => m.CaseNumber) <span class="req">*</span></label>
         <input asp-for="CaseNumber" placeholder="Číslo jednací PČR" autocomplete="off" maxlength="100" />
