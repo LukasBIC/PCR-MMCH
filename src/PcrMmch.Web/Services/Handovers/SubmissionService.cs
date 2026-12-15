@@ -81,7 +81,7 @@ public class SubmissionService(
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,
-                outbox.HandoverUrlOrNull(c.Id));
+                outbox.HandoverShortUrlOrNull(number));
 
             // PDF protokol: dočasný soubor → atomický přesun → jen pro čtení.
             // Zapečetěné PDF (je-li pečeť k dispozici); SHA-256 v záznamu se počítá z finálního souboru.

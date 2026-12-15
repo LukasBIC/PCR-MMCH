@@ -188,11 +188,14 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         "^" + System.Text.RegularExpressions.Regex.Escape(LinkLinePrefix) + "[^\r\n]*",
         System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>Odkaz na detail pro QR kód v PDF; null, když veřejná adresa není nastavená.</summary>
-    public string? HandoverUrlOrNull(Guid caseId)
+    /// <summary>
+    /// Krátký odkaz pro QR kód v PDF: &lt;veřejná adresa&gt;/p/&lt;číslo předání&gt; (stránka /p přesměruje na detail podle
+    /// role a oprávnění); null, když veřejná adresa není nastavená.
+    /// </summary>
+    public string? HandoverShortUrlOrNull(string handoverNumber)
     {
         var baseUrl = notifications.Value.PublicBaseUrl;
-        return string.IsNullOrWhiteSpace(baseUrl) ? null : $"{baseUrl.TrimEnd('/')}/Mmch/Cases/{caseId}";
+        return string.IsNullOrWhiteSpace(baseUrl) ? null : $"{baseUrl.TrimEnd('/')}/p/{handoverNumber}";
     }
 
     /// <summary>Odkaz na detail případu pro MMCH z aktuálně nastavené veřejné adresy.</summary>

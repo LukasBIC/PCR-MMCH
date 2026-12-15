@@ -75,7 +75,7 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
             var b = branding.Value;
             var data = new ReceiptData(h.Number, snap.Case.CaseNumber, snap.Sender, snap.Recipient,
                 h.SubmittedAt, now, receiver.FullName, receiver.UserName ?? "", c.MmchInfo?.EspisNumber ?? espis,
-                h.ProtocolSha256, snap.Attachments.Count, snap.TotalBytes, outbox.HandoverUrlOrNull(c.Id));
+                h.ProtocolSha256, snap.Attachments.Count, snap.TotalBytes, outbox.HandoverShortUrlOrNull(h.Number));
             var pdf = await seal.ProduceAsync(stamp => ReceiptPdf.RenderSealable(data, b, AppVersion.Display, b.PdfLogoFile(), stamp),
                 $"Potvrzení o převzetí {h.Number}", ct);
             var key = $"receipts/{h.Id:N}.pdf";

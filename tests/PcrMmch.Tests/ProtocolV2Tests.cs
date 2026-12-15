@@ -254,17 +254,6 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         return string.Join("\n", doc.GetPages().Select(p => p.Text));
     }
 
-    /// <summary>Počet vodorovných úseků QR matice (= počet vyplněných obdélníků, které PDF musí obsahovat).</summary>
-    private static int QrRuns(string text)
-    {
-        var qr = QrCode.EncodeText(text, QrCode.Ecc.Medium);
-        var runs = 0;
-        for (var y = 0; y < qr.Size; y++)
-            for (var x = 0; x < qr.Size; x++)
-                if (qr.GetModule(x, y) && (x == 0 || !qr.GetModule(x - 1, y))) runs++;
-        return runs;
-    }
-
     private async Task<(AppUser User, HttpClient Client, Case Case)> PcrWithProfileAsync()
     {
         var user = await app.CreateUserAsync($"pcr.{Guid.NewGuid():N}"[..20], Roles.Pcr);
@@ -301,7 +290,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Equal("Syntetické obvodní oddělení", (string)json["submittedBy"]!["unit"]!);      // protokol v2
         Assert.Equal("SYN-123456", (string)json["submittedBy"]!["serviceNumber"]!);
         Assert.NotNull(json["purpose"]);
-        Assert.Equal($"https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", (string)json["detailUrl"]!);
+        Assert.Equal($"https://pcr-mmch.example.invalid/p/{h.Number}", (string)json["detailUrl"]!);   // krátký odkaz pro QR (0.9.1)
         var a = json["attachments"]![0]!;
         Assert.Equal(245d, (double)a["durationSeconds"]!);
         Assert.Equal("Syntetická kamera C", (string)a["recordingSource"]!);
@@ -374,7 +363,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Equal("+420 000 000 111", snap.SubmittedBy.Phone);
         Assert.Equal("policista@example.invalid", snap.SubmittedBy.Email);
         Assert.Equal(ProtocolOptions.DefaultPurpose, snap.Purpose);
-        Assert.Equal($"https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", snap.DetailUrl);
+        Assert.Equal($"https://pcr-mmch.example.invalid/p/{h.Number}", snap.DetailUrl);
         var sm = snap.Attachments.Single(a => a.Id == manual.Id);
         Assert.Equal((3723d, true, "Syntetická poznámka"), (sm.DurationSeconds!.Value, sm.DurationManual, sm.Note!));
 
@@ -404,11 +393,10 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Contains(Pdf.Flat("Přílohy2 videozáznamy"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat(ProtocolPdf.SealLabel), Pdf.Flat(text));
 
-        // Logo (syntetický PNG) na první straně a QR kód s číslem předání a odkazem na detail.
+        // Logo (syntetický PNG) na první straně a QR kód s krátkým odkazem (přečtený z vykresleného PDF).
         var page1 = doc.GetPage(1);
         Assert.Single(page1.GetImages());
-        var filled = page1.ExperimentalAccess.Paths.Count(p => p.IsFilled);
-        Assert.Equal(QrRuns($"{h.Number}\n{snap.DetailUrl}"), filled);
+        Assert.Equal(snap.DetailUrl, QrReadabilityTests.Decode(pdf)?.Text);
     }
 
     [Fact]

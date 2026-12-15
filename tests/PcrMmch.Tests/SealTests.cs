@@ -106,10 +106,11 @@ public static class SealCheck
         Assert.Equal('<', (char)pdf[br[1]]);
         Assert.Equal('>', (char)pdf[br[2] - 1]);
         var signed = pdf[..br[1]].Concat(pdf[br[2]..]).ToArray();
-        var hex = sig.Groups[4].Value.TrimEnd('0');
-        if (hex.Length % 2 == 1) hex += "0";
+        // /Contents je doplněné nulami – délku CMS určí DER (nulový bajt může být i platným koncem podpisu).
+        var raw = Convert.FromHexString(sig.Groups[4].Value);
+        AsnDecoder.ReadEncodedValue(raw, AsnEncodingRules.BER, out _, out _, out var consumed);
         var cms = new SignedCms(new ContentInfo(PdfSealer.IdData, signed), detached: true);
-        cms.Decode(Convert.FromHexString(hex));
+        cms.Decode(raw.AsSpan(0, consumed));
         cms.CheckSignature(verifySignatureOnly: true);                           // podpis i message-digest nad ByteRange
         var si = cms.SignerInfos[0];
         Assert.Equal(PdfSealer.Sha256Oid.Value, si.DigestAlgorithm.Value);
