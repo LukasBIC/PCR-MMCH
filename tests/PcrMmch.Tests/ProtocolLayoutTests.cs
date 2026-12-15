@@ -42,7 +42,7 @@ public class ProtocolLayoutTests : IDisposable
                 : new SnapshotUser(Guid.NewGuid(), "pcr.ukazka", "Petr Ukázkový", Phone: "+420 000 000 001"),
             new SnapshotCase(Guid.NewGuid(), "KRPU-000000-1/PŘ-2026-UKAZKA", "Nedovolené stání – syntetický ukázkový případ",
                 "Modelová osoba A, nar. 1. 1. 1990, Ukázková 1, Vzorov (syntetická data)",
-                "Syntetický popis: vozidlo stálo na vyhrazeném parkovišti bez oprávnění, záznam z kamer MKDS.", 2031, at.AddDays(-1), OffenseKind.Traffic),
+                "Syntetický popis: vozidlo stálo na vyhrazeném parkovišti bez oprávnění, záznam z kamer MKDS.", 2031, at.AddDays(-1), OffenseKind.Traffic, AppTime.ShredDate(at, 2031)),
             atts, ProtocolOptions.DefaultPurpose, "https://zaznamy.example.invalid/p/PRE-2026-000123");
     }
 
@@ -86,6 +86,8 @@ public class ProtocolLayoutTests : IDisposable
         Assert.Contains(Pdf.Flat($"Číslo předání{s.HandoverNumber}"), Pdf.Flat(text));
         // 4) Počet stran jen u vícestránkového, zkrácené přílohy.
         Assert.DoesNotContain("Počet stran", text);
+        // Skartace 0.9.1: přesné datum (den a měsíc odeslání v roce skartace).
+        Assert.Contains(Pdf.Flat($"Datum skartace{AppTime.FormatDate(s.Case.ShredDate)}"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat($"Přílohy{PdfTextsVideos(videos)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže"), Pdf.Flat(text));
         // 6) tabulka videí
         Assert.Contains("Název souboru a SHA-256", text);

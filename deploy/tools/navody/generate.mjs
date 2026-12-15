@@ -273,9 +273,10 @@ async function run(browser, info) {
   await pcr.waitForLoadState('networkidle');
 
   const pcrStart = chapter('pcr', 'Přehled případů', '');
-  pcrStart('Přehled po přihlášení', `Přehled ukazuje rozpracované a odeslané případy. Nový případ založíte tlačítkem <b>(1) Nové předání</b>
-    (také v menu vlevo). Nápovědu otevřete ikonou <b>(2) ?</b> v horní liště.`,
-    await shot(pcr, { mark: [pcr.locator('.page-actions').getByRole('link', { name: 'Nové předání' }), pcr.locator('#napoveda-ikona')] }));
+  pcrStart('Přehled po přihlášení', `Nahoře jsou <b>(1)</b> počty rozpracovaných a odeslaných případů (kliknutím otevřete seznam), pod nimi řada
+    tlačítek – nový případ založíte tlačítkem <b>(2) Nové předání</b> (také v menu vlevo). Pod tlačítky jsou poslední případy s datem skartace.
+    Nápovědu otevřete ikonou <b>(3) ?</b> v horní liště.`,
+    await shot(pcr, { mark: [pcr.locator('#pocty'), pcr.locator('#rychle-akce').getByRole('link', { name: 'Nové předání' }), pcr.locator('#napoveda-ikona')] }));
 
   const s1 = chapter('pcr', 'Krok 1 – Údaje o případu', 'Průvodce má tři kroky. Rozpracovaný případ se ukládá a můžete se k němu vrátit z přehledu.');
   await pcr.goto(`${APP}/Pcr/Cases/New`);
@@ -357,13 +358,20 @@ async function run(browser, info) {
 
   const m1 = chapter('mmch', 'Přehled a seznam případů', `Vidíte jen případy druhu svých skupin (Dopravní přestupky, Obecné přestupky). Případy „Neurčeno“
     (z doby před zavedením druhu) vidí obě skupiny. Skupiny přiřazuje správce aplikace.`);
-  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny. <b>(2)</b> Počty případů podle druhu – kliknutím otevřete seznam s filtrem. Nápovědu otevřete ikonou <b>(3) ?</b>.
+  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny. <b>(2)</b> Počty případů podle druhu – kliknutím otevřete seznam s filtrem.
+    <b>(3)</b> Případy k výmazu (po termínu skartace a do 30 dní). Pod čísly je obsazení úložiště a řada tlačítek nejčastějších akcí,
+    pod nimi poslední předané případy. Nápovědu otevřete ikonou <b>(4) ?</b>.
     Pokud nemáte žádnou skupinu, uvidíte místo případů upozornění – obraťte se na správce.`,
-    await shot(mmch, { mark: [mmch.locator('#moje-skupiny'), mmch.locator('#pocty-druhu'), mmch.locator('#napoveda-ikona')] }));
+    await shot(mmch, { mark: [mmch.locator('#moje-skupiny'), mmch.locator('#pocty-druhu'), mmch.locator('#karta-k-vymazu'), mmch.locator('#napoveda-ikona')] }));
   await mmch.goto(`${APP}/Mmch/Cases`);
   m1('Přijaté případy', `Hledejte <b>(1)</b> podle ČJ, čísla předání, eSPIS, názvu nebo přestupce a filtrujte <b>(2)</b> podle stavu a druhu přestupku.
     Sloupec <b>Druh</b> ukazuje platný druh případu. Kliknutím na řádek otevřete detail.`,
     await shot(mmch, { mark: [mmch.locator('input[name="q"]'), mmch.locator('#druh')], area: mmch.locator('main') }));
+  await mmch.goto(`${APP}/Mmch/Skartace`);
+  m1('K výmazu', `Datum skartace je den a měsíc odeslání v roce skartace. Stránka ukazuje případy vašich skupin po termínu a s termínem do 30 dní;
+    souhrn chodí i e-mailem jednou týdně. Po termínu případ <b>automaticky vymaže systém</b> – videa, protokol, potvrzení, evidenci i historii.
+    Nepřevzatý případ se nevymaže, dokud převzetí nepotvrdíte. Data zůstávají v zálohách serveru do jejich expirace.`,
+    await shot(mmch, { area: mmch.locator('main') }));
 
   const m2 = chapter('mmch', 'Detail, videa a převzetí', '');
   await mmch.locator('tr', { hasText: 'UKAZKA-1/2026' }).getByRole('link').first().click();
@@ -410,8 +418,9 @@ async function run(browser, info) {
     <b>(2) Tisk</b> připraví tiskovou verzi. Audit nelze upravit ani smazat.`,
     await shot(admin, { mark: [admin.getByRole('link', { name: /Export CSV/ }), admin.getByRole('link', { name: /Tisk/ })] }));
   await admin.goto(`${APP}/Admin/Retention`);
-  admOps('Skartační přehled', `Přehled ukazuje kandidáty výmazu podle roku skartace (jen náhled) a jejich počty podle druhu přestupku.
-    U případu lze skartaci <b>pozastavit</b> s důvodem. Výmaz je v konfiguraci vypnutý, dokud není schválené pravidlo.`,
+  admOps('Skartační přehled', `Počty případů po termínu, do 30 dní, pozastavených a nepřevzatých, režim a poslední běh skartační úlohy – bez obsahu případů.
+    U případu lze skartaci <b>pozastavit</b> s důvodem. Výmaz provádí jen denní úloha (bez tlačítka); dokud ji správce serveru nezapne,
+    jen vypisuje do logu, co by vymazala.`,
     await shot(admin, { area: admin.locator('main') }));
   await admin.goto(`${APP}/Admin/Outbox`);
   admOps('Fronta avíz', `Stav e-mailových avíz o předání a bezpečnostních avíz. Příjemci se řídí druhem přestupku (dopravní, obecné, společní).
