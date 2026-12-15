@@ -8,7 +8,8 @@ PAdES (ETSI EN 319 142-1):
 | **PAdES-B-B** | výchozí | CMS (CAdES) podpis SHA-256, atribut ESS signing-certificate-v2, `SubFilter ETSI.CAdES.detached`, čas pečetění v `/M` |
 | **PAdES-B-T** | při `SEAL_TSA_URL` | navíc časové razítko RFC 3161 nad hodnotou podpisu (nepodepsaný atribut signature-time-stamp) |
 
-- Pečeť se vkládá do vyhrazeného rámečku 70 × 25 mm vedle prohlášení jako **viditelné razítko**: „Elektronicky zapečetěno“,
+- Pečeť se vkládá do vyhrazeného rámečku 70 × 25 mm (od 0.9.1 na pevném místě vpravo dole na poslední straně, nad
+  zápatím) jako **viditelné razítko**: „Elektronicky zapečetěno“,
   organizace z certifikátu (atribut O, jinak CN), datum a čas (SEČ/SELČ), název pečeti (CN). Rámeček je zároveň podpisové
   pole, na které lze v Readeru klepnout.
 - Pečeť se připojuje inkrementální aktualizací ke stejnému PDF, jaké vzniká bez pečeti. **SHA-256 v databázi se počítá

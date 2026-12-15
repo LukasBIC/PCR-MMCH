@@ -140,12 +140,19 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   řádek „Účel a právní základ“ (`PROTOCOL_PURPOSE`), odkaz na detail pro QR kód (z `APP_PUBLIC_URL`) a volitelné
   údaje o záznamech (čas pořízení, místo/zdroj, poznámka, délka). Snímky a protokoly vytvořené dřívějšími verzemi
   zůstávají beze změny (schéma 1 se čte dál, PDF se nikdy nepřegenerovává).
-- Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“ a vpravo **QR kód** s číslem
-  předání a odkazem na detail (detail otevře jen přihlášený pracovník MMCH). Časy jsou uvedeny jako SEČ/SELČ,
-  SHA-256 ve skupinách po 8 znacích.
+- Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“, titulek a vpravo **QR kód**.
+  Od 0.9.1 obsahuje QR jen krátký odkaz `<APP_PUBLIC_URL>/p/<číslo předání>` (bez veřejné adresy jen číslo předání),
+  symbol má nejméně 30 × 30 mm, tichou zónu 4 moduly, korekci chyb M a je kreslen vektorově čistě černobíle –
+  čitelnost ověřuje test dekódováním PDF vykresleného při 150 dpi. Stránka `/p/…` vyžaduje přihlášení a přesměruje
+  na detail podle role a oprávnění (MMCH na detail MMCH, PČR na svůj detail); bez oprávnění i u neexistujícího
+  čísla odpoví 404. Starší protokoly mají v QR číslo předání a dlouhý odkaz `/Mmch/Cases/<id>` – ten funguje dál.
+  Časy jsou uvedeny jako SEČ/SELČ, SHA-256 ve skupinách po 8 znacích.
 - **Rozvržení (od 0.8.0):** běžný případ (do cca 5 videí) se vejde na jednu stranu A4 – logo 14 mm, údaje o předání
   a předávající ve dvou sloupcích (prázdná pole profilu se vynechají), videa v tabulce (č., název se SHA-256 pod ním,
-  velikost, délka, pořízeno), prohlášení s místem pro pečeť (70 × 25 mm) vedle sebe. „Počet stran“ se uvádí jen
+  velikost, délka, pořízeno), prohlášení s místem pro pečeť (70 × 25 mm) vedle sebe. Od 0.9.1: hodnoty běžným
+  řezem (tučně jen titulek a nadpisy), řádek „Přílohy“ a prohlášení přes celou šířku, rámeček pečeti na pevném
+  místě v pravém dolním rohu poslední strany nad zápatím (když by se s ním obsah překrýval, přejde prohlášení
+  s rámečkem na novou stranu), SHA-256 v tabulce na jednom řádku (7,5 pt). „Počet stran“ se uvádí jen
   u vícestránkového dokumentu. Při větším počtu videí tabulka pokračuje na dalších stranách se zopakovaným
   záhlavím. Protokoly a potvrzení vytvořené dřívějšími verzemi zůstávají v původní podobě (nepřegenerovávají se).
 - Délka videa se zjišťuje z hlavičky souboru (MP4/MOV `mvhd`, AVI `avih`, MKV `Info/Duration`) vlastním kódem,
@@ -156,7 +163,7 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   MMCH i PČR (při `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT=true`), stažení se audituje (`receipt.downloaded`), vznik
   také (`receipt.created`). Soubor je v `receipts/`, jen pro čtení; jeho SHA-256 a čas vzniku nelze v databázi
   změnit (trigger). Kontrolu provádí i `verify-storage`.
-- Oba dokumenty mají vpravo vedle prohlášení rámeček pro viditelnou elektronickou pečeť. Od 0.9.0 se při nastaveném
+- Oba dokumenty mají vpravo dole na poslední straně rámeček pro viditelnou elektronickou pečeť. Od 0.9.0 se při nastaveném
   certifikátu pečetí (PAdES-B-B, s TSA B-T) – konfigurace, ověření a provoz: docs/PECET.md. Ukázky se syntetickými daty: `docs/ukazky/`; přegenerování:
   `TEST_DOCKER_ARGS="-e UKAZKY_OUT=/src/docs/ukazky" scripts/test.sh --filter "FullyQualifiedName~ProtocolLayoutTests"`.
 
