@@ -14,7 +14,7 @@
 </div>
 @if (Model.NotReceived > 0)
 {
-    <div class="alert alert-error" role="alert" id="neprevzate-po-terminu"><strong>@Model.NotReceived případů je po termínu, ale dosud nepřevzatých.</strong> Výmaz se neprovede, dokud převzetí nepotvrdíte.</div>
+    <div class="alert alert-error" role="alert" id="neprevzate-po-terminu"><strong>Po termínu, dosud nepřevzato: @Model.NotReceived.</strong> Výmaz se neprovede, dokud převzetí nepotvrdíte.</div>
 }
 <div class="card">
     <div class="section-head"><div><h3>K výmazu</h3><small>Po termínu @Model.Overdue · do @Model.WarnDays dní @(Model.Rows.Count - Model.Overdue)</small></div></div>

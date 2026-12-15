@@ -20,7 +20,7 @@
 }
 @if (Model.NotReceived > 0)
 {
-    <div class="alert alert-error" role="alert" id="skartace-neprevzato"><strong>@Model.NotReceived případů je po termínu, ale @b.RecipientShort je dosud nepřevzalo.</strong> Výmaz se u nich neprovede, dokud převzetí nepotvrdí.</div>
+    <div class="alert alert-error" role="alert" id="skartace-neprevzato"><strong>Po termínu, @b.RecipientShort dosud nepřevzalo: @Model.NotReceived.</strong> Výmaz se u těchto případů neprovede, dokud převzetí nepotvrdí.</div>
 }
 <div class="stats-compact" id="skartace-pocty">
     <a class="mini-stat@(Model.Due > 0 ? " mini-stat-alert" : "")" href="?stav=termin"><b>@Model.Due</b><span>Po termínu (k výmazu @Model.Deletable)</span></a>

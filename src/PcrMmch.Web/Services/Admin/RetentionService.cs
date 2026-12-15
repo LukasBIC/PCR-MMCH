@@ -150,7 +150,7 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
             var deletable = due.Where(x => !x.RetentionHold && x.Status == CaseStatus.Received).ToList();
 
             if (notReceived.Count > 0)
-                log.LogWarning("Skartace: {Count} případů je po termínu, ale MMCH je dosud nepřevzalo – výmaz se neprovede: {Numbers}",
+                log.LogWarning("Skartace: po termínu, ale MMCH dosud nepřevzalo ({Count}) – výmaz se neprovede: {Numbers}",
                     notReceived.Count, string.Join(", ", notReceived.Select(x => x.Number)));
 
             if (run.DryRun)

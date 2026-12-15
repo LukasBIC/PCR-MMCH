@@ -219,7 +219,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
                 Kind = OutboxKind.ShredDigest,
                 CreatedAt = now,
                 To = group.Key,
-                Subject = $"Skartace: {group.Count()} případů po termínu nebo do {warnDays} dní",
+                Subject = $"Skartace – případy po termínu nebo do {warnDays} dní: {group.Count()}",
                 Body = body,
                 Status = OutboxStatus.Pending,
                 NextAttemptAt = now,
