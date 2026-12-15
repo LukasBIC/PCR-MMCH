@@ -112,10 +112,9 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     public OutboxEmail EnqueueHandoverNotice(HandoverSnapshot s)
     {
         var b = branding.Value;
-        var n = notifications.Value;
-        var link = string.IsNullOrWhiteSpace(n.PublicBaseUrl)
-            ? "Odkaz není nakonfigurován – přihlaste se do aplikace a otevřete přijaté případy."
-            : $"{n.PublicBaseUrl.TrimEnd('/')}/Mmch/Cases/{s.Case.Id}";
+        // Odkaz se do uloženého textu NEVKLÁDÁ: doplní se až při odeslání z aktuální veřejné adresy
+        // (změna adresy aplikace se tak projeví i u avíz, která čekají nebo se posílají znovu).
+        var link = LinkPlaceholder;
         var body = $"""
             Dobrý den,
 
@@ -125,7 +124,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             Odesláno: {AppTime.Format(s.SubmittedAt)}
             Počet videozáznamů: {s.Attachments.Count}
 
-            Detail předání (po přihlášení): {link}
+            {LinkLinePrefix}{link}
 
             Zpráva neobsahuje osobní údaje ani videozáznamy. Byla vygenerována automaticky, neodpovídejte na ni.
             """;
@@ -152,6 +151,32 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         db.OutboxEmails.Add(mail);
         return mail;
     }
+
+    /// <summary>Začátek řádku s odkazem v avízu o předání; zbytek řádku se skládá při odeslání.</summary>
+    public const string LinkLinePrefix = "Detail předání (po přihlášení): ";
+    public const string LinkPlaceholder = "[odkaz doplní aplikace při odeslání]";
+
+    private static readonly System.Text.RegularExpressions.Regex LinkLine = new(
+        "^" + System.Text.RegularExpressions.Regex.Escape(LinkLinePrefix) + "[^\r\n]*",
+        System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Odkaz na detail případu pro MMCH z aktuálně nastavené veřejné adresy.</summary>
+    public string HandoverLink(Guid caseId)
+    {
+        var baseUrl = notifications.Value.PublicBaseUrl;
+        return string.IsNullOrWhiteSpace(baseUrl)
+            ? "Odkaz není nakonfigurován – přihlaste se do aplikace a otevřete přijaté případy."
+            : $"{baseUrl.TrimEnd('/')}/Mmch/Cases/{caseId}";
+    }
+
+    /// <summary>
+    /// Text avíza k odeslání: řádek s odkazem se nahradí odkazem z aktuální adresy. Platí i pro avíza
+    /// uložená starší verzí, která odkaz obsahují přímo (např. policie.chomutov.cz).
+    /// </summary>
+    public string BodyForSending(OutboxEmail mail) =>
+        mail.Kind == OutboxKind.Handover && mail.CaseId is { } caseId
+            ? LinkLine.Replace(mail.Body, _ => LinkLinePrefix + HandoverLink(caseId), 1)
+            : mail.Body;
 
     /// <summary>Zpracuje splatné zprávy. Vrací počet úspěšně odeslaných.</summary>
     public async Task<int> ProcessDueAsync(int batchSize = 20, CancellationToken ct = default)
@@ -216,7 +241,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             throw new InvalidOperationException("Zpráva nemá příjemce.");
         m.Subject = mail.Subject;
         m.MessageId = $"{mail.Id:N}@pcr-mmch";
-        m.Body = new TextPart("plain") { Text = mail.Body };
+        m.Body = new TextPart("plain") { Text = BodyForSending(mail) };
         return m;
     }
 }
