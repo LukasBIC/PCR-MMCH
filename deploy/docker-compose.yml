@@ -88,6 +88,10 @@ services:
       Help__RootCaUrl: ${HELP_ROOT_CA_URL:-}
       Help__RootCaFingerprint: ${HELP_ROOT_CA_FINGERPRINT:-}
       Help__GuidesPath: ${HELP_GUIDES_PATH:-}
+      # Elektronická pečeť PAdES (docs/PECET.md). Cesta uvnitř kontejneru (DATA_DIR je /data); prázdné = PDF bez pečeti.
+      Seal__PfxPath: ${SEAL_PFX_PATH:-}
+      Seal__PfxPassword: ${SEAL_PFX_PASSWORD:-}
+      Seal__TsaUrl: ${SEAL_TSA_URL:-}
       Retention__AutoPurgeEnabled: "false"
       Retention__ManualPurgeEnabled: "false"
     volumes:

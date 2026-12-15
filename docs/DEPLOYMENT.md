@@ -66,6 +66,11 @@ Poté (server jako root) nastavit pravidelnou zálohu podle BACKUP_RESTORE.md.
 Produkce má běžet ze samostatného klonu `/opt/pcr-mmch-prod` na tagu s vlastním `deploy/.env`; vývoj zůstává
 v `/opt/pcr-mmch`. Návrh, důvody a přesné příkazy přechodu (bez přesunu dat): docs/ODDELENI_PRODUKCE.md.
 
+## Elektronická pečeť
+
+`SEAL_PFX_PATH`, `SEAL_PFX_PASSWORD`, volitelně `SEAL_TSA_URL` v `deploy/.env`; podrobnosti, oprávnění souboru a ověření:
+docs/PECET.md.
+
 ## Nahrávání videí – limity a proxy
 
 - Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB

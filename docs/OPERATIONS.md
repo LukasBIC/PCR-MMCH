@@ -156,8 +156,8 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   MMCH i PČR (při `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT=true`), stažení se audituje (`receipt.downloaded`), vznik
   také (`receipt.created`). Soubor je v `receipts/`, jen pro čtení; jeho SHA-256 a čas vzniku nelze v databázi
   změnit (trigger). Kontrolu provádí i `verify-storage`.
-- Oba dokumenty mají vpravo vedle prohlášení vyhrazené místo pro viditelnou elektronickou pečeť (připojení pečeti zatím není
-  implementováno). Ukázky se syntetickými daty: `docs/ukazky/`; přegenerování:
+- Oba dokumenty mají vpravo vedle prohlášení rámeček pro viditelnou elektronickou pečeť. Od 0.9.0 se při nastaveném
+  certifikátu pečetí (PAdES-B-B, s TSA B-T) – konfigurace, ověření a provoz: docs/PECET.md. Ukázky se syntetickými daty: `docs/ukazky/`; přegenerování:
   `TEST_DOCKER_ARGS="-e UKAZKY_OUT=/src/docs/ukazky" scripts/test.sh --filter "FullyQualifiedName~ProtocolLayoutTests"`.
 
 ## Kontrola úložiště
