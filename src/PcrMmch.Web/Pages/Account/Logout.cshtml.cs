@@ -10,10 +10,12 @@ public class LogoutModel(SignInManager<AppUser> signIn, AuditService audit) : Pa
 {
     public IActionResult OnGet() => LocalRedirect("/");
 
-    public async Task<IActionResult> OnPostAsync()
+    /// <param name="returnUrl">Kam se vrátit po přihlášení (jen lokální adresa) – „Přihlásit se jako jiný uživatel“.</param>
+    public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
         await audit.WriteAsync(AuditService.Actions.Logout);
         await signIn.SignOutAsync();
-        return LocalRedirect("/Account/Login");
+        var target = PcrMmch.Web.Infrastructure.ReturnUrls.Normalize(returnUrl, Url);
+        return LocalRedirect(target is null ? "/Account/Login" : "/Account/Login?ReturnUrl=" + Uri.EscapeDataString(target));
     }
 }

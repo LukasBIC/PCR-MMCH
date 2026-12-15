@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
 using PcrMmch.Web.Services;
 
 namespace PcrMmch.Web.Pages.Account;
@@ -67,7 +68,8 @@ public class LoginModel(SignInManager<AppUser> signIn, UserManager<AppUser> user
             await audit.WriteAsync(AuditService.Actions.LoginSuccess, target: target, userId: user.Id, userName: user.UserName);
             if (user.MustChangePassword)
                 return LocalRedirect("/Account/ChangePassword");
-            return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
+            // Stránky účtu (např. stará adresa „Přístup odepřen“) se rozbalí na původní cíl, cizí adresy se zahodí.
+            return LocalRedirect(ReturnUrls.Normalize(ReturnUrl, Url) ?? "/");
         }
 
         var reason = result.IsLockedOut ? "locked_out" : result.IsNotAllowed ? "not_allowed" : "invalid_credentials";
