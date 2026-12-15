@@ -275,7 +275,8 @@ internal sealed class PdfLayout
     /// Prohlášení vlevo a vedle něj vyhrazené místo pro viditelnou pečeť (čárkovaný rámeček 70 × 25 mm s popiskem).
     /// Blok se nedělí mezi strany. Poloha rámečku se vrací v <see cref="SealArea"/> – připojení pečeti ji použije pro vzhled podpisu.
     /// </summary>
-    public void TextBesideSeal(string heading, IReadOnlyList<Run> paragraphs, string sealLabel)
+    /// <param name="stamp">Údaje pečeti: místo popisku se do rámečku vykreslí viditelné razítko (organizace, datum a čas).</param>
+    public void TextBesideSeal(string heading, IReadOnlyList<Run> paragraphs, string sealLabel, SealStamp? stamp = null)
     {
         const double gap = 14;
         var textWidth = ContentWidth - SealWidth - gap;
@@ -294,11 +295,36 @@ internal sealed class PdfLayout
         (_x, _w) = (Margin, ContentWidth);
 
         var rect = new PdfRectangle(PageWidth - Margin - SealWidth, top - SealHeight - 2, PageWidth - Margin, top - 2);
-        DashedRect(rect);
-        var lw = Width(sealLabel, 7.5, false);
-        Put(sealLabel, 7.5, false, Muted, rect.Left + (SealWidth - lw) / 2, rect.Bottom + SealHeight / 2 - 3);
+        if (stamp is null)
+        {
+            DashedRect(rect);
+            var lw = Width(sealLabel, 7.5, false);
+            Put(sealLabel, 7.5, false, Muted, rect.Left + (SealWidth - lw) / 2, rect.Bottom + SealHeight / 2 - 3);
+        }
+        else
+            Stamp(rect, stamp);
         SealArea = (_pages.Count, rect);
         _y = Math.Min(_y, rect.Bottom) - 4;
+    }
+
+    /// <summary>Viditelné razítko pečeti uvnitř rámečku (obrys kreslí vzhled podpisového pole).</summary>
+    private void Stamp(PdfRectangle r, SealStamp s)
+    {
+        const double pad = 6;
+        var width = r.Width - 2 * pad;
+        var y = r.Top - pad - 8;
+        void Row(string text, double size, bool bold, (byte R, byte G, byte B) color, int maxLines)
+        {
+            foreach (var line in Wrap(text, size, bold, width).Take(maxLines))
+            {
+                Put(line, size, bold, color, r.Left + pad, y);
+                y -= size * 1.25;
+            }
+        }
+        Row("Elektronicky zapečetěno", 8, true, Blue, 1);
+        Row(s.Organization, 8, true, Ink, 2);
+        Row(Infrastructure.AppTime.FormatWithZone(s.At).Replace(" · ", " "), 7.5, false, Ink, 1);
+        Row($"Pečeť: {s.CommonName}", 7, false, Muted, 2);
     }
 
     private void DashedRect(PdfRectangle r)

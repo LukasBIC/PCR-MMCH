@@ -23,7 +23,7 @@ public record SubmitResult(SubmitStatus Status, string? HandoverNumber = null, I
 /// </summary>
 public class SubmissionService(
     AppDbContext db, CaseAccessService access, AuditService audit, OutboxService outbox, OutboxSignal outboxSignal,
-    UploadService uploads, IOptions<StorageOptions> storage, IOptions<BrandingOptions> branding,
+    UploadService uploads, IOptions<StorageOptions> storage, IOptions<BrandingOptions> branding, SealService seal,
     IOptions<ProtocolOptions> protocol, TimeProvider time, ILogger<SubmissionService> log)
 {
     private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
@@ -84,7 +84,9 @@ public class SubmissionService(
                 outbox.HandoverUrlOrNull(c.Id));
 
             // PDF protokol: dočasný soubor → atomický přesun → jen pro čtení.
-            var pdf = ProtocolPdf.Render(snapshot, b, AppVersion.Display, b.PdfLogoFile());
+            // Zapečetěné PDF (je-li pečeť k dispozici); SHA-256 v záznamu se počítá z finálního souboru.
+            var pdf = await seal.ProduceAsync(stamp => ProtocolPdf.RenderSealable(snapshot, b, AppVersion.Display, b.PdfLogoFile(), stamp),
+                $"Předávací protokol {number}", ct);
             var protocolKey = $"protocols/{handoverId:N}.pdf";
             protocolPath = Path.Combine(storage.Value.Root, protocolKey);
             var temp = Path.Combine(storage.Value.TempDir, $"{handoverId:N}.pdf.part");

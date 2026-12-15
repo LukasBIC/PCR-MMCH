@@ -204,4 +204,32 @@ public class ProtocolLayoutTests : IDisposable
         Save("ukazka-predavaci-protokol.pdf", ProtocolPdf.Render(s, Branding, $"verze {AppVersion.Version}", logo));
         Save("ukazka-potvrzeni-o-prevzeti.pdf", ReceiptPdf.Render(Receipt(s), Branding, $"verze {AppVersion.Version}", logo));
     }
+
+    /// <summary>
+    /// Zapečetěné ukázky (syntetický self-signed certifikát „Syntetické město (testovací pečeť)“): protokol PAdES-B-T s razítkem
+    /// testovací TSA a potvrzení PAdES-B-B. Ověření: scripts/verify-seal.sh docs/ukazky/*zapecetene*.pdf.
+    /// </summary>
+    [Fact]
+    public async Task Ukazkova_zapecetena_PDF()
+    {
+        using var cert = TestCerts.SelfSigned();
+        using var tsaCert = TestCerts.SelfSigned("Testovací TSA", timestamping: true);
+        var tsa = new FakeTsa(tsaCert);
+        var s = Snapshot(3);
+        var at = s.SubmittedAt;
+        var stamp = new SealStamp(SealService.Organization(cert), "Testovací pečeť PČR-MMCH", at);
+        var version = $"verze {AppVersion.Version}";
+
+        var protocol = ProtocolPdf.RenderSealable(s, Branding, version, logo, stamp);
+        var sealedProtocol = await PdfSealer.SealAsync(protocol.Bytes, protocol.SealArea!.Value.Page, protocol.SealArea.Value.Rect, cert, [], at,
+            $"Předávací protokol {s.HandoverNumber}", (q, _) => Task.FromResult(tsa.Respond(q)), default);
+        SealCheck.Verify(sealedProtocol);
+        Save("ukazka-predavaci-protokol-zapeceteny.pdf", sealedProtocol);
+
+        var receipt = ReceiptPdf.RenderSealable(Receipt(s), Branding, version, logo, stamp with { At = at.AddHours(2) });
+        var sealedReceipt = await PdfSealer.SealAsync(receipt.Bytes, receipt.SealArea!.Value.Page, receipt.SealArea.Value.Rect, cert, [], at.AddHours(2),
+            $"Potvrzení o převzetí {s.HandoverNumber}", null, default);
+        SealCheck.Verify(sealedReceipt);
+        Save("ukazka-potvrzeni-o-prevzeti-zapecetene.pdf", sealedReceipt);
+    }
 }

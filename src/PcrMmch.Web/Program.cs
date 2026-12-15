@@ -30,6 +30,7 @@ builder.Services.Configure<RetentionOptions>(cfg.GetSection(RetentionOptions.Sec
 builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Section));
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
 builder.Services.Configure<HelpOptions>(cfg.GetSection(HelpOptions.Section));
+builder.Services.Configure<SealOptions>(cfg.GetSection(SealOptions.Section));
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
 var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
@@ -60,6 +61,9 @@ builder.Services.AddHostedService<PcrMmch.Web.Services.Admin.RetentionWorker>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Mail.OutboxService>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.Web.Services.Mail.ConfiguredMailTransport>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.OutboxSignal>();
+// Elektronická pečeť PAdES (certifikát se načte při startu webu); TSA jen při Seal:TsaUrl.
+builder.Services.AddSingleton<PcrMmch.Web.Services.Handovers.SealService>();
+builder.Services.AddHttpClient(PcrMmch.Web.Services.Handovers.SealService.TsaHttpClient);
 builder.Services.AddHostedService<PcrMmch.Web.Services.Mail.OutboxWorker>();
 
 // --- Identity ----------------------------------------------------------------------------------
@@ -175,6 +179,9 @@ var app = builder.Build();
 // Jednorázové příkazy (migrate, create-admin, create-user) – webový server se nespouští.
 if (CliCommands.IsCliCommand(args))
     return await CliCommands.RunAsync(app.Services, args);
+
+// Kontrola certifikátu pečeti hned při startu (chyba = hláška v logu bez hesla, aplikace běží dál bez pečeti).
+app.Services.GetRequiredService<PcrMmch.Web.Services.Handovers.SealService>();
 
 // --- Pipeline ----------------------------------------------------------------------------------
 app.UseForwardedHeaders();

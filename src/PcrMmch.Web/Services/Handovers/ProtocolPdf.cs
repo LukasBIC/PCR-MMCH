@@ -11,14 +11,18 @@ public static class ProtocolPdf
     public const string SealLabel = "Místo pro elektronickou pečeť";
 
     public static byte[] Render(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath = null) =>
-        PdfTexts.WithPageCount(pages => Compose(s, b, appVersion, logoPath, pages));
+        RenderSealable(s, b, appVersion, logoPath, null).Bytes;
+
+    /// <summary>Sazba s polohou rámečku pečeti; s <paramref name="stamp"/> obsahuje rámeček viditelné razítko.</summary>
+    public static RenderedPdf RenderSealable(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath, SealStamp? stamp) =>
+        PdfTexts.WithPageCount(pages => Compose(s, b, appVersion, logoPath, pages, stamp));
 
     /// <summary>
     /// Sazba na jednu A4 pro běžný případ (do cca 5 videí): kompaktní hlavička, údaje o předání a předávající ve dvou
     /// sloupcích, videa jako tabulka (při velkém počtu pokračuje na dalších stranách se zopakovaným záhlavím),
     /// prohlášení s místem pro pečeť vedle sebe.
     /// </summary>
-    internal static PdfLayout Compose(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath, int pageCount)
+    internal static PdfLayout Compose(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath, int pageCount, SealStamp? stamp = null)
     {
         var w = new PdfLayout();
         w.Builder.DocumentInformation.Title = $"Předávací protokol {s.HandoverNumber}";
@@ -100,7 +104,7 @@ public static class ProtocolPdf
             new("Údaje odpovídají neměnnému snímku z okamžiku odeslání, integritu souborů ověří SHA-256. " +
                 $"Převzetí potvrzuje {s.Recipient.ShortName} v aplikaci."),
             new("Obsahuje osobní údaje.", Color: PdfLayout.Muted),
-        ], SealLabel);
+        ], SealLabel, stamp);
 
         w.Footers(page => $"{s.HandoverNumber} · vygenerováno aplikací {b.AppTitle}, {appVersion} · strana {page.Number} / {page.Total}");
         return w;
@@ -124,16 +128,17 @@ internal static class PdfTexts
     /// Sazba s údajem o počtu stran: počet se zjistí zkušební sazbou a sází se znovu, dokud nesouhlasí
     /// (řádek „Počet stran“ je jen u vícestránkových dokumentů a sám může počet stran změnit).
     /// </summary>
-    public static byte[] WithPageCount(Func<int, PdfLayout> compose)
+    public static RenderedPdf WithPageCount(Func<int, PdfLayout> compose)
     {
         var pages = 1;
         for (var attempt = 0; attempt < 4; attempt++)
         {
             var layout = compose(pages);
-            if (layout.PageCount == pages) return layout.Build();
+            if (layout.PageCount == pages) return new(layout.Build(), layout.SealArea);
             pages = layout.PageCount;
         }
-        return compose(pages).Build();
+        var last = compose(pages);
+        return new(last.Build(), last.SealArea);
     }
 
     public static string Videos(int n) => n switch
