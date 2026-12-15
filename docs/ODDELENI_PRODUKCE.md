@@ -32,7 +32,7 @@
 Výpadek dat nehrozí: databáze i soubory zůstávají v `/srv/pcr-mmch` a před přepnutím se dělá záloha. Aplikace se při
 přepnutí jednou restartuje (desítky sekund). Původní `.env` se smaže až po ověření, do té doby jde přepnutí vrátit.
 
-Doporučený postup spojuje přechod s nasazením nové verze (např. v0.8.0), protože při něm se kontejnery vytvářejí
+Doporučený postup spojuje přechod s nasazením nové verze (např. v0.8.1), protože při něm se kontejnery vytvářejí
 znovu. Kroky 1–4 lze udělat kdykoli předem, produkce se jich netýká.
 
 ### 1. Kontrola výchozího stavu – server jako vyvojar
@@ -79,7 +79,7 @@ tajemství nevypíše, protože hodnoty z `.env` nedosadí).
 
 ```bash
 cd /opt/pcr-mmch-prod
-git fetch --tags && git -c advice.detachedHead=false checkout v0.8.0
+git fetch --tags && git -c advice.detachedHead=false checkout v0.8.1
 deploy/build-image.sh                     # vypíše APP_IMAGE=pcr-mmch:git-<revize>
 # APP_IMAGE v /opt/pcr-mmch-prod/deploy/.env nastavit na vypsanou hodnotu (editorem, obsah nevypisovat)
 cd deploy && docker compose -p pcr-mmch config --quiet && echo "konfigurace OK"
@@ -98,7 +98,7 @@ cd /opt/pcr-mmch-prod/deploy
 docker compose -p pcr-mmch run --rm migrate      # bezpečné i bez nových migrací
 docker compose -p pcr-mmch up -d                 # app (a db) se vytvoří znovu z nového adresáře
 docker compose -p pcr-mmch ps                    # app i db „healthy“
-curl -s http://127.0.0.1:8080/health/live        # verze 0.8.0
+curl -s http://127.0.0.1:8080/health/live        # verze 0.8.1
 docker inspect pcr-mmch-app-1 --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
 # očekáváno: /opt/pcr-mmch-prod/deploy
 ```
