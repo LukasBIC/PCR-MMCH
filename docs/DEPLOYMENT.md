@@ -95,7 +95,7 @@ docs/PECET.md.
   (1, 2, 4, … minut, nejvýše 60 minut mezi pokusy, nejvýše `Notifications:MaxAttempts` pokusů, výchozí 20),
   potom ji označí jako selhanou (administrace → Fronta avíz, opakování tlačítkem „Zkusit znovu“).
 - Avízo obsahuje jen číslo předání, čas, počet souborů, druh přestupku a odkaz (`APP_PUBLIC_URL`).
-- Příjemci podle druhu přestupku: `NOTIFY_TRAFFIC_RECIPIENTS` (dopravní), `NOTIFY_GENERAL_RECIPIENTS` (obecné);
+- Příjemci podle druhu přestupku: `NOTIFY_TRAFFIC_RECIPIENTS` (dopravní), `NOTIFY_GENERAL_RECIPIENTS` (obecné a ostatní);
   prázdné = `NOTIFY_RECIPIENTS`, případ „Neurčeno“ dostanou obě skupiny (viz OPERATIONS.md). Neobsahuje údaje
   o přestupci, číslo jednací, název případu ani videozáznamy.
 - `SMTP_MODE`: `None` (nic se neodesílá, zprávy čekají ve frontě), `Pickup` (soubory .eml do `/data/maildrop`,
@@ -149,7 +149,7 @@ Pod 1240 px je panel sbalený na ikony a zůstává jen logo.
 | Klíč | Význam | Výchozí |
 |---|---|---|
 | `Branding:LogoPath` (`APP_LOGO_PATH`) | soubor loga/znaku uvnitř kontejneru (SVG/PNG/WebP/JPEG); prázdné nebo neexistující = ikona aplikace | prázdné |
-| `Branding:PdfLogoPath` (`APP_PDF_LOGO_PATH`) | logo v hlavičce PDF (protokol, potvrzení o převzetí), **jen PNG/JPEG** do 2 MB | prázdné = `LogoPath`, je-li PNG/JPEG; jinak bez loga |
+| `Branding:PdfLogoPath` (`APP_PDF_LOGO_PATH`) | logo v hlavičce předávacího protokolu, **jen PNG/JPEG** do 2 MB | prázdné = `LogoPath`, je-li PNG/JPEG; jinak bez loga |
 | `Protocol:Purpose` (`PROTOCOL_PURPOSE`) | text sekce „Účel a právní základ“ v protokolu | předání podkladů pro řízení o přestupku dle zákona č. 250/2016 Sb. |
 | `Branding:AppTitle` | název aplikace v hlavičce | Předávání videozáznamů |
 | `Branding:SenderNameCompact` | krátký název předávající organizace v hlavičce (prázdné = `SenderName`) | Policie ČR |
@@ -182,6 +182,7 @@ Uživatelské rozhraní záměrně neukazuje technické názvy voleb. Přehled p
 | „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`), podle druhu `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` |
 | „Odesílání je vypnuto“, „Způsob doručení: Vypnuto / Poštovní (SMTP) server / Ukládání do souborů“ | `Smtp:Mode` = `None` / `Smtp` / `Pickup` (`SMTP_MODE`) |
 | „Není nastaven poštovní (SMTP) server“ | `Smtp:Host` (`SMTP_HOST`) |
+| Lhůta skartace v letech od odeslání (nápověda, průvodce PČR) | `Shred:DefaultYears` (`SHRED_DEFAULT_YEARS`, výchozí 3, 1–100) |
 | Skartační úloha: „Dry-run – jen výpis do logu“ / „Zapnuto – úloha maže“ | `Shred:Enabled` (`SHRED_ENABLED`) |
 | „Zapnuto, ale chybí skartační DB role“ | `Database:ShredRolePassword` (`SHRED_DB_PASSWORD`), pak `migrate` |
 | Čas úlohy, „Do 30 dní“, den týdenního souhrnu | `Shred:RunAt` (`SHRED_RUN_AT`), `Shred:WarnDays` (`SHRED_WARN_DAYS`), `Shred:DigestDay` |

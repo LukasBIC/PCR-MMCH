@@ -103,7 +103,7 @@ s právy 0700 pro `vyvojar` a po testu smažte.
 3. **Skartace po obnově:** obnova staré zálohy vrátí i data, která byla mezitím skartována. V auditním logu
    vyhledejte `retention.purged` s časem po vytvoření zálohy (v původním prostředí, nebo z exportu auditu)
    a výmaz zopakujte: obnovené případy po termínu smaže další noční běh skartační úlohy sám (je-li zapnutá);
-   případy, u kterých se mezitím změnil rok skartace, zkontrolujte ručně podle auditu.
+   případy, u kterých se mezitím změnilo datum skartace, zkontrolujte ručně podle auditu.
 
 ## Výmaz v aplikaci a zálohy
 

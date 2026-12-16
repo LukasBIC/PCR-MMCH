@@ -6,7 +6,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 |---|---|---|
 | 1 | Viditelnost uvnitř PČR: jen vlastní případy, nebo celá skupina? | `Access:PcrVisibility` = `Own` |
 | 2 | Smí PČR po odeslání číst metadata a protokol? (prototyp: ano, videa ne) | `Access:PcrCanViewAfterSubmit` = `true` |
-| 3 | ~~Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje~~ **Rozhodnuto (0.9.1):** datum = den a měsíc odeslání v roce skartace, maže automaticky systém (jen převzaté, nepozastavené) | `SHRED_ENABLED` (výchozí false = dry-run), `SHRED_DB_PASSWORD`, `SHRED_RUN_AT`, `SHRED_WARN_DAYS` |
+| 3 | ~~Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje~~ **Rozhodnuto (0.10.0):** datum = datum odeslání + `SHRED_DEFAULT_YEARS` let (výchozí 3), MMCH může datum změnit, maže automaticky systém (jen převzaté, nepozastavené) | `SHRED_DEFAULT_YEARS`, `SHRED_ENABLED` (výchozí false = dry-run), `SHRED_DB_PASSWORD`, `SHRED_RUN_AT`, `SHRED_WARN_DAYS` |
 | 4 | SMTP server, odesílatel a příjemci avíz MMCH | `Smtp:*`, `Notifications:Recipients` – neurčeno |
 | 5 | HTTPS certifikát (interní PKI / jiná CA) a jeho obnova | neurčeno |
 | 6 | Očekávaný počet a velikost videí, max. velikost souboru | `Storage:MaxFileSizeMb=4096`, `MaxCaseSizeMb=16384` – předběžně |

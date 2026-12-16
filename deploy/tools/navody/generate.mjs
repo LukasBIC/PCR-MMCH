@@ -12,7 +12,6 @@ const WORK = '/tmp/navody';
 const ONLY = (process.env.NAVODY_ROLE ?? '').trim();
 const ADMIN = { user: process.env.NAVODY_ADMIN_USER, password: process.env.NAVODY_ADMIN_PASSWORD };
 const VIEWPORT = { width: 1440, height: 860 };
-const YEAR = new Date().getFullYear();
 
 /** Nové heslo syntetických účtů – náhodné, nikam se neukládá ani nevypisuje. */
 const newPassword = () => 'Ukazka-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16) + '-A1';
@@ -247,10 +246,10 @@ async function run(browser, info) {
     při prvním přihlášení si ho musí změnit. Založení účtu je bezpečnostně významná změna – odejde o něm avízo bezpečnostním příjemcům.`, pcrCreated.doneShot);
 
   const mmchUser = { userName: 'mmch.ukazka', fullName: 'Eva Vzorová', email: 'mmch.ukazka@example.invalid', role: 'Mmch',
-    groups: ['Dopravní přestupky', 'Obecné přestupky'],
+    groups: ['Dopravní přestupky', 'Obecné a ostatní přestupky'],
     shot: p => ({ mark: [p.getByLabel('Role'), p.locator('#mmch-groups')], area: p.locator('main') }) };
   const mmchCreated = await createUser(mmchUser);
-  admUsers(`Nový uživatel ${R} se skupinami`, `U uživatelů ${R} zvolte <b>(1)</b> roli a zaškrtněte <b>(2) skupiny</b>: Dopravní přestupky, Obecné přestupky,
+  admUsers(`Nový uživatel ${R} se skupinami`, `U uživatelů ${R} zvolte <b>(1)</b> roli a zaškrtněte <b>(2) skupiny</b>: Dopravní přestupky, Obecné a ostatní přestupky,
     případně obě. Uživatel vidí jen případy druhu svých skupin; bez skupiny nevidí žádný případ.`, mmchCreated.formShot);
 
   await admin.goto(`${APP}/Admin/Users`);
@@ -282,14 +281,17 @@ async function run(browser, info) {
   await pcr.goto(`${APP}/Pcr/Cases/New`);
   await pcr.locator('input[name="Input.OffenseKind"][value="Traffic"]').check();
   await pcr.getByLabel('Číslo jednací (ČJ)').fill('UKAZKA-1/2026');
-  await pcr.getByLabel('Rok skartace').fill(String(YEAR + 5));
   await pcr.getByLabel('Název případu').fill('Nedovolené stání – ukázkový případ');
-  await pcr.getByLabel('Přestupce').fill('Modelová osoba A (syntetická data)');
+  await pcr.getByLabel('Příjmení').fill('Modelová');
+  await pcr.getByLabel('Jméno', { exact: true }).fill('Alena');
+  await pcr.getByLabel('Datum narození').fill('1990-01-01');
   await pcr.getByLabel('Popis případu').fill('Syntetický popis pro návod.');
-  s1('Zvolte druh přestupku a vyplňte údaje', `<b>(1) Druh přestupku</b> – Dopravní, nebo Obecný – je povinný a nic není předvybráno.
-    Podle druhu případ uvidí příslušná skupina ${R}; po odeslání ho nezměníte. Vyplňte <b>(2)</b> číslo jednací, rok skartace, název a údaje o přestupci
-    (popis je volitelný) a zvolte <b>(3) Uložit a pokračovat na videozáznamy</b>.`,
-    await shot(pcr, { mark: [pcr.locator('.kind-choice'), pcr.getByLabel('Číslo jednací (ČJ)'), pcr.getByRole('button', { name: /Uložit a pokračovat/ })], area: pcr.locator('main') }));
+  s1('Zvolte druh přestupku a vyplňte údaje', `<b>(1) Druh přestupku</b> – Dopravní, nebo Obecný a ostatní – je povinný a nic není předvybráno.
+    Podle druhu případ uvidí příslušná skupina ${R}; po odeslání ho nezměníte. Vyplňte <b>(2)</b> číslo jednací a název případu.
+    <b>(3) Datum skartace</b> nezadáváte – určí se automaticky při odeslání (datum odeslání + lhůta podle nastavení).
+    U <b>(4) přestupce</b> je povinné příjmení, jméno a datum narození jsou volitelné; v aplikaci se zobrazí jako „PŘÍJMENÍ Jméno“.
+    Popis je volitelný. Pokračujte tlačítkem <b>(5) Uložit a pokračovat na videozáznamy</b>.`,
+    await shot(pcr, { mark: [pcr.locator('.kind-choice'), pcr.getByLabel('Číslo jednací (ČJ)'), pcr.locator('#datum-skartace'), pcr.locator('.offender'), pcr.getByRole('button', { name: /Uložit a pokračovat/ })], area: pcr.locator('main') }));
   await pcr.getByRole('button', { name: /Uložit a pokračovat/ }).click();
   await pcr.waitForURL(/\/Videos/);
   const caseUrl = pcr.url().replace(/\/Videos.*$/, '');
@@ -323,7 +325,8 @@ async function run(browser, info) {
   await pcr.getByRole('button', { name: `Odeslat na ${R}` }).click();
   await pcr.waitForLoadState('networkidle');
   const after = chapter('pcr', 'Po odeslání', `Odeslaný případ je zamčený: údaje, druh přestupku ani videa už nezměníte. Videa po odeslání nelze přehrát ani stáhnout.`);
-  after('Protokol a stav převzetí', `V detailu odeslaného případu najdete číslo předání, stav převzetí ${R} a <b>předávací protokol (PDF)</b> ke stažení.
+  after('Protokol a stav převzetí', `V detailu odeslaného případu najdete číslo předání, stav převzetí ${R}, datum skartace určené při odeslání
+    a <b>předávací protokol (PDF)</b> ke stažení. QR kód v zápatí poslední strany protokolu otevře detail předání v aplikaci.
     Údaje předávajícího (útvar, služební číslo, telefon) jsou v protokolu z profilu, který vyplňuje správce – o opravu požádejte před odesláním.`,
     await shot(pcr, { mark: [pcr.getByRole('link', { name: /Stáhnout předávací protokol/ })], area: pcr.locator('main') }));
   await pcr.goto(`${APP}/Pcr/Cases`);
@@ -335,9 +338,9 @@ async function run(browser, info) {
     await pcr.goto(`${APP}/Pcr/Cases/New`);
     await pcr.locator('input[name="Input.OffenseKind"][value="General"]').check();
     await pcr.getByLabel('Číslo jednací (ČJ)').fill(cj);
-    await pcr.getByLabel('Rok skartace').fill(String(YEAR + 3));
     await pcr.getByLabel('Název případu').fill(title);
-    await pcr.getByLabel('Přestupce').fill('Modelová osoba B (syntetická data)');
+    await pcr.getByLabel('Příjmení').fill('Vzorová');
+    await pcr.getByLabel('Jméno', { exact: true }).fill('Bára');
     await pcr.getByRole('button', { name: /Uložit a pokračovat/ }).click();
     await pcr.waitForURL(/\/Videos/);
     await upload(pcr, tmpVideo('ukazka-kamera-2.mp4'));
@@ -356,7 +359,7 @@ async function run(browser, info) {
   await mmch.getByRole('link', { name: 'Pokračovat do aplikace' }).click();
   await mmch.waitForLoadState('networkidle');
 
-  const m1 = chapter('mmch', 'Přehled a seznam případů', `Vidíte jen případy druhu svých skupin (Dopravní přestupky, Obecné přestupky). Případy „Neurčeno“
+  const m1 = chapter('mmch', 'Přehled a seznam případů', `Vidíte jen případy druhu svých skupin (Dopravní přestupky, Obecné a ostatní přestupky). Případy „Neurčeno“
     (z doby před zavedením druhu) vidí obě skupiny. Skupiny přiřazuje správce aplikace.`);
   m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny (pod nadpisem stránky). <b>(2)</b> Počty případů – kliknutím na dlaždici otevřete seznam s filtrem;
     pod číslem „Celkem“ je rozpad podle druhu. <b>(3)</b> Případy k výmazu (po termínu skartace a do 30 dní) – zvýrazněné, jen pokud nějaké jsou.
@@ -368,8 +371,8 @@ async function run(browser, info) {
     Sloupec <b>Druh</b> ukazuje platný druh případu. Kliknutím na řádek otevřete detail.`,
     await shot(mmch, { mark: [mmch.locator('input[name="q"]'), mmch.locator('#druh')], area: mmch.locator('main') }));
   await mmch.goto(`${APP}/Mmch/Skartace`);
-  m1('K výmazu', `Datum skartace je den a měsíc odeslání v roce skartace. Stránka ukazuje případy vašich skupin po termínu a s termínem do 30 dní;
-    souhrn chodí i e-mailem jednou týdně. Po termínu případ <b>automaticky vymaže systém</b> – videa, protokol, potvrzení, evidenci i historii.
+  m1('K výmazu', `Datum skartace se určí při odeslání (datum odeslání + lhůta podle nastavení), ${R} ho může v detailu změnit. Stránka ukazuje případy vašich skupin po termínu a s termínem do 30 dní;
+    souhrn chodí i e-mailem jednou týdně. Po termínu případ <b>automaticky vymaže systém</b> – videa, protokol, evidenci i historii.
     Nepřevzatý případ se nevymaže, dokud převzetí nepotvrdíte. Data zůstávají v zálohách serveru do jejich expirace.`,
     await shot(mmch, { area: mmch.locator('main') }));
   await mmch.goto(`${APP}/Mmch/Cases`);
@@ -394,8 +397,9 @@ async function run(browser, info) {
     await shot(mmch, { mark: [receive] }));
   await receive.click();
   await mmch.waitForLoadState('networkidle');
-  m2('Potvrzení o převzetí', `Po převzetí vznikne <b>Potvrzení o převzetí (PDF)</b> s časem, jménem přebírajícího a kontrolními součty.
-    Najdete ho v detailu případu vedle předávacího protokolu.`, await shot(mmch, { mark: [mmch.locator('#receipt-link')] }));
+  m2('Převzetí je zapsané', `Převzetí se zapíše s časem a jménem přebírajícího – je vidět v detailu případu, v historii a v auditu.
+    Samostatné PDF potvrzení se nevytváří (potvrzení z dřívějších verzí najdete v historii případu).`,
+    await shot(mmch, { mark: [mmch.locator('.tag.green', { hasText: 'Převzato' }).first()] }));
 
   const m3 = chapter('mmch', `Interní evidence ${R}`, `Interní údaje vidí jen ${R}; ${S} je nevidí. Současnou úpravu dvěma lidmi aplikace pozná a druhé uložení odmítne.`);
   await mmch.locator('#EspisNumber').fill('ESPIS-UKAZKA-0001');
@@ -408,8 +412,9 @@ async function run(browser, info) {
     a zvolte <b>Opravit</b>. Případ tím přejde do druhé skupiny – pokud v ní nejste, přestanete ho vidět. Údaj ${S} v protokolu zůstává,
     oprava se zapíše do historie a auditu. Případ „Neurčeno“ zařadí kdokoli z ${R} volbou <b>Zařadit jako</b>.`,
     await shot(mmch, { mark: [mmch.locator('#druh-prestupku')] }));
-  m3('Změna roku skartace', `Rok skartace lze změnit s <b>povinným důvodem</b>. Údaj ${S} v protokolu zůstává, změna se zapíše do historie.`,
-    await shot(mmch, { mark: [mmch.locator('#rok-skartace')] }));
+  m3('Změna data skartace', `Datum skartace změníte výběrem nového data v kalendáři (nejdříve zítra) a tlačítkem <b>Změnit datum skartace</b>.
+    Údaj v protokolu zůstává, změna (kdo, kdy, staré a nové datum) se zapíše do historie a auditu. ${S} změnu nevidí.`,
+    await shot(mmch, { mark: [mmch.locator('#datum-skartace-form')] }));
   await mmch.context().close();
 
   // --- Administrátor: audit, skartace, avíza ---
@@ -535,7 +540,8 @@ await fs.rm(WORK, { recursive: true, force: true });
 await fs.mkdir(WORK, { recursive: true });
 const logo = process.env.NAVODY_LOGO;
 const info = await appInfo();
-const browser = await chromium.launch();
+// Formát polí type=date (dd.mm.rrrr) řídí jazyk prohlížeče, ne jen locale kontextu.
+const browser = await chromium.launch({ args: ['--lang=cs-CZ'], env: { ...process.env, LANG: 'cs_CZ.UTF-8', LANGUAGE: 'cs' } });
 try {
   try {
     await run(browser, info);
