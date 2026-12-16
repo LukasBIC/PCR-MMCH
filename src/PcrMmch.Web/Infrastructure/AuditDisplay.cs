@@ -1,3 +1,4 @@
+using PcrMmch.Web.Domain;
 using A = PcrMmch.Web.Services.AuditService.Actions;
 
 namespace PcrMmch.Web.Infrastructure;
@@ -45,6 +46,8 @@ public static class AuditDisplay
         [A.RetentionHoldChanged] = "Pozastavení skartace",
         [A.RetentionPurged] = "Skartace provedena",
         [A.TestCasePurged] = "Odstranění testovacího případu",
+        [A.UserDeleted] = "Uživatel smazán",
+        [A.UserAnonymized] = "Uživatel anonymizován (smazán s vazbami)",
         [A.NumberingReset] = "Číslování předání vráceno na začátek",
         [A.OutboxRetried] = "Opakování avíza",
         [A.AuditExported] = "Export auditu (CSV)",
@@ -93,4 +96,13 @@ public static class AuditDisplay
         ip is not null && ip.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase) && ip.Contains('.') ? ip[7..] : ip;
 
     public static string Actor(string userName) => userName == "cli" ? "příkaz na serveru" : userName;
+
+    /// <summary>
+    /// Uživatel auditního záznamu: u anonymizovaného účtu „Smazaný uživatel (původně &lt;login&gt;)“ – původní login
+    /// je jen v auditu (záznam si ho drží od okamžiku události).
+    /// </summary>
+    public static string User(AuditEvent e, IReadOnlySet<Guid>? deletedUsers) =>
+        e.UserId is { } id && deletedUsers?.Contains(id) == true
+            ? $"{Services.Admin.UserAdminService.DeletedName} (původně {e.UserName})"
+            : Actor(e.UserName);
 }

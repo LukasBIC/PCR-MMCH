@@ -1,0 +1,20 @@
+@model IReadOnlyList<PcrMmch.Web.Services.Mail.OutboxService.GroupRecipients>
+@* Příjemci avíz o předání podle skupin MMCH (přehled administrátora, fronta avíz). *@
+<div class="kv kv-left" id="prijemci-skupin">
+    @foreach (var g in Model)
+    {
+        <span>@CaseDisplay.GroupsLabel(g.Group)</span>
+        @if (!g.UsesFallback)
+        {
+            <b>@g.Members.Count @(g.Members.Count == 1 ? "uživatel" : g.Members.Count < 5 ? "uživatelé" : "uživatelů"): @string.Join(", ", g.Members.Select(m => m.UserName))</b>
+        }
+        else if (g.Fallback.Length > 0)
+        {
+            <b class="text-warn">⚠ žádný aktivní uživatel s e-mailem – avíza jdou na záložní adresy: @string.Join(", ", g.Fallback)</b>
+        }
+        else
+        {
+            <b class="text-warn">⚠ žádný aktivní uživatel s e-mailem a žádné záložní adresy – avíza nedostane nikdo</b>
+        }
+    }
+</div>

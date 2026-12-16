@@ -59,7 +59,26 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - Lockout: po 5 neúspěšných pokusech na 15 minut (odblokovat lze ručně).
 - První administrátor: `dc run --rm app create-admin --username <jmeno>`. Aplikace nedovolí deaktivovat
   posledního aktivního administrátora ani odebrat roli sám sobě.
-- Odchod pracovníka: účet **deaktivovat** (nemazat) – zůstane vazba v auditu a v předáních.
+- Odchod pracovníka: účet **deaktivovat**, nebo **smazat** (od 0.11.0, karta uživatele → Smazat uživatele,
+  potvrzení napsáním loginu):
+  - účet **bez vazeb** (žádné případy, předání, převzetí, změny evidence MMCH ani audit kromě vlastního
+    přihlašování/odhlášení/změny hesla) se smaže úplně, audit `user.deleted`;
+  - účet **s vazbami** se anonymizuje: login `smazany-<prvních 8 znaků id>`, jméno „Smazaný uživatel“, bez e-mailu,
+    telefonu, útvaru, služebního čísla, hesla, role a skupin, `is_active = false`, `deleted_at`, trvalý lockout,
+    historie hesel smazána, security stamp změněn (běžící relace skončí do 1 minuty). Audit `user.anonymized`
+    (role, seznam vazeb, nový login). Vazby (`user_id` v auditu, autor případu, převzetí …) zůstávají; audit a export
+    zobrazují „Smazaný uživatel (původně <login>)“ – původní login je jen v textu auditních záznamů.
+  - Nelze smazat sám sebe ani posledního aktivního administrátora; login s předponou `smazany-` nelze založit.
+    Smazání i anonymizace jsou bezpečnostně významné změny (avízo na `NOTIFY_SECURITY_RECIPIENTS`).
+- **Hesla (od 0.11.0, ZoKB – vyhl. 82/2018 Sb.)**: nejméně 12 znaků, aspoň 3 ze 4 skupin (malá, velká písmena,
+  číslice, speciální znaky), nesmí obsahovat login (ani jeho části oddělené `. - _ @`) ani slova jména o 3+ znacích
+  (bez ohledu na diakritiku a velikost písmen) a nesmí být stejné jako posledních 5 hesel (tabulka `password_history`,
+  jen hashe; migrace 0.11.0 do ní vloží současné hashe). Platí pro změnu uživatelem, povinnou změnu po resetu i pro
+  dočasná hesla generovaná aplikací (`create-admin`, `create-user`, web). Stávající hesla, která pravidla nesplňují,
+  zůstávají platná do další změny.
+- **Změna hesla uživatelem**: odkaz „Změnit heslo“ pod jménem vpravo nahoře (všechny role). Po změně skončí ostatní
+  relace uživatele do 1 minuty (security stamp), audit `user.password_changed` a e-mail „Vaše heslo bylo změněno“
+  uživateli (bez hesla; jen má-li účet e-mail, `outbox_emails.kind = 3`).
 - **Bezpečnostní avíza:** administrátor nemá přístup k obsahu případů, ale mohl by si založit účet MMCH nebo
   resetovat heslo cizího účtu. Proto každé založení účtu (web i `create-admin`/`create-user`), reset hesla
   a změna role jde e-mailem na `NOTIFY_SECURITY_RECIPIENTS` (vedoucí MMCH / bezpečnost) – bez hesla
@@ -91,9 +110,18 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   na `NOTIFY_SECURITY_RECIPIENTS` a odhlášení uživatele do 1 minuty (security stamp). Přístup se mění okamžitě.
 - Administrátor obsah případů dál nevidí; skartační přehled ukazuje jen technické údaje (číslo předání, data, stav) bez druhu a ČJ.
   Export i tisk auditu mají sloupec / údaj „Druh přestupku“ (aktuální platný druh případu v okamžiku exportu).
-- Avíza o předání: `NOTIFY_TRAFFIC_RECIPIENTS` pro dopravní, `NOTIFY_GENERAL_RECIPIENTS` pro obecné a ostatní; prázdné =
-  `NOTIFY_RECIPIENTS`. „Neurčeno“ dostanou příjemci obou skupin. Avízo uvádí druh přestupku (není to osobní údaj).
-  Znovu zařazené avízo bez příjemců dostane příjemce podle aktuálního platného druhu případu.
+- **Avíza o předání podle skupin (od 0.11.0):** při odeslání dostane avízo každý aktivní (nesmazaný) uživatel MMCH
+  s e-mailem, který má skupinu odpovídající druhu (Dopravní → „Dopravní přestupky“, Obecný a ostatní → „Obecné
+  a ostatní přestupky“, Neurčeno → obě skupiny). Každý adresát vlastní e-mail, nejvýše jeden na případ (stejná adresa
+  u více účtů = jeden e-mail; `outbox_emails.recipient_user_id`). Při opravě / zařazení druhu v MMCH dostanou avízo
+  „zařazeno do vaší skupiny“ jen ti z nové skupiny, kdo ho k případu ještě nedostali.
+- **Záložní příjemci:** `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` (prázdné = `NOTIFY_RECIPIENTS`)
+  se použijí **jen pro skupinu, která nemá žádného aktivního uživatele s e-mailem**. Přehled administrátora pak
+  ukáže upozornění „Avíza o předání – skupina bez příjemců“ (i když nejsou ani záložní adresy – avízo se pak uloží
+  jako selhané). Fronta avíz ukazuje členy skupin a záložní adresy. Týdenní souhrn ke skartaci jde stejně:
+  každý adresát jednu zprávu jen s případy svých skupin.
+- Detail uživatele v administraci má kartu „Avíza, která dostává“.
+- Znovu zařazené avízo bez příjemců dostane příjemce podle aktuálního platného druhu případu (bez těch, kdo už avízo mají).
 
 ## Export a tisk auditu
 
@@ -127,8 +155,8 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   odstranění příčiny znovu zařadit tlačítkem „Zkusit znovu“ (doplní aktuální příjemce z konfigurace).
 - Předání nezávisí na doručení avíza – MMCH vidí nové případy v přehledu i bez e-mailu.
 - Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
-- Druhy avíz (`outbox_emails.kind`): 0 = nové předání (`NOTIFY_RECIPIENTS`), 1 = bezpečnostní avízo
-  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`).
+- Druhy avíz (`outbox_emails.kind`): 0 = nové předání (členové skupin MMCH, záložně `NOTIFY_*`), 1 = bezpečnostní avízo
+  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`), 2 = souhrn ke skartaci, 3 = upozornění uživateli („Vaše heslo bylo změněno“).
 - Odkaz v avízu o předání se skládá **až při odeslání** z aktuální `APP_PUBLIC_URL` (v uložené zprávě je jen
   zástupný text). Po změně adresy aplikace dostanou novou adresu i avíza, která čekají nebo se zařadí znovu –
   včetně avíz uložených verzí ≤ 0.5.0, kde byl odkaz v textu přímo (řádek s odkazem se při odeslání nahradí).

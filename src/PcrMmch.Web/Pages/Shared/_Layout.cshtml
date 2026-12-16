@@ -109,7 +109,7 @@
                 <a class="btn btn-sm btn-icon help-link" id="napoveda-ikona" href="/Napoveda@(role is not null && !mustChange ? "#" + HelpGuides.Slugs[role] : "")" title="Nápověda">@Icons.Get("help")<span class="sr-only">Nápověda</span></a>
                 <div class="user">
                     <div class="avatar" aria-hidden="true">@initials</div>
-                    <span><b>@userTitle</b><small>@userSub</small></span>
+                    <span><b>@userTitle</b><small>@userSub</small><small class="user-links"><a href="/Account/ChangePassword" id="zmenit-heslo">Změnit heslo</a></small></span>
                 </div>
                 <form method="post" asp-page="/Account/Logout">
                     <button type="submit" class="btn btn-sm btn-icon" title="Odhlásit se">@Icons.Get("logout")<span class="sr-only">Odhlásit se</span></button>

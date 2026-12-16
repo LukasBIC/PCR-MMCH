@@ -39,10 +39,12 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         profile = (profile ?? new(null, null, null)).Normalized();
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         userName = userName.Trim();
+        if (userName.StartsWith(DeletedPrefix, StringComparison.OrdinalIgnoreCase))
+            return UserAdminResult.Fail($"Přihlašovací jméno nesmí začínat „{DeletedPrefix}“ (vyhrazeno pro smazané účty).");
         if (await users.FindByNameAsync(userName) is not null)
             return UserAdminResult.Fail("Uživatel s tímto přihlašovacím jménem už existuje.");
 
-        var password = CliCommands.GeneratePassword();
+        var password = CliCommands.GeneratePasswordFor(userName, fullName);
         var user = new AppUser
         {
             UserName = userName,
@@ -79,6 +81,7 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        if (user.DeletedAt is not null) return UserAdminResult.Fail("Smazaný uživatel se nedá upravovat.");
         var currentRole = (await users.GetRolesAsync(user)).FirstOrDefault();
         var self = CaseAccessService.UserId(actor) == id;
 
@@ -138,7 +141,8 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
     {
         var user = await users.FindByIdAsync(id.ToString());
         if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
-        var password = CliCommands.GeneratePassword();
+        if (user.DeletedAt is not null) return UserAdminResult.Fail("Smazanému uživateli nelze resetovat heslo.");
+        var password = CliCommands.GeneratePasswordFor(user.UserName, user.FullName);
         var token = await users.GeneratePasswordResetTokenAsync(user);
         var res = await users.ResetPasswordAsync(user, token, password);
         if (!res.Succeeded) return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
@@ -156,11 +160,133 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
     public async Task<UserAdminResult> UnlockAsync(Guid id)
     {
         var user = await users.FindByIdAsync(id.ToString());
-        if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        if (user is null || user.DeletedAt is not null) return UserAdminResult.Fail("Uživatel neexistuje.");
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         await audit.WriteAsync(AuditService.Actions.UserUnlocked, target: user.UserName);
         return new(true);
+    }
+
+    public const string DeletedPrefix = "smazany-";
+    public const string DeletedName = "Smazaný uživatel";
+
+    /// <summary>Vlastní přihlašování a relace uživatele – tyto auditní záznamy nejsou „vazbou“ bránící úplnému smazání.</summary>
+    public static readonly string[] OwnSessionActions =
+    [
+        AuditService.Actions.LoginSuccess, AuditService.Actions.LoginFailed, AuditService.Actions.LoginRateLimited,
+        AuditService.Actions.Logout, AuditService.Actions.SessionExpired, AuditService.Actions.PasswordChanged,
+    ];
+
+    /// <summary>Vazby účtu na data (případy, předání, převzetí, evidence, historie, audit kromě vlastního přihlašování).</summary>
+    public async Task<IReadOnlyList<string>> LinksAsync(Guid id)
+    {
+        var links = new List<string>();
+        void Add(string what, int n) { if (n > 0) links.Add($"{what} {n}"); }
+        Add("založené případy", await db.Cases.CountAsync(c => c.CreatedById == id));
+        Add("převzaté případy", await db.Cases.CountAsync(c => c.ReceivedById == id));
+        Add("předání", await db.Handovers.CountAsync(h => h.SubmittedById == id));
+        Add("nahrané soubory", await db.Attachments.CountAsync(a => a.UploadedById == id));
+        Add("interní evidence MMCH", await db.MmchCaseInfos.CountAsync(m => m.UpdatedById == id));
+        Add("změny data skartace", await db.ShredYearChanges.CountAsync(x => x.ChangedById == id));
+        Add("změny druhu přestupku", await db.OffenseKindChanges.CountAsync(x => x.ChangedById == id));
+        Add("záznamy v auditu", await db.AuditEvents.CountAsync(e => e.UserId == id && !OwnSessionActions.Contains(e.Action)));
+        return links;
+    }
+
+    /// <summary>
+    /// Smazání uživatele (0.11.0). Bez vazeb se účet smaže úplně (role, historie hesel kaskádou; auditní záznamy
+    /// přihlašování zůstanou s původním loginem v textu). S vazbami se anonymizuje: login „smazany-&lt;id&gt;“, jméno
+    /// „Smazaný uživatel“, bez e-mailu, telefonu, profilu, hesla, skupin a role, trvale zablokovaný a odhlášený.
+    /// Nelze smazat sám sebe ani posledního aktivního administrátora. Potvrzení = přesně napsaný login.
+    /// </summary>
+    public async Task<UserAdminResult> DeleteAsync(ClaimsPrincipal actor, Guid id, string? confirmUserName)
+    {
+        var user = await users.FindByIdAsync(id.ToString());
+        if (user is null) return UserAdminResult.Fail("Uživatel neexistuje.");
+        if (user.DeletedAt is not null) return UserAdminResult.Fail("Uživatel už je smazaný.");
+        if (!string.Equals(confirmUserName?.Trim(), user.UserName, StringComparison.Ordinal))
+            return UserAdminResult.Fail("Pro potvrzení napište přesně přihlašovací jméno uživatele.");
+        if (CaseAccessService.UserId(actor) == id)
+            return UserAdminResult.Fail("Vlastní účet nelze smazat.");
+        var roles = await users.GetRolesAsync(user);
+        if (roles.Contains(Roles.Admin) && user.IsActive && await ActiveAdminCountAsync() <= 1)
+            return UserAdminResult.Fail("Nelze smazat posledního aktivního administrátora.");
+
+        var original = user.UserName!;
+        var role = roles.FirstOrDefault() ?? "žádná";
+        var links = await LinksAsync(id);
+        if (links.Count == 0)
+        {
+            var res = await users.DeleteAsync(user);
+            if (!res.Succeeded) return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
+            outbox.EnqueueSecurityNotice("smazání účtu", original, $"role {role}; účet bez vazeb smazán úplně", Actor, "web");
+            await audit.WriteAsync(AuditService.Actions.UserDeleted, target: original, detail: $"role {role}; bez vazeb – smazán úplně");
+            signal.Notify();
+            return new(true);
+        }
+
+        var newLogin = DeletedPrefix + id.ToString("N")[..8];
+        var removed = await users.RemovePasswordAsync(user);
+        if (!removed.Succeeded) return UserAdminResult.Fail(string.Join(" ", removed.Errors.Select(e => e.Description)));
+        if (roles.Count > 0) await users.RemoveFromRolesAsync(user, roles);
+        user.UserName = newLogin;
+        user.FullName = DeletedName;
+        user.Email = null;
+        user.EmailConfirmed = false;
+        user.PhoneNumber = null;
+        user.Unit = null;
+        user.ServiceNumber = null;
+        user.MmchGroups = MmchGroups.None;
+        user.IsActive = false;
+        user.MustChangePassword = false;
+        user.DeletedAt = time.GetUtcNow();
+        user.LockoutEnabled = true;
+        user.LockoutEnd = DateTimeOffset.MaxValue;
+        var upd = await users.UpdateAsync(user);
+        if (!upd.Succeeded) return UserAdminResult.Fail(string.Join(" ", upd.Errors.Select(e => e.Description)));
+        await users.UpdateSecurityStampAsync(user); // odhlásí případné relace
+        await db.PasswordHistory.Where(h => h.UserId == id).ExecuteDeleteAsync();
+        outbox.EnqueueSecurityNotice("anonymizace účtu", original, $"role {role}; účet má vazby, anonymizován jako {newLogin}", Actor, "web");
+        await audit.WriteAsync(AuditService.Actions.UserAnonymized, target: original,
+            detail: $"role {role}; vazby: {string.Join(", ", links)}; nový login {newLogin}");
+        signal.Notify();
+        return new(true);
+    }
+
+    /// <summary>Jaká avíza uživatel dostává (detail uživatele v administraci). Warn = nedostává, ač by mohl.</summary>
+    public sealed record NoticeInfo(string Text, bool Warn = false);
+
+    public IReadOnlyList<NoticeInfo> NoticesFor(AppUser u, string? role)
+    {
+        var list = new List<NoticeInfo>();
+        if (u.DeletedAt is not null) return [new("Smazaný účet – žádná avíza.")];
+        var email = string.IsNullOrWhiteSpace(u.Email) ? null : u.Email.Trim();
+        if (!u.IsActive) list.Add(new("Účet je neaktivní – avíza o případech nedostává.", true));
+        if (email is null) list.Add(new("Účet nemá e-mail – žádná avíza nedostává.", true));
+        if (role == Roles.Mmch)
+        {
+            if (u.MmchGroups == MmchGroups.None)
+                list.Add(new("Nemá žádnou skupinu MMCH – avíza o předání nedostává.", true));
+            else if (u.IsActive && email is not null)
+            {
+                var kinds = new List<string>();
+                if (u.MmchGroups.HasFlag(MmchGroups.Traffic)) kinds.Add(Infrastructure.CaseDisplay.KindLabel(OffenseKind.Traffic));
+                if (u.MmchGroups.HasFlag(MmchGroups.General)) kinds.Add(Infrastructure.CaseDisplay.KindLabel(OffenseKind.General));
+                kinds.Add(Infrastructure.CaseDisplay.KindLabel(OffenseKind.Unspecified));
+                list.Add(new($"Avízo o novém předání (skupiny {Infrastructure.CaseDisplay.GroupsLabel(u.MmchGroups)}): druhy {string.Join(", ", kinds)} – nejvýše 1 e-mail na případ."));
+                list.Add(new("Avízo, když MMCH případ zařadí nebo přeřadí do jeho skupiny (pokud avízo k případu ještě nedostal)."));
+                list.Add(new("Týdenní souhrn případů ke skartaci jeho skupin."));
+            }
+        }
+        if (email is not null)
+        {
+            list.Add(new("Upozornění „Vaše heslo bylo změněno“ po změně vlastního hesla."));
+            if (outbox.SecurityRecipients().Contains(email, StringComparer.OrdinalIgnoreCase))
+                list.Add(new("Bezpečnostní avíza o změnách účtů (adresa je v NOTIFY_SECURITY_RECIPIENTS)."));
+            if (outbox.RecipientsFor(OffenseKind.Unspecified).Contains(email, StringComparer.OrdinalIgnoreCase))
+                list.Add(new("Adresa je i mezi záložními příjemci avíz (NOTIFY_*) – použijí se jen pro skupinu bez členů."));
+        }
+        return list;
     }
 
     public Task<int> ActiveAdminCountAsync() =>

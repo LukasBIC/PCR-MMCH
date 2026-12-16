@@ -13,8 +13,9 @@ const ONLY = (process.env.NAVODY_ROLE ?? '').trim();
 const ADMIN = { user: process.env.NAVODY_ADMIN_USER, password: process.env.NAVODY_ADMIN_PASSWORD };
 const VIEWPORT = { width: 1440, height: 860 };
 
-/** Nové heslo syntetických účtů – náhodné, nikam se neukládá ani nevypisuje. */
-const newPassword = () => 'Ukazka-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16) + '-A1';
+/** Nové heslo syntetických účtů – náhodné, nikam se neukládá ani nevypisuje. Splňuje pravidla ZoKB
+ *  (12+ znaků, 3 ze 4 skupin) a neobsahuje login ani jméno účtů návodu (ukazka, Ukázkový, Vzorová …). */
+const newPassword = () => 'Tajne-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16) + '-Q7';
 
 // ------------------------------------------------------------------------------------------
 // Obsah návodů: kapitoly → kroky (text + snímek). Plní se během průchodu aplikací.
@@ -199,7 +200,9 @@ async function run(browser, info) {
     step('Přihlaste se', `Zadejte <b>(1)</b> přihlašovací jméno a <b>(2)</b> heslo, které vám předal správce, a zvolte <b>(3) Přihlásit se</b>.
       Po opakovaných neúspěšných pokusech se účet na čas zablokuje. Každé přihlášení se zaznamenává do auditu.`, loginShot);
     step('Při prvním přihlášení změňte dočasné heslo', `Aplikace vás hned po přihlášení vyzve ke změně dočasného hesla: <b>(1)</b> dočasné heslo,
-      <b>(2)</b> nové heslo (aspoň 12 znaků, velké a malé písmeno a číslice) a <b>(3)</b> nové heslo znovu. Potvrďte tlačítkem <b>Změnit heslo</b>.`, changeShot);
+      <b>(2)</b> nové heslo a <b>(3)</b> nové heslo znovu. Heslo musí mít aspoň 12 znaků, aspoň 3 ze 4 skupin (malá, velká písmena,
+      číslice, speciální znaky), nesmí obsahovat váš login ani jméno a nesmí být stejné jako posledních 5 hesel – u formuláře
+      se průběžně odškrtává, co je splněno. Potvrďte tlačítkem <b>Změnit heslo</b>. Heslo později změníte odkazem <b>Změnit heslo</b> pod svým jménem vpravo nahoře.`, changeShot);
     step('Nápověda je dostupná i před přihlášením', `Odkaz <b>Nápověda k přihlášení a časté dotazy</b> pod přihlašovacím formulářem vede na nápovědu:
       zapomenuté heslo, certifikát a import kořenové certifikační autority, formáty a limity videí a kontakt na podporu.`, loginHelpShot);
   }
@@ -259,8 +262,9 @@ async function run(browser, info) {
   await mmchRow.getByRole('link').first().click();
   await admin.waitForLoadState('networkidle');
   admUsers('Karta uživatele', `V kartě uživatele změníte údaje, roli a skupiny (<b>Uložit změny</b>), <b>resetujete heslo</b> (zvýrazněno; uživatel dostane nové dočasné heslo).
-    U účtu zablokovaného po neúspěšných pokusech se zobrazí i tlačítko <b>Odblokovat</b>. Odcházejícího pracovníka účet deaktivujte (účty se nemažou).
-    Změna role nebo skupin uživatele do minuty odhlásí a odejde o ní bezpečnostní avízo.`,
+    U účtu zablokovaného po neúspěšných pokusech se zobrazí i tlačítko <b>Odblokovat</b>. Karta <b>Avíza, která dostává</b> ukazuje, jaké e-maily
+    uživatel dostává (podle role, skupin a e-mailu). Odcházejícího pracovníka deaktivujte, nebo použijte <b>Smazat uživatele</b> (potvrzení napsáním loginu):
+    účet bez vazeb se smaže úplně, účet s vazbami na případy se anonymizuje. Změna role nebo skupin uživatele do minuty odhlásí a odejde o ní bezpečnostní avízo.`,
     await shot(admin, { mark: [admin.getByRole('button', { name: 'Resetovat heslo' })] }));
 
   // --- PČR ---
@@ -429,9 +433,11 @@ async function run(browser, info) {
     jen vypisuje do logu, co by vymazala.`,
     await shot(admin, { area: admin.locator('main') }));
   await admin.goto(`${APP}/Admin/Outbox`);
-  admOps('Fronta avíz', `Stav e-mailových avíz o předání a bezpečnostních avíz. Příjemci se řídí druhem přestupku (dopravní, obecné, společní).
+  admOps('Fronta avíz', `Stav e-mailových avíz o předání a bezpečnostních avíz. Zvýrazněná karta ukazuje <b>příjemce avíz podle skupin</b>:
+    avízo o předání dostane každý aktivní uživatel ${R} s e-mailem ve skupině podle druhu přestupku (nejvýše jeden e-mail na případ).
+    Skupina bez takových uživatelů použije záložní adresy z konfigurace a přehled správy systému na to upozorní.
     Selhané avízo po opravě nastavení odešlete znovu tlačítkem <b>Zkusit znovu</b>.`,
-    await shot(admin, { mark: [admin.locator('.card').filter({ hasText: 'Nastavení avíz' }).first()] }));
+    await shot(admin, { mark: [admin.locator('.card').filter({ hasText: 'Příjemci avíz o předání' }).first()] }));
   await admin.context().close();
 }
 

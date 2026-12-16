@@ -52,15 +52,15 @@ public class SessionLifetimeTests(ClockAppFactory app) : IClassFixture<ClockAppF
     [Fact]
     public async Task Zmena_hesla_limit_neprodlouzi()
     {
-        var user = await app.CreateUserAsync("session.heslo", Roles.Mmch);
+        var user = await app.CreateUserAsync("session.zmena", Roles.Mmch);
         var client = await app.LoggedInAsync(user);
         Assert.Equal(HttpStatusCode.OK, (await KeepActiveAsync(client, 15)).StatusCode); // 5 h
 
         var res = await client.PostFormAsync("/Account/ChangePassword", new()
         {
             ["Input.CurrentPassword"] = AppFactory.TestPassword,
-            ["Input.NewPassword"] = "Nove-Synteticke-Heslo-2026",
-            ["Input.ConfirmPassword"] = "Nove-Synteticke-Heslo-2026",
+            ["Input.NewPassword"] = "Nove-Vzorove-Tajne-2026",
+            ["Input.ConfirmPassword"] = "Nove-Vzorove-Tajne-2026",
         });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 

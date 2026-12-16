@@ -11,7 +11,8 @@ public enum MmchResult { Ok, AlreadyDone, NotFound, Conflict, Invalid }
 /// Úkony MMCH nad přijatým případem: potvrzení převzetí, interní evidence (eSPIS, poznámka), druh přestupku a datum skartace.
 /// Interní evidence je v samostatné tabulce mmch_case_info, údaje PČR se nikdy nemění.
 /// </summary>
-public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time)
+public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time,
+    Mail.OutboxService outbox, Mail.OutboxSignal outboxSignal)
 {
     public const int EspisMaxLength = 100;
     public const int NoteMaxLength = 4000;
@@ -227,8 +228,16 @@ public class MmchCaseService(AppDbContext db, CaseAccessService access, AuditSer
         db.OffenseKindChanges.Add(new OffenseKindChange { CaseId = c.Id, OldKind = old, NewKind = newKind.Value, Reason = reason, ChangedAt = now, ChangedById = uid });
         audit.Add(AuditService.Actions.OffenseKindChanged, caseId: c.Id, target: c.Handover?.Number,
             detail: $"druh {Infrastructure.CaseDisplay.KindLabel(old)} → {Infrastructure.CaseDisplay.KindLabel(newKind.Value)}" + (reason is null ? "" : $"; důvod: {reason}"));
+        // Avízo nové skupině (kdo už avízo k případu má, nedostane další) – ve stejné transakci jako změna druhu.
+        var queued = 0;
+        if (c.Handover is { } h)
+        {
+            var files = await db.Attachments.CountAsync(a => a.CaseId == c.Id && a.Status == AttachmentStatus.Complete, ct);
+            queued = await outbox.EnqueueHandoverNoticesAsync(c.Id, h.Number, h.SubmittedAt, files, newKind.Value, reassigned: true, ct: ct);
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        if (queued > 0) outboxSignal.Notify();
         return (MmchResult.Ok, null);
     }
 

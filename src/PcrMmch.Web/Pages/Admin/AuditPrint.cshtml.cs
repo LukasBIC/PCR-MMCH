@@ -27,6 +27,7 @@ public class AuditPrintModel(AppDbContext db, AuditService audit, IConfiguration
     public AuditFilter Filter => new(Akce, Uzivatel, Objekt, Od, Do, Neuspechy, Skupina, Ucet);
     public List<AuditEvent> Events { get; private set; } = [];
     public Dictionary<Guid, Domain.OffenseKind> Kinds { get; private set; } = [];
+    public HashSet<Guid> DeletedUsers { get; private set; } = [];
     public int Total { get; private set; }
     public int MaxRows { get; private set; }
     public DateTimeOffset PrintedAt { get; private set; }
@@ -39,6 +40,7 @@ public class AuditPrintModel(AppDbContext db, AuditService audit, IConfiguration
         Total = await q.CountAsync(ct);
         Events = await q.OrderByDescending(e => e.Id).Take(MaxRows).ToListAsync(ct);
         Kinds = await AuditCsv.CaseKindsAsync(db, ct);
+        DeletedUsers = await AuditCsv.DeletedUsersAsync(db, ct);
         PrintedAt = time.GetUtcNow();
         var name = User.Identity?.Name ?? "";
         var full = User.FindFirst(AppClaims.FullName)?.Value;

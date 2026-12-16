@@ -41,7 +41,7 @@
                         <tbody>
                         @foreach (var e in Model.RecentAudit)
                         {
-                            <tr><td>@AppTime.Format(e.At)</td><td>@e.UserName</td><td><strong>@AuditDisplay.Label(e.Action)</strong>@(e.Success ? "" : " (neúspěch)")</td><td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)</td></tr>
+                            <tr><td>@AppTime.Format(e.At)</td><td>@AuditDisplay.User(e, Model.DeletedUsers)</td><td><strong>@AuditDisplay.Label(e.Action)</strong>@(e.Success ? "" : " (neúspěch)")</td><td>@AuditDisplay.Target(e.Action, e.Target, e.UserName)</td></tr>
                         }
                         </tbody>
                     </table>
@@ -97,6 +97,16 @@
                 }
             </div>
         </div>
+        @if (Model.NoticeGroups.Any(g => g.UsesFallback))
+        {
+        <div class="card mt-18" id="aviza-skupiny">
+            <div class="section-head"><h3>Avíza o předání – skupina bez příjemců</h3><a class="btn btn-secondary btn-sm" href="/Admin/Outbox">Fronta avíz @Icons.Get("arrow")</a></div>
+            <div class="body-pad">
+                <div class="retention-warning"><strong>Některá skupina @b.RecipientShort nemá žádného aktivního uživatele s e-mailem.</strong>Avíza o předání se posílají uživatelům skupiny; bez nich jdou jen na záložní adresy z konfigurace, nebo nikomu. Doplňte uživatelům skupinu a e-mail v Uživatelích a rolích.</div>
+                <partial name="_NoticeGroups" model="Model.NoticeGroups" />
+            </div>
+        </div>
+        }
         <div class="card mt-18" id="zmeny-uctu">
             <div class="section-head"><h3>Bezpečnostně významné změny účtů</h3><a class="btn btn-secondary btn-sm show-all" id="vse-zmeny-uctu" href="/Admin/Audit?skupina=@PcrMmch.Web.Services.Admin.AuditFilter.SecurityGroup">@ListPreview.ShowAllText @Icons.Get("arrow")</a></div>
             @if (!Model.SecurityRecipientsConfigured)
@@ -113,7 +123,7 @@
                     }
                     @foreach (var e in Model.SecurityChanges)
                     {
-                        <tr><td>@AppTime.Format(e.At)</td><td><strong>@AuditDisplay.Label(e.Action)</strong></td><td>@e.Target</td><td class="wrap">@AuditDisplay.AccountChangeDetail(e.Action, e.Detail, b)</td><td>@AuditDisplay.Actor(e.UserName)</td></tr>
+                        <tr><td>@AppTime.Format(e.At)</td><td><strong>@AuditDisplay.Label(e.Action)</strong></td><td>@e.Target</td><td class="wrap">@AuditDisplay.AccountChangeDetail(e.Action, e.Detail, b)</td><td>@AuditDisplay.User(e, Model.DeletedUsers)</td></tr>
                     }
                     </tbody>
                 </table>

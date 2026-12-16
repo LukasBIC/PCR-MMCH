@@ -95,8 +95,9 @@ docs/PECET.md.
   (1, 2, 4, … minut, nejvýše 60 minut mezi pokusy, nejvýše `Notifications:MaxAttempts` pokusů, výchozí 20),
   potom ji označí jako selhanou (administrace → Fronta avíz, opakování tlačítkem „Zkusit znovu“).
 - Avízo obsahuje jen číslo předání, čas, počet souborů, druh přestupku a odkaz (`APP_PUBLIC_URL`).
-- Příjemci podle druhu přestupku: `NOTIFY_TRAFFIC_RECIPIENTS` (dopravní), `NOTIFY_GENERAL_RECIPIENTS` (obecné a ostatní);
-  prázdné = `NOTIFY_RECIPIENTS`, případ „Neurčeno“ dostanou obě skupiny (viz OPERATIONS.md). Neobsahuje údaje
+- Příjemci (od 0.11.0): aktivní uživatelé MMCH s e-mailem ve skupině podle druhu přestupku, každý vlastní e-mail
+  (viz OPERATIONS.md). `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` / `NOTIFY_RECIPIENTS` jsou jen
+  **záložní** adresy pro skupinu bez členů s e-mailem (přehled administrátora na to upozorní). Neobsahuje údaje
   o přestupci, číslo jednací, název případu ani videozáznamy.
 - `SMTP_MODE`: `None` (nic se neodesílá, zprávy čekají ve frontě), `Pickup` (soubory .eml do `/data/maildrop`,
   pro test), `Smtp` (skutečné odesílání). `SMTP_SECURITY`: `StartTls` (výchozí), `SslOnConnect`, `Auto`, `None`.
@@ -179,7 +180,7 @@ Uživatelské rozhraní záměrně neukazuje technické názvy voleb. Přehled p
 | Text v aplikaci | Konfigurace |
 |---|---|
 | „E-mailová upozornění na změny účtů nejsou nastavena“ (přehled admina, fronta avíz) | `Notifications:SecurityRecipients` (`NOTIFY_SECURITY_RECIPIENTS`) |
-| „Nejsou nastaveni příjemci avíz o předání“ | `Notifications:Recipients` (`NOTIFY_RECIPIENTS`), podle druhu `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` |
+| „Avíza o předání – skupina bez příjemců“, „avíza jdou na záložní adresy“ (přehled admina, fronta avíz) | e-mail a skupina u uživatelů MMCH; záložně `NOTIFY_TRAFFIC_RECIPIENTS` / `NOTIFY_GENERAL_RECIPIENTS` / `NOTIFY_RECIPIENTS` |
 | „Odesílání je vypnuto“, „Způsob doručení: Vypnuto / Poštovní (SMTP) server / Ukládání do souborů“ | `Smtp:Mode` = `None` / `Smtp` / `Pickup` (`SMTP_MODE`) |
 | „Není nastaven poštovní (SMTP) server“ | `Smtp:Host` (`SMTP_HOST`) |
 | Lhůta skartace v letech od odeslání (nápověda, průvodce PČR) | `Shred:DefaultYears` (`SHRED_DEFAULT_YEARS`, výchozí 3, 1–100) |

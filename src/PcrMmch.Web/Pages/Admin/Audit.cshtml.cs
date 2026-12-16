@@ -28,6 +28,7 @@ public class AuditModel(AppDbContext db, AuditService audit, IConfiguration conf
     [BindProperty(SupportsGet = true)] public int Strana { get; set; } = 1;
 
     public IReadOnlyList<AuditEvent> Events { get; private set; } = [];
+    public HashSet<Guid> DeletedUsers { get; private set; } = [];
     public int Matching { get; private set; }
     public int Pages => Math.Max(1, (Matching + PageSize - 1) / PageSize);
     public int MaxRows => MaxExportRows(config);
@@ -42,6 +43,7 @@ public class AuditModel(AppDbContext db, AuditService audit, IConfiguration conf
         Matching = await q.CountAsync();
         Strana = Math.Clamp(Strana, 1, Pages);
         Events = await q.OrderByDescending(e => e.Id).Skip((Strana - 1) * PageSize).Take(PageSize).ToListAsync();
+        DeletedUsers = await AuditCsv.DeletedUsersAsync(db);
     }
 
     /// <summary>
@@ -66,7 +68,8 @@ public class AuditModel(AppDbContext db, AuditService audit, IConfiguration conf
         Response.Headers.CacheControl = "no-store";
         if (total > rows) Response.Headers["X-Export-Truncated"] = $"{rows}/{total}";
         var kinds = await AuditCsv.CaseKindsAsync(db, ct);
-        await AuditCsv.WriteAsync(Response.Body, q.OrderByDescending(e => e.Id).Take(rows).AsAsyncEnumerable(), ct, kinds);
+        var deleted = await AuditCsv.DeletedUsersAsync(db, ct);
+        await AuditCsv.WriteAsync(Response.Body, q.OrderByDescending(e => e.Id).Take(rows).AsAsyncEnumerable(), ct, kinds, deleted);
         return new EmptyResult();
     }
 

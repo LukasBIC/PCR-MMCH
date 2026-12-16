@@ -50,7 +50,11 @@
                 Aplikace je dostupná jen z povolené sítě (@b.NetworkLabel). Pokud prohlížeč hlásí problém s certifikátem, postupujte podle <a href="#certifikat">dotazu o certifikátu</a>.</li>
             <li>Zadejte přihlašovací jméno a heslo, které vám předal správce aplikace, a zvolte <b>Přihlásit se</b>.</li>
             <li>Při prvním přihlášení (a po resetu hesla) máte <b>dočasné heslo</b>. Aplikace vás hned vyzve k jeho změně:
-                zadejte dočasné heslo a dvakrát nové. Nové heslo musí mít aspoň 12 znaků, velké a malé písmeno a číslici.</li>
+                zadejte dočasné heslo a dvakrát nové. Pravidla hesla (podle vyhlášky o kybernetické bezpečnosti) jsou vypsaná u formuláře
+                a během psaní se odškrtávají: aspoň 12 znaků; aspoň 3 ze 4 skupin – malá písmena, velká písmena, číslice, speciální znaky;
+                nesmí obsahovat váš login ani jméno či příjmení; nesmí být stejné jako některé z posledních 5 hesel.</li>
+            <li>Heslo můžete kdykoli změnit odkazem <b>Změnit heslo</b> pod svým jménem vpravo nahoře. Po změně vás aplikace odhlásí
+                na ostatních zařízeních a pošle vám e-mail „Vaše heslo bylo změněno“ – pokud jste heslo neměnili, ihned kontaktujte @supportText.</li>
             <li>Po @s.MaxFailedLogins neúspěšných pokusech se účet na @s.LockoutMinutes minut zablokuje. Odblokovat ho může i správce aplikace.</li>
             <li>Po @s.SessionIdleMinutes minutách nečinnosti a nejpozději po @s.SessionAbsoluteHours hodinách od přihlášení budete odhlášeni.
                 Rozpracovaná data uložená tlačítkem se neztratí. Po skončení práce se odhlaste ikonou vpravo nahoře.</li>
@@ -116,6 +120,8 @@
             <span class="tag amber">Neurčeno</span>. Vidíte jen případy druhu svých skupin (<b>Dopravní přestupky</b>, <b>Obecné a ostatní přestupky</b>);
             případy „Neurčeno“ vidí obě skupiny. Skupiny přiřazuje správce aplikace – bez skupiny nevidíte žádný případ a na přehledu
             se zobrazí upozornění. Odkaz na případ cizího druhu skončí chybou „nenalezeno“.</p>
+        <p>E-mailové <b>avízo o novém předání</b> dostanete, pokud máte v účtu e-mail a skupinu odpovídající druhu případu (případ „Neurčeno“ dostanou
+            obě skupiny) – nejvýše jeden e-mail na případ. Když případ někdo z @b.RecipientShort přeřadí do vaší skupiny, přijde avízo „zařazeno do vaší skupiny“.</p>
         <h4>Přehled a seznam</h4>
         <ol class="help-steps">
             <li><b>Přehled @b.RecipientShort</b> má pod nadpisem vaše skupiny a čtyři dlaždice: nepřevzaté, převzaté, celkem (pod číslem rozpad podle druhu)
@@ -173,7 +179,12 @@
             <li>U uživatelů @b.RecipientShort zaškrtněte <b>skupiny</b> Dopravní přestupky / Obecné a ostatní přestupky (i obě). Bez skupiny uživatel nevidí žádný případ.
                 Změna skupin uživatele do minuty odhlásí.</li>
             <li>Po uložení se jednou zobrazí <b>dočasné heslo</b>. Předejte ho uživateli bezpečnou cestou; při prvním přihlášení si ho musí změnit.</li>
-            <li>V kartě uživatele lze <b>resetovat heslo</b>, <b>odblokovat</b> účet a účet <b>deaktivovat</b> (odcházející pracovník – účty se nemažou).</li>
+            <li>V kartě uživatele lze <b>resetovat heslo</b>, <b>odblokovat</b> účet a účet <b>deaktivovat</b>. Karta <b>Avíza, která dostává</b> ukazuje,
+                jaké e-maily uživatel dostává (avíza o předání podle skupin, souhrn ke skartaci, upozornění na změnu hesla).</li>
+            <li><b>Smazat uživatele</b> (potvrzení napsáním loginu): účet bez vazeb (žádné případy, předání, převzetí ani audit kromě vlastního přihlašování)
+                se smaže úplně; účet s vazbami se <b>anonymizuje</b> – login „smazany-…“, jméno „Smazaný uživatel“, bez e-mailu, hesla a skupin, trvale
+                zablokovaný. V auditu se zobrazí jako „Smazaný uživatel (původně …)“. Sebe ani posledního aktivního administrátora smazat nelze.</li>
+            <li>Hesla nastavená správcem (dočasná) i hesla uživatelů splňují pravidla vyhlášky o kybernetické bezpečnosti (12 znaků, 3 ze 4 skupin, bez loginu a jména, ne posledních 5).</li>
         </ol>
         <p>Založení účtu, reset hesla a změna role nebo skupin jsou <b>bezpečnostně významné změny</b>: odejde o nich avízo bezpečnostním příjemcům
             a zobrazí se na přehledu správy systému.</p>
@@ -183,7 +194,9 @@
             <li><b>Skartační přehled</b>: počty případů po termínu, do @Model.ShredWarnDays dní, pozastavených a nepřevzatých, režim a poslední běh
                 skartační úlohy; pozastavení skartace u případu s důvodem. Výmaz provádí jen denní úloha (bez tlačítka); dokud ji správce serveru
                 nezapne (SHRED_ENABLED), jen vypisuje do logu, co by vymazala. Data zůstávají v zálohách serveru do jejich expirace.</li>
-            <li><b>Fronta avíz</b>: stav e-mailových avíz, příjemci podle druhu přestupku a opakování selhaných zpráv tlačítkem <b>Zkusit znovu</b>.</li>
+            <li><b>Fronta avíz</b>: stav e-mailových avíz, příjemci podle skupin @b.RecipientShort a opakování selhaných zpráv tlačítkem <b>Zkusit znovu</b>.
+                Avíza o předání dostávají aktivní uživatelé @b.RecipientShort s e-mailem ve skupině podle druhu přestupku. Má-li skupina nikoho,
+                použijí se záložní adresy z konfigurace a přehled správy systému na to upozorní.</li>
         </ol>
     </div>
 </section>

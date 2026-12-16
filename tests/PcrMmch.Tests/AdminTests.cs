@@ -237,7 +237,7 @@ public class AdminOutboxTests(AppFactory app) : IClassFixture<AppFactory>
         var html = await admin.GetStringAsync("/Admin/Outbox?stav=selhalo");
         Assert.Contains(mail.Subject, html);
         Assert.Contains("Odesílání je vypnuto", html);
-        Assert.Contains("nenastaveni", html);
+        Assert.Contains("avíza nedostane nikdo", html);
         Assert.DoesNotContain(c.OffenderName, html);
 
         var res = await admin.PostFormAsync($"/Admin/Outbox?handler=Retry&id={mail.Id}", new(), tokenFrom: "/Admin/Outbox");
@@ -252,7 +252,7 @@ public class AdminOutboxRetryTests(MailPickupAppFactory app) : IClassFixture<Mai
     public async Task Selhane_avizo_lze_znovu_zaradit_a_dorucit()
     {
         var c = await app.SubmittedCaseAsync();
-        var mail = await app.Db(db => db.OutboxEmails.AsNoTracking().SingleAsync(m => m.CaseId == c.Id));
+        var mail = await app.Db(db => db.OutboxEmails.AsNoTracking().FirstAsync(m => m.CaseId == c.Id));
         await app.Db(db => db.OutboxEmails.Where(m => m.Id == mail.Id).ExecuteUpdateAsync(x => x
             .SetProperty(m => m.Status, OutboxStatus.Failed).SetProperty(m => m.Attempts, 20).SetProperty(m => m.LastError, "syntetická chyba")));
 

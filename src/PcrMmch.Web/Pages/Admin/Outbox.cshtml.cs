@@ -28,14 +28,13 @@ public class OutboxModel(AppDbContext db, OutboxService outbox, IOptions<SmtpOpt
     public Dictionary<OutboxStatus, int> Counts { get; private set; } = [];
     public string Mode => smtp.Value.Mode;
     public bool DeliveryEnabled => outbox.DeliveryEnabled;
-    public string[] Recipients => outbox.Recipients();
-    public string[] TrafficRecipients => outbox.RecipientsFor(Domain.OffenseKind.Traffic);
-    public string[] GeneralRecipients => outbox.RecipientsFor(Domain.OffenseKind.General);
+    public IReadOnlyList<OutboxService.GroupRecipients> Groups { get; private set; } = [];
     public string? PublicBaseUrl => notifications.Value.PublicBaseUrl;
     public int MaxAttempts => notifications.Value.MaxAttempts;
 
     public async Task OnGetAsync()
     {
+        Groups = [await outbox.GroupRecipientsAsync(MmchGroups.Traffic), await outbox.GroupRecipientsAsync(MmchGroups.General)];
         Counts = await db.OutboxEmails.GroupBy(m => m.Status).Select(g => new { g.Key, C = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.C);
         var q = db.OutboxEmails.AsNoTracking();
         q = Stav switch
