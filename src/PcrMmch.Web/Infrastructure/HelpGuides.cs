@@ -21,6 +21,28 @@ public static class HelpGuides
 
     public static string FileName(string slug) => $"navod-{slug}.pdf";
 
+    /// <summary>
+    /// Název staženého souboru: Navod-&lt;role&gt;-v&lt;verze&gt;.pdf, např. Navod-PCR-v0.11.1.pdf. Zkratky organizací
+    /// z brandingu (jiné město = jiné zkratky) bez diakritiky a jen písmena/číslice; administrátor = „Admin“.
+    /// </summary>
+    public static string DownloadName(string role, BrandingOptions b)
+    {
+        var label = role switch
+        {
+            Roles.Pcr => Ascii(b.SenderShort),
+            Roles.Mmch => Ascii(b.RecipientShort),
+            _ => "",
+        };
+        if (label.Length == 0) label = role == Roles.Admin ? "Admin" : Slugs.GetValueOrDefault(role, "role").ToUpperInvariant();
+        return $"Navod-{label}-v{Ascii(AppVersion.Version, keepDots: true)}.pdf";
+    }
+
+    private static string Ascii(string? s, bool keepDots = false)
+    {
+        var d = (s ?? "").Normalize(System.Text.NormalizationForm.FormD);
+        return new string(d.Where(c => char.IsAsciiLetterOrDigit(c) || (keepDots && (c == '.' || c == '-'))).ToArray());
+    }
+
     public static string Url(string role) => $"/Napoveda/Navod/{Slugs[role]}";
 
     /// <summary>Cesta k návodu role, nebo null, když soubor neexistuje.</summary>
@@ -34,13 +56,13 @@ public static class HelpGuides
     }
 
     public static void MapHelpGuides(this WebApplication app) =>
-        app.MapGet("/Napoveda/Navod/{slug}", (string slug, HttpContext ctx, IOptions<HelpOptions> help) =>
+        app.MapGet("/Napoveda/Navod/{slug}", (string slug, HttpContext ctx, IOptions<HelpOptions> help, IOptions<BrandingOptions> branding) =>
         {
             var role = Slugs.FirstOrDefault(kv => kv.Value == slug).Key;
             // Návod jen pro vlastní roli: cizí nebo neznámá role = 404 (neprozrazuje, co existuje).
             if (role is null || !ctx.User.IsInRole(role) || Find(help.Value, role) is not { } path)
                 return Results.NotFound();
             ctx.Response.Headers.CacheControl = "private, no-cache";
-            return Results.File(path, "application/pdf", FileName(slug), enableRangeProcessing: false);
+            return Results.File(path, "application/pdf", DownloadName(role, branding.Value), enableRangeProcessing: false);
         }).RequireAuthorization();
 }
