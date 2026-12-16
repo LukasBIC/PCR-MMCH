@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<ShredRun> ShredRuns => Set<ShredRun>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
+    public DbSet<PasswordHistory> PasswordHistory => Set<PasswordHistory>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -148,6 +149,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Subject).HasMaxLength(300);
             e.Property(x => x.LastError).HasMaxLength(2000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasIndex(x => new { x.CaseId, x.RecipientUserId });
+        });
+
+        b.Entity<PasswordHistory>(e =>
+        {
+            e.ToTable("password_history");
+            e.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.Id });
         });
 
         ApplySnakeCaseNames(b);

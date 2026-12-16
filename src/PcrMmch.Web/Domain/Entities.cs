@@ -28,6 +28,22 @@ public class AppUser : IdentityUser<Guid>
     public string? Unit { get; set; }
     /// <summary>Služební číslo.</summary>
     public string? ServiceNumber { get; set; }
+
+    /// <summary>
+    /// Čas smazání účtu administrátorem (0.11.0). Účet s vazbami (případy, předání, audit) se nemaže, ale anonymizuje:
+    /// login „smazany-…“, jméno „Smazaný uživatel“, bez e-mailu, hesla a skupin, trvale zablokovaný. Audit si
+    /// původní login drží ve vlastních záznamech a zobrazí „Smazaný uživatel (původně …)“.
+    /// </summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+}
+
+/// <summary>Historie hashů hesel (ZoKB: nové heslo nesmí být shodné s posledními 5). Jen hash, nikdy heslo.</summary>
+public class PasswordHistory
+{
+    public long Id { get; set; }
+    public Guid UserId { get; set; }
+    public string PasswordHash { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public class AppRole : IdentityRole<Guid>
@@ -303,6 +319,8 @@ public enum OutboxKind
     Security = 1,
     /// <summary>Týdenní souhrn případů ke skartaci pro MMCH (bez osobních údajů).</summary>
     ShredDigest = 2,
+    /// <summary>Upozornění přímo uživateli na jeho účet („Vaše heslo bylo změněno“).</summary>
+    UserNotice = 3,
 }
 
 public class OutboxEmail
@@ -319,4 +337,9 @@ public class OutboxEmail
     public DateTimeOffset? SentAt { get; set; }
     public string? LastError { get; set; }
     public Guid? CaseId { get; set; }
+    /// <summary>
+    /// Adresát avíza o předání (uživatel MMCH ze skupiny podle druhu, 0.11.0) – podle něj se pozná, že avízo k případu
+    /// už dostal (max. 1 e-mail na případ). Null = záložní adresy z konfigurace nebo starší avíza.
+    /// </summary>
+    public Guid? RecipientUserId { get; set; }
 }
