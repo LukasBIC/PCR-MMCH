@@ -1,7 +1,11 @@
 # Oddělení produkce od vývoje
 
-**Stav k 15. 12. 2026:** návrh, zatím **neprovedeno**. Produkce dnes běží z vývojového pracovního stromu
-`/opt/pcr-mmch` (Compose projekt `pcr-mmch`, `deploy/.env` tamtéž).
+**Stav k 16. 12. 2026: provedeno.** Produkční kontejnery (Compose projekt `pcr-mmch`) běží z `/opt/pcr-mmch-prod/deploy`
+(ověřeno štítkem `com.docker.compose.project.working_dir`), vývoj z `/opt/pcr-mmch` a `/home/vyvojar/pcr-mmch-dev`.
+Níže je původní návrh a postup přechodu (pro jiné nasazení).
+
+Původní stav k 15. 12. 2026: produkce běžela z vývojového pracovního stromu `/opt/pcr-mmch` (Compose projekt
+`pcr-mmch`, `deploy/.env` tamtéž).
 
 ## Proč
 
