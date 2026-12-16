@@ -273,10 +273,10 @@ async function run(browser, info) {
   await pcr.waitForLoadState('networkidle');
 
   const pcrStart = chapter('pcr', 'Přehled případů', '');
-  pcrStart('Přehled po přihlášení', `Nahoře jsou <b>(1)</b> počty rozpracovaných a odeslaných případů (kliknutím otevřete seznam), pod nimi řada
-    tlačítek – nový případ založíte tlačítkem <b>(2) Nové předání</b> (také v menu vlevo). Pod tlačítky jsou poslední případy s datem skartace.
+  pcrStart('Přehled po přihlášení', `Nahoře jsou <b>(1)</b> počty rozpracovaných a odeslaných případů – kliknutím na dlaždici otevřete
+    seznam s filtrem. Nový případ založíte v menu vlevo položkou <b>(2) Nové předání</b>. Pod dlaždicemi jsou poslední případy s datem skartace.
     Nápovědu otevřete ikonou <b>(3) ?</b> v horní liště.`,
-    await shot(pcr, { mark: [pcr.locator('#pocty'), pcr.locator('#rychle-akce').getByRole('link', { name: 'Nové předání' }), pcr.locator('#napoveda-ikona')] }));
+    await shot(pcr, { mark: [pcr.locator('#pocty'), pcr.locator('nav.nav').getByRole('link', { name: 'Nové předání' }), pcr.locator('#napoveda-ikona')] }));
 
   const s1 = chapter('pcr', 'Krok 1 – Údaje o případu', 'Průvodce má tři kroky. Rozpracovaný případ se ukládá a můžete se k němu vrátit z přehledu.');
   await pcr.goto(`${APP}/Pcr/Cases/New`);
@@ -358,11 +358,11 @@ async function run(browser, info) {
 
   const m1 = chapter('mmch', 'Přehled a seznam případů', `Vidíte jen případy druhu svých skupin (Dopravní přestupky, Obecné přestupky). Případy „Neurčeno“
     (z doby před zavedením druhu) vidí obě skupiny. Skupiny přiřazuje správce aplikace.`);
-  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny. <b>(2)</b> Počty případů podle druhu – kliknutím otevřete seznam s filtrem.
-    <b>(3)</b> Případy k výmazu (po termínu skartace a do 30 dní). Pod čísly je obsazení úložiště a řada tlačítek nejčastějších akcí,
-    pod nimi poslední předané případy. Nápovědu otevřete ikonou <b>(4) ?</b>.
+  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny (pod nadpisem stránky). <b>(2)</b> Počty případů – kliknutím na dlaždici otevřete seznam s filtrem;
+    pod číslem „Celkem“ je rozpad podle druhu. <b>(3)</b> Případy k výmazu (po termínu skartace a do 30 dní) – zvýrazněné, jen pokud nějaké jsou.
+    Pod dlaždicemi jsou poslední předané případy. <b>(4)</b> Obsazení úložiště je v levém panelu nad verzí. Nápovědu otevřete ikonou <b>(5) ?</b>.
     Pokud nemáte žádnou skupinu, uvidíte místo případů upozornění – obraťte se na správce.`,
-    await shot(mmch, { mark: [mmch.locator('#moje-skupiny'), mmch.locator('#pocty-druhu'), mmch.locator('#karta-k-vymazu'), mmch.locator('#napoveda-ikona')] }));
+    await shot(mmch, { mark: [mmch.locator('#podtitulek'), mmch.locator('#pocty'), mmch.locator('#karta-k-vymazu'), mmch.locator('#uloziste'), mmch.locator('#napoveda-ikona')] }));
   await mmch.goto(`${APP}/Mmch/Cases`);
   m1('Přijaté případy', `Hledejte <b>(1)</b> podle ČJ, čísla předání, eSPIS, názvu nebo přestupce a filtrujte <b>(2)</b> podle stavu a druhu přestupku.
     Sloupec <b>Druh</b> ukazuje platný druh případu. Kliknutím na řádek otevřete detail.`,

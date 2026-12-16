@@ -1,4 +1,5 @@
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject PcrMmch.Web.Services.StorageUsageService StorageUsage
 @{
     var b = BrandingOpts.Value;
     var user = User;
@@ -24,6 +25,9 @@
 
     // Nadpis stránky (horní lišta) a drobečková navigace: domovská stránka role → nadřazená položka menu → stránka.
     var pageTitle = ViewData["Title"] as string ?? "";
+    var pageSubtitle = ViewData["Subtitle"] as string;
+    // Obsazení úložiště v levém panelu nad verzí (MMCH – přehrává a stahuje videa).
+    var storageLine = role == Roles.Mmch && !mustChange ? await StorageUsage.GetAsync(Context.RequestAborted) : null;
     var home = nav.FirstOrDefault();
     var parentLabel = ViewData["Parent"] as string;
     var crumbs = new List<NavItem>();
@@ -76,6 +80,7 @@
         <div class="side-bottom">
             <div class="network"><i class="dot"></i> @b.NetworkLabel</div>
             <div>@b.RecipientName</div>
+            <partial name="_StorageLine" model="storageLine" />
             <partial name="_AppFooter" />
         </div>
     </aside>
@@ -95,6 +100,10 @@
                 </nav>
                 }
                 <h1>@pageTitle</h1>
+                @if (!string.IsNullOrWhiteSpace(pageSubtitle))
+                {
+                    <p class="page-sub" id="podtitulek">@pageSubtitle</p>
+                }
             </div>
             <div class="topright">
                 <a class="btn btn-sm btn-icon help-link" id="napoveda-ikona" href="/Napoveda@(role is not null && !mustChange ? "#" + HelpGuides.Slugs[role] : "")" title="Nápověda">@Icons.Get("help")<span class="sr-only">Nápověda</span></a>

@@ -46,7 +46,6 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
     public int ShredOverdue { get; private set; }
     public int ShredNotReceived { get; private set; }
     public int ShredWarnDays => retention.Options.WarnDays;
-    public StorageLine? Storage { get; private set; }
 
     public async Task OnGetAsync()
     {
@@ -100,19 +99,7 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             ShredSoon = await retention.DueOrUpcoming(visible).CountAsync();
             ShredOverdue = await retention.Due(visible).CountAsync();
             ShredNotReceived = await retention.Due(visible).CountAsync(c => !c.RetentionHold && c.Status == CaseStatus.Submitted);
-            // Úložiště: všechna dokončená videa aplikace vůči volnému místu na oddílu (sdílený prostředek).
-            var used = await db.Attachments.Where(a => a.Status == AttachmentStatus.Complete).SumAsync(a => (long?)a.SizeBytes) ?? 0;
-            Storage = new StorageLine(used, freeSpace.AvailableBytes(storage.Value.Root));
             RecentCases = await PcrMmch.Web.Pages.Mmch.Cases.IndexModel.Recent(visible).Take(ListPreview.Count).ToListAsync();
         }
     }
-}
-
-/// <summary>Řádek „Úložiště: X obsazeno · Y volné · Z %“ – podíl videí aplikace na místě, které jim je k dispozici.</summary>
-public record StorageLine(long UsedBytes, long FreeBytes)
-{
-    public const double WarnPercent = 80;
-    public double Percent => UsedBytes + FreeBytes <= 0 ? 0 : 100.0 * UsedBytes / (UsedBytes + FreeBytes);
-    public bool Warning => Percent > WarnPercent;
-    public string PercentText => Percent.ToString(Percent < 10 ? "0.0" : "0", PcrMmch.Web.Infrastructure.AppTime.Culture) + " %";
 }

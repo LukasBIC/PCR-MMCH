@@ -4,6 +4,11 @@
 @{
     var b = BrandingOpts.Value;
     ViewData["Title"] = Navigation.For(Model.Role, b).FirstOrDefault()?.Label ?? "Přehled";
+    // MMCH: skupiny uživatele drobně pod nadpisem v hlavičce.
+    if (Model.Role == Roles.Mmch && Model.MyGroups != MmchGroups.None)
+    {
+        ViewData["Subtitle"] = "Vaše skupiny: " + CaseDisplay.GroupsLabel(Model.MyGroups);
+    }
 }
 @switch (Model.Role)
 {
@@ -117,76 +122,52 @@
         break;
 
     case Roles.Pcr:
-        <div class="page-title">
-            <div>
-                <p class="subtitle">Založení, kontrola a bezpečné odesílání videozáznamů – @b.RecipientName.</p>
+        <div class="dash">
+            <div class="dash-tiles" id="pocty">
+                <a class="dash-tile" href="@Navigation.PcrCases?stav=rozpracovane" id="dlazdice-rozpracovane"><b>@Model.Drafts</b><span>Rozpracované</span></a>
+                <a class="dash-tile" href="@Navigation.PcrCases" id="dlazdice-odeslano"><b>@(Model.Submitted + Model.Received)</b><span>Celkem odesláno</span></a>
+                <a class="dash-tile" href="@Navigation.PcrCases?stav=prevzate" id="dlazdice-prevzate"><b>@Model.Received</b><span>Převzato @b.RecipientShort</span></a>
+                <a class="dash-tile" href="@Navigation.PcrCases?stav=neprevzate" id="dlazdice-neprevzate"><b>@Model.Submitted</b><span>Dosud nepřevzato</span></a>
             </div>
-        </div>
-        <div class="stats-compact" id="pocty">
-            <a class="mini-stat" href="@Navigation.PcrCases?stav=rozpracovane"><b>@Model.Drafts</b><span>Rozpracované</span></a>
-            <a class="mini-stat" href="@Navigation.PcrCases"><b>@(Model.Submitted + Model.Received)</b><span>Celkem odesláno</span></a>
-            <a class="mini-stat" href="@Navigation.PcrCases?stav=prevzate"><b>@Model.Received</b><span>Převzato @b.RecipientShort</span></a>
-            <a class="mini-stat" href="@Navigation.PcrCases?stav=neprevzate"><b>@Model.Submitted</b><span>Dosud nepřevzato</span></a>
-        </div>
-        <div class="action-row" id="rychle-akce">
-            <a class="btn btn-primary" href="@Navigation.PcrNewCase">@Icons.Get("plus") Nové předání</a>
-            <a class="btn btn-secondary" href="@Navigation.PcrCases?stav=rozpracovane">@Icons.Get("file") Rozpracované případy</a>
-            <a class="btn btn-secondary" href="@Navigation.PcrCases">@Icons.Get("history") Historie předání</a>
-        </div>
-        <div class="card" id="posledni-pripady">
-            <div class="section-head">
-                <div><h3>Poslední případy</h3><small>Po odeslání pouze ke čtení · videozáznamy nejsou pro @b.SenderShort dostupné.</small></div>
-                <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.PcrCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+            <div class="card" id="posledni-pripady">
+                <div class="section-head">
+                    <div><h3>Poslední případy</h3><small>Po odeslání pouze ke čtení · videozáznamy nejsou pro @b.SenderShort dostupné.</small></div>
+                    <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.PcrCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+                </div>
+                <partial name="/Pages/Pcr/Cases/_CaseTable.cshtml" model="Model.RecentCases" />
             </div>
-            <partial name="/Pages/Pcr/Cases/_CaseTable.cshtml" model="Model.RecentCases" />
         </div>
         break;
 
     case Roles.Mmch:
-        <div class="page-title">
-            <div>
-                <p class="subtitle">@b.RecipientName · zabezpečená evidence a převzetí videozáznamů.</p>
-            </div>
-        </div>
-        @if (Model.MyGroups == MmchGroups.None)
-        {
-            <div class="alert alert-error" role="alert" id="bez-skupiny"><strong>Nejste zařazen(a) do žádné skupiny @b.RecipientShort.</strong> Bez skupiny „Dopravní přestupky“ nebo „Obecné přestupky“ nevidíte žádné případy. Požádejte administrátora o přiřazení.</div>
-        }
-        else
-        {
-            <p class="form-note" id="moje-skupiny">Vaše skupiny: <b>@CaseDisplay.GroupsLabel(Model.MyGroups)</b> – vidíte případy těchto druhů a dosud nezařazené.</p>
-        }
-        @if (Model.ShredNotReceived > 0)
-        {
-            <div class="alert alert-error" role="alert" id="skartace-neprevzate"><strong>Po termínu skartace, dosud nepřevzato: @Model.ShredNotReceived</strong> – výmaz se neprovede, dokud převzetí nepotvrdíte. <a href="@Navigation.MmchShred">Zobrazit</a></div>
-        }
-        <div class="stats-compact" id="pocty">
-            <a class="mini-stat@(Model.Submitted > 0 ? " mini-stat-attention" : "")" href="@Navigation.MmchCases?stav=neprevzate"><b>@Model.Submitted</b><span>Nepřevzaté</span></a>
-            <a class="mini-stat" href="@Navigation.MmchCases?stav=prevzate"><b>@Model.Received</b><span>Převzaté</span></a>
-            <div class="mini-stat"><b>@Model.Total</b><span>Celkem případů</span>
-                <span class="kind-counts" id="pocty-druhu">
-                    @foreach (var k in new[] { OffenseKind.Traffic, OffenseKind.General, OffenseKind.Unspecified })
+        <div class="dash">
+            @if (Model.MyGroups == MmchGroups.None)
+            {
+                <div class="alert alert-error" role="alert" id="bez-skupiny"><strong>Nejste zařazen(a) do žádné skupiny @b.RecipientShort.</strong> Bez skupiny „Dopravní přestupky“ nebo „Obecné přestupky“ nevidíte žádné případy. Požádejte administrátora o přiřazení.</div>
+            }
+            @if (Model.ShredNotReceived > 0)
+            {
+                <div class="alert alert-error" role="alert" id="skartace-neprevzate"><strong>Po termínu skartace, dosud nepřevzato: @Model.ShredNotReceived</strong> – výmaz se neprovede, dokud převzetí nepotvrdíte. <a href="@Navigation.MmchShred">Zobrazit</a></div>
+            }
+            <div class="dash-tiles" id="pocty">
+                <a class="dash-tile@(Model.Submitted > 0 ? " dash-tile-attention" : "")" href="@Navigation.MmchCases?stav=neprevzate" id="dlazdice-neprevzate"><b>@Model.Submitted</b><span>Nepřevzaté</span></a>
+                <a class="dash-tile" href="@Navigation.MmchCases?stav=prevzate" id="dlazdice-prevzate"><b>@Model.Received</b><span>Převzaté</span></a>
+                <a class="dash-tile" href="@Navigation.MmchCases" id="dlazdice-celkem"><b>@Model.Total</b><span>Celkem případů</span>
+                    <small id="pocty-druhu">@foreach (var (k, i) in new[] { OffenseKind.Traffic, OffenseKind.General, OffenseKind.Unspecified }.Select((k, i) => (k, i))) {@(i > 0 ? " · " : "")<span class="nowrap">@CaseDisplay.KindLabel(k) @Model.ByKind.GetValueOrDefault(k)</span>}</small></a>
+                <a class="dash-tile@(Model.ShredOverdue > 0 ? " dash-tile-alert" : Model.ShredSoon > 0 ? " dash-tile-attention" : "")" href="@Navigation.MmchShred" id="karta-k-vymazu"><b>@Model.ShredSoon</b><span>K výmazu do @Model.ShredWarnDays dní</span>
+                    @if (Model.ShredOverdue > 0)
                     {
-                        if (k != OffenseKind.Unspecified || Model.ByKind.GetValueOrDefault(k) > 0)
-                        {
-                            <a href="@Navigation.MmchCases?druh=@CaseDisplay.KindSlug(k)">@CaseDisplay.KindTag(k, $": {Model.ByKind.GetValueOrDefault(k)}")</a>
-                        }
+                        <small>z toho po termínu @Model.ShredOverdue</small>
                     }
-                </span></div>
-            <a class="mini-stat@(Model.ShredOverdue > 0 ? " mini-stat-alert" : "")" href="@Navigation.MmchShred" id="karta-k-vymazu"><b>@Model.ShredSoon</b><span>K výmazu do @Model.ShredWarnDays dní@(Model.ShredOverdue > 0 ? $" · po termínu {Model.ShredOverdue}" : "")</span></a>
-        </div>
-        <partial name="_StorageLine" model="Model.Storage" />
-        <div class="action-row" id="rychle-akce">
-            <a class="btn btn-primary" href="@Navigation.MmchCases?stav=neprevzate">@Icons.Get("mail") Nepřevzaté případy</a>
-            <a class="btn btn-secondary" href="@Navigation.MmchCases">@Icons.Get("folder") Všechny přijaté případy</a>
-            <a class="btn btn-secondary" href="@Navigation.MmchShred">@Icons.Get("archive") K výmazu</a>
-        </div>
-        <div class="card" id="posledni-pripady">
-            <div class="section-head">
-                <div><h3>Poslední předané případy</h3><small>Seřazeno od posledního předání</small></div>
-                <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.MmchCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+                </a>
             </div>
-            <partial name="/Pages/Mmch/Cases/_MmchCaseTable.cshtml" model="Model.RecentCases" />
+            <div class="card" id="posledni-pripady">
+                <div class="section-head">
+                    <div><h3>Poslední předané případy</h3><small>Seřazeno od posledního předání</small></div>
+                    <a class="btn btn-secondary btn-sm show-all" id="vse-pripady" href="@Navigation.MmchCases">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
+                </div>
+                <partial name="/Pages/Mmch/Cases/_MmchCaseTable.cshtml" model="Model.RecentCases" />
+            </div>
         </div>
         break;
 
