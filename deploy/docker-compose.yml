@@ -59,6 +59,8 @@ services:
       Security__TrustedProxyNetworks__0: ${DOCKER_GATEWAY:-172.30.80.1}/32
       Security__RequireHttpsCookies: ${APP_REQUIRE_HTTPS_COOKIES:-true}
       Branding__EnvironmentLabel: ${APP_ENVIRONMENT_LABEL:-}
+      # Text vedle verze v patičce; prázdné = výchozí „OIT MMCH©2026“.
+      Branding__Copyright: ${APP_COPYRIGHT:-OIT MMCH©2026}
       # Logo/znak v hlavičce postranního panelu: cesta uvnitř kontejneru (soubor v DATA_DIR/branding/). Prázdné = ikona aplikace.
       Branding__LogoPath: ${APP_LOGO_PATH:-}
       # Logo do PDF (PNG/JPEG); prázdné = APP_LOGO_PATH, je-li PNG/JPEG.

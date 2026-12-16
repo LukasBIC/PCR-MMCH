@@ -131,8 +131,8 @@ docs/PECET.md.
   v zápatí PDF protokolu a v `GET /health/live` (`{"status","version","revision","display"}`).
 - Vydání: při sloučení do `main` se zvýší `Version` v csproj (samostatný commit) a na sloučený commit v `main`
   se vytvoří anotovaný tag `vX.Y.Z`. Tagy se nepřepisují.
-- Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „© OIT MMCH 2026“), pro jiné město
-  např. proměnnou prostředí `Branding__Copyright`.
+- Text vedle verze je v konfiguraci `Branding:Copyright` (výchozí „OIT MMCH©2026“), v nasazení proměnná `APP_COPYRIGHT`
+  v `deploy/.env` (compose ji předá jako `Branding__Copyright`; prázdná = výchozí text).
 
 ## Nápověda a PDF návody
 
