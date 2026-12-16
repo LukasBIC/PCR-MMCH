@@ -45,7 +45,7 @@ public class OperationsCliTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains($"PROBLÉM missing: attachment:{attB.Id}", bad.Out);
         Assert.Contains("PROBLÉM orphan: files/podvrzeny-soubor", bad.Out);
         Assert.DoesNotContain("kamera_", bad.Out); // bez původních názvů souborů
-        Assert.DoesNotContain(a.OffenderInfo, bad.Out);
+        Assert.DoesNotContain(a.OffenderName, bad.Out);
 
         // Rychlá kontrola změnu obsahu nepozná, chybějící soubor ano.
         var quick = await RunAsync("verify-storage", "--quick");
@@ -64,7 +64,7 @@ public class OperationsCliTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains("Dry-run", r.Out);
         var number = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.Number).SingleAsync());
         Assert.Contains(number, r.Out);
-        Assert.DoesNotContain(c.OffenderInfo, r.Out);
+        Assert.DoesNotContain(c.OffenderName, r.Out);
         Assert.NotNull(await app.GetCaseAsync(c.Id));
     }
 }

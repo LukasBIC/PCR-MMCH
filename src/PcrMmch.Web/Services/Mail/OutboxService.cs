@@ -206,7 +206,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
 
                 {string.Join(Environment.NewLine, lines)}
 
-                Po termínu systém případ automaticky vymaže (videa, protokol, potvrzení i evidenci). Výmaz zablokuje
+                Po termínu systém případ automaticky vymaže (videa, protokol i evidenci). Výmaz zablokuje
                 pozastavení skartace (požádejte administrátora) nebo dosud nepotvrzené převzetí.
 
                 Přehled: {link}

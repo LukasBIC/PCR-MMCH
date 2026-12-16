@@ -7,7 +7,7 @@ namespace PcrMmch.Web.Pages.Pcr.Cases;
 /// <summary>Údaje případu z kroku 1 průvodce (založení i úprava).</summary>
 public class CaseInput : IValidatableObject
 {
-    /// <summary>Druh přestupku – povinná volba bez výchozí hodnoty (Dopravní / Obecný).</summary>
+    /// <summary>Druh přestupku – povinná volba bez výchozí hodnoty (Dopravní / Obecný a ostatní).</summary>
     [Required(ErrorMessage = "Zvolte druh přestupku.")]
     [Display(Name = "Druh přestupku")]
     public OffenseKind? OffenseKind { get; set; }
@@ -23,19 +23,23 @@ public class CaseInput : IValidatableObject
     [Display(Name = "Číslo jednací (ČJ)")]
     public string CaseNumber { get; set; } = "";
 
-    [Required(ErrorMessage = "Zadejte rok skartace.")]
-    [Display(Name = "Rok skartace")]
-    public int? ShredYear { get; set; }
-
     [Required(ErrorMessage = "Zadejte název případu.")]
     [StringLength(CaseRules.TitleMax, ErrorMessage = "Název může mít nejvýše {1} znaků.")]
     [Display(Name = "Název případu")]
     public string Title { get; set; } = "";
 
-    [Required(ErrorMessage = "Zadejte identifikaci přestupce.")]
-    [StringLength(CaseRules.OffenderMax, ErrorMessage = "Údaje o přestupci mohou mít nejvýše {1} znaků.")]
-    [Display(Name = "Přestupce")]
-    public string OffenderInfo { get; set; } = "";
+    [Required(ErrorMessage = "Zadejte příjmení přestupce.")]
+    [StringLength(CaseRules.OffenderSurnameMax, ErrorMessage = "Příjmení může mít nejvýše {1} znaků.")]
+    [Display(Name = "Příjmení")]
+    public string OffenderSurname { get; set; } = "";
+
+    [StringLength(CaseRules.OffenderGivenNameMax, ErrorMessage = "Jméno může mít nejvýše {1} znaků.")]
+    [Display(Name = "Jméno")]
+    public string? OffenderGivenName { get; set; }
+
+    [DataType(DataType.Date)]
+    [Display(Name = "Datum narození")]
+    public DateOnly? OffenderBirthDate { get; set; }
 
     [StringLength(CaseRules.DescriptionMax, ErrorMessage = "Popis může mít nejvýše {1} znaků.")]
     [Display(Name = "Popis případu")]
@@ -48,9 +52,10 @@ public class CaseInput : IValidatableObject
     {
         CaseNumber = c.CaseNumber,
         OffenseKind = c.OffenseKind == Domain.OffenseKind.Unspecified ? null : c.OffenseKind,
-        ShredYear = c.ShredYear,
         Title = c.Title,
-        OffenderInfo = c.OffenderInfo,
+        OffenderSurname = c.OffenderSurname,
+        OffenderGivenName = c.OffenderGivenName,
+        OffenderBirthDate = c.OffenderBirthDate,
         Description = c.Description,
         Version = version,
     };
@@ -69,17 +74,18 @@ public class CaseInput : IValidatableObject
         }
         Set(nameof(Case.CaseNumber), c.CaseNumber, CaseNumber.Trim(), v => c.CaseNumber = v!);
         Set(nameof(Case.Title), c.Title, Title.Trim(), v => c.Title = v!);
-        Set(nameof(Case.OffenderInfo), c.OffenderInfo, OffenderInfo.Trim(), v => c.OffenderInfo = v!);
+        Set(nameof(Case.OffenderSurname), c.OffenderSurname, OffenderSurname.Trim(), v => c.OffenderSurname = v!);
+        Set(nameof(Case.OffenderGivenName), c.OffenderGivenName, string.IsNullOrWhiteSpace(OffenderGivenName) ? null : OffenderGivenName.Trim(), v => c.OffenderGivenName = v);
+        if (c.OffenderBirthDate != OffenderBirthDate)
+        {
+            c.OffenderBirthDate = OffenderBirthDate;
+            changed.Add(nameof(Case.OffenderBirthDate));
+        }
         Set(nameof(Case.Description), c.Description, string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(), v => c.Description = v);
         if (OffenseKind is { } kind && c.OffenseKind != kind)
         {
             c.OffenseKind = kind;
             changed.Add(nameof(Case.OffenseKind));
-        }
-        if (c.ShredYear != ShredYear)
-        {
-            c.ShredYear = ShredYear!.Value;
-            changed.Add(nameof(Case.ShredYear));
         }
         return changed;
     }

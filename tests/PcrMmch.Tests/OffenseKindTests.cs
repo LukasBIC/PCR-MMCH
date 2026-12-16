@@ -90,7 +90,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
                 {
                     ("Receive", new()),
                     ("Info", new() { ["EspisNumber"] = "CIZI", ["InfoVersion"] = "0" }),
-                    ("ShredYear", new() { ["NewShredYear"] = (DateTime.UtcNow.Year + 20).ToString(), ["ShredYearReason"] = "x", ["InfoVersion"] = "0" }),
+                    ("ShredDate", new() { ["NewShredDate"] = DateTime.UtcNow.AddYears(20).ToString("yyyy-MM-dd"), ["InfoVersion"] = "0" }),
                     ("OffenseKind", new() { ["NewOffenseKind"] = "General", ["OffenseKindReason"] = "x", ["InfoVersion"] = "0" }),
                 };
                 foreach (var (handler, form) in posts)
@@ -127,7 +127,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.DoesNotContain(t.Case.CaseNumber, unspecified);
         var general = await mmch.GetStringAsync("/Mmch/Cases?druh=obecny");
         Assert.Contains(g.Case.CaseNumber, general);
-        Assert.Contains("Obecný", general);
+        Assert.Contains("Obecný a ostatní", general);
         Assert.Contains("<th>Druh</th>", general);
         Assert.Contains("Dopravní", await mmch.GetStringAsync($"/Mmch/Cases/{t.Case.Id}"));
     }
@@ -154,8 +154,8 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(OffenseKind.General, saved.EffectiveOffenseKind);
         var ch = Assert.Single(saved.OffenseKindChanges);
         Assert.Equal((OffenseKind.Unspecified, OffenseKind.General, trafficUser.Id), (ch.OldKind, ch.NewKind, ch.ChangedById));
-        Assert.Contains(await app.AuditForCaseAsync(c.Id), a => a.Action == AuditService.Actions.OffenseKindChanged && a.Detail!.Contains("Neurčeno → Obecný"));
-        Assert.Contains("Druh přestupku: Neurčeno → Obecný", await general.GetStringAsync($"{detail}?tab=historie"));
+        Assert.Contains(await app.AuditForCaseAsync(c.Id), a => a.Action == AuditService.Actions.OffenseKindChanged && a.Detail!.Contains("Neurčeno → Obecný a ostatní"));
+        Assert.Contains("Druh přestupku: Neurčeno → Obecný a ostatní", await general.GetStringAsync($"{detail}?tab=historie"));
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         Assert.Equal(OffenseKind.Traffic, HandoverSnapshot.FromJson(h.SnapshotJson).Case.OffenseKind); // snímek PČR beze změny
         Assert.Contains(await app.AuditForCaseAsync(c.Id),
-            a => a.Action == AuditService.Actions.OffenseKindChanged && a.Target == number && a.Detail == "druh Dopravní → Obecný; důvod: Jde o rušení nočního klidu");
+            a => a.Action == AuditService.Actions.OffenseKindChanged && a.Target == number && a.Detail == "druh Dopravní → Obecný a ostatní; důvod: Jde o rušení nočního klidu");
         // Historie: jeden záznam (aplikační role ji nesmí měnit ani mazat – DatabaseRoleTests).
         Assert.Equal(1, await app.Db(db => db.OffenseKindChanges.CountAsync(x => x.CaseId == c.Id)));
     }
@@ -208,8 +208,8 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
 
         var fields = new Dictionary<string, string>
         {
-            ["Input.CaseNumber"] = "KRPU-DRUH/TČ-2026", ["Input.ShredYear"] = (DateTime.UtcNow.Year + 5).ToString(),
-            ["Input.Title"] = "Syntetický", ["Input.OffenderInfo"] = "Modelová osoba",
+            ["Input.CaseNumber"] = "KRPU-DRUH/TČ-2026",
+            ["Input.Title"] = "Syntetický", ["Input.OffenderSurname"] = "Modelová",
         };
         var missing = await client.PostFormAsync("/Pcr/Cases/New", new(fields));
         Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
@@ -222,17 +222,17 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         var c = await app.Db(db => db.Cases.AsNoTracking().SingleAsync(x => x.CaseNumber == "KRPU-DRUH/TČ-2026"));
         Assert.Equal(OffenseKind.General, c.OffenseKind);
         Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "kamera.mp4", FakeVideo.Mp4(150_000))).StatusCode);
-        Assert.Contains("Obecný", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review"));
+        Assert.Contains("Obecný a ostatní", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review"));
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
 
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
-        Assert.Equal(2, snap.Schema);
+        Assert.Equal(3, snap.Schema);
         Assert.Equal(OffenseKind.General, snap.Case.OffenseKind);
         Assert.Contains("\"offenseKind\": \"General\"", h.SnapshotJson);   // jako text (jsonb formátuje s mezerou)
         using (var doc = UglyToad.PdfPig.PdfDocument.Open(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey))))
-            Assert.Contains("Druh přestupkuObecný", string.Concat(doc.GetPages().Select(p => p.Text)));
-        Assert.Contains("Obecný", await client.GetStringAsync($"/Pcr/Cases/{c.Id}"));
+            Assert.Contains(Pdf.Flat("Druh přestupkuObecný a ostatní"), Pdf.Flat(string.Concat(doc.GetPages().Select(p => p.Text))));
+        Assert.Contains("Obecný a ostatní", await client.GetStringAsync($"/Pcr/Cases/{c.Id}"));
 
         // Po odeslání PČR druh nezmění (úprava zamčeného případu se nepovolí).
         await client.PostFormAsync($"/Pcr/Cases/{c.Id}/Edit", new(fields) { ["Input.OffenseKind"] = "Traffic", ["Input.Version"] = "0" }, tokenFrom: "/");
@@ -289,7 +289,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         var (_, admin) = await app.AdminAsync();
         var csv = await admin.GetStringAsync($"/Admin/Audit?handler=Csv&objekt={c.Id}");
         Assert.Contains("\"Druh přestupku\"", csv);
-        Assert.Contains($"\"{c.Id}\";\"Obecný\"", csv);
+        Assert.Contains($"\"{c.Id}\";\"Obecný a ostatní\"", csv);
     }
 }
 

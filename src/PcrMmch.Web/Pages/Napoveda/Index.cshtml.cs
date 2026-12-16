@@ -20,6 +20,9 @@ public class IndexModel(
     public SecurityOptions Security => security.Value;
     public AccessOptions Access => access.Value;
     public int ShredWarnDays => shred.Value.WarnDays;
+    public int ShredDefaultYears => shred.Value.DefaultYears;
+    /// <summary>Výchozí lhůta skartace slovy: „1 rok“, „3 roky“, „5 let“.</summary>
+    public string ShredYearsText => Infrastructure.CaseDisplay.Years(shred.Value.DefaultYears);
     public string? PublicUrl => string.IsNullOrWhiteSpace(notifications.Value.PublicBaseUrl) ? null : notifications.Value.PublicBaseUrl.TrimEnd('/');
 
     /// <summary>Role přihlášeného uživatele (null = nepřihlášený nebo s dočasným heslem – vidí jen obecnou část).</summary>

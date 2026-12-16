@@ -185,12 +185,15 @@ public class SmtpOptions
 }
 
 /// <summary>
-/// Skartace (od 0.9.1): datum skartace = den a měsíc odeslání v roce skartace. Výmaz provádí jen denní úloha
-/// (žádné tlačítko). Bez <see cref="Enabled"/> běží úloha v režimu dry-run (jen výpis do logu).
+/// Skartace (od 0.10.0): datum skartace = datum odeslání na MMCH + <see cref="DefaultYears"/> let (MMCH ho může změnit).
+/// Výmaz provádí jen denní úloha (žádné tlačítko). Bez <see cref="Enabled"/> běží úloha v režimu dry-run (jen výpis do logu).
 /// </summary>
 public class ShredOptions
 {
     public const string Section = "Shred";
+    public const int MaxDefaultYears = 100;
+    /// <summary>Výchozí lhůta skartace v letech od odeslání (SHRED_DEFAULT_YEARS, 1–100, výchozí 3).</summary>
+    public int DefaultYears { get; set; } = 3;
     /// <summary>Skutečný výmaz (SHRED_ENABLED). Výchozí false = dry-run do logu.</summary>
     public bool Enabled { get; set; }
     /// <summary>Místní čas denního běhu (HH:mm).</summary>

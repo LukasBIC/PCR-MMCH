@@ -69,9 +69,12 @@
             @(Model.Access.PcrVisibilityIsOrganization ? $"Vidíte rozpracované případy všech uživatelů {b.SenderShort}." : "Vidíte jen případy, které jste sami založili.")</p>
         <h4>Krok 1 – Údaje o případu</h4>
         <ol class="help-steps">
-            <li>Zvolte <b>Druh přestupku</b>: <b>Dopravní</b>, nebo <b>Obecný</b>. Volba je povinná a nic není předvybráno.
+            <li>Zvolte <b>Druh přestupku</b>: <b>Dopravní</b>, nebo <b>@CaseDisplay.GeneralLabel</b>. Volba je povinná a nic není předvybráno.
                 Podle druhu případ uvidí příslušná skupina pracovníků @b.RecipientShort. Po odeslání druh nezměníte.</li>
-            <li>Vyplňte číslo jednací (ČJ), rok skartace, název případu a údaje o přestupci. Popis je volitelný.</li>
+            <li>Vyplňte číslo jednací (ČJ), název případu a přestupce: <b>Příjmení</b> (povinné), <b>Jméno</b> a <b>Datum narození</b> (volitelné).
+                Přestupce se všude zobrazuje jako „PŘÍJMENÍ Jméno“. Popis je volitelný.</li>
+            <li><b>Datum skartace</b> nezadáváte – určí se automaticky při odeslání: datum odeslání + @Model.ShredYearsText
+                (29. 2. → 28. 2.). Průvodce ukazuje, jaké datum by vyšlo při odeslání dnes.</li>
             <li>Zvolte <b>Uložit a pokračovat na videozáznamy</b>.</li>
         </ol>
         <h4>Krok 2 – Videozáznamy</h4>
@@ -109,8 +112,8 @@
     <div class="section-head"><h3>Práce s přijatými případy (@b.RecipientShort)</h3></div>
     <div class="body-pad">
         <h4>Skupiny a druh přestupku</h4>
-        <p>Každý případ má druh přestupku: <span class="tag blue">Dopravní</span> <span class="tag green">Obecný</span>, u starších případů
-            <span class="tag amber">Neurčeno</span>. Vidíte jen případy druhu svých skupin (<b>Dopravní přestupky</b>, <b>Obecné přestupky</b>);
+        <p>Každý případ má druh přestupku: <span class="tag blue">Dopravní</span> <span class="tag green">@CaseDisplay.GeneralLabel</span>, u starších případů
+            <span class="tag amber">Neurčeno</span>. Vidíte jen případy druhu svých skupin (<b>Dopravní přestupky</b>, <b>Obecné a ostatní přestupky</b>);
             případy „Neurčeno“ vidí obě skupiny. Skupiny přiřazuje správce aplikace – bez skupiny nevidíte žádný případ a na přehledu
             se zobrazí upozornění. Odkaz na případ cizího druhu skončí chybou „nenalezeno“.</p>
         <h4>Přehled a seznam</h4>
@@ -126,14 +129,15 @@
             <li>V detailu jsou údaje od @b.SenderShort, druh přestupku a odkazy na <b>Předávací protokol PDF</b>.</li>
             <li>Na záložce <b>Videozáznamy</b> video přehrajete (MP4, MOV) nebo stáhnete. Kontrolní součet SHA-256 v protokolu ověří,
                 že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
-            <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Vznikne <b>Potvrzení o převzetí (PDF)</b>
-                s časem, jménem přebírajícího a kontrolními součty; najdete ho v detailu případu.</li>
+            <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
+                historie a auditu; samostatné PDF potvrzení se nevytváří. Potvrzení vytvořená ve starších verzích najdete ke stažení na záložce <b>Historie</b>.</li>
         </ol>
         <h4>Interní evidence @b.RecipientShort</h4>
         <ol class="help-steps">
             <li>Číslo <b>eSPIS</b> a <b>poznámka</b> jsou jen pro @b.RecipientShort; @b.SenderShort je nevidí. Uložíte je tlačítkem <b>Uložit interní údaje</b>.</li>
-            <li><b>Rok skartace</b> lze změnit s povinným důvodem; údaj @b.SenderShort v protokolu zůstává a změna se zapíše do historie.</li>
-            <li><b>Druh přestupku</b>: případ „Neurčeno“ může zařadit kdokoli z @b.RecipientShort. Opravit dopravní ↔ obecný smí jen člen skupiny,
+            <li><b>Datum skartace</b> změníte výběrem nového data v kalendáři (nejdříve zítra). Datum v protokolu zůstává, @b.SenderShort změnu nevidí;
+                kdo a kdy datum změnil (staré → nové datum) se zapíše do historie a auditu.</li>
+            <li><b>Druh přestupku</b>: případ „Neurčeno“ může zařadit kdokoli z @b.RecipientShort. Opravit dopravní ↔ obecný a ostatní smí jen člen skupiny,
                 kam případ právě patří, s povinným důvodem. Případ tím přejde do druhé skupiny – pokud v ní nejste, přestanete ho vidět.
                 Údaj @b.SenderShort v protokolu zůstává, změna je v historii případu.</li>
         </ol>
@@ -142,10 +146,10 @@
             původní videozáznamy. Každý přístup (zobrazení, přehrání, stažení) je auditován.</div>
         <h4 id="skartace">Skartace</h4>
         <ol class="help-steps">
-            <li><b>Datum skartace</b> je den a měsíc odeslání na @b.RecipientShort v roce skartace (odesláno 15. 12. 2026, rok 2030 → 15. 12. 2030;
-                29. 2. v nepřestupném roce → 28. 2.). Vidíte ho v seznamech, v detailu i v protokolu. Po změně roku skartace se přepočítá.</li>
+            <li><b>Datum skartace</b> se určí při odeslání: datum odeslání na @b.RecipientShort + @Model.ShredYearsText (odesláno 15. 12. 2026 → 15. 12. @(2026 + Model.ShredDefaultYears);
+                29. 2. → 28. 2., pokud cílový rok není přestupný). Vidíte ho v seznamech, v detailu i v protokolu; v interní evidenci ho můžete změnit.</li>
             <li>Stránka <b>K výmazu</b> ukazuje případy vašich skupin po termínu a s termínem do @Model.ShredWarnDays dní. Souhrn chodí jednou týdně e-mailem.</li>
-            <li>Po termínu případ <b>automaticky vymaže systém</b> (denní úloha) – videa, protokol, potvrzení, snímek, interní evidenci, historii
+            <li>Po termínu případ <b>automaticky vymaže systém</b> (denní úloha) – videa, protokol, případná starší potvrzení, snímek, interní evidenci, historii
                 i samotný záznam. Žádný uživatel nemá tlačítko pro výmaz. Zůstane jen auditní záznam „Skartace provedena“ bez osobních údajů.</li>
             <li>Výmaz se <b>neprovede</b>, dokud @b.RecipientShort případ nepřevzalo (upozornění na přehledu), nebo když je skartace <b>pozastavená</b>
                 (např. probíhající řízení – požádejte administrátora).</li>
@@ -166,7 +170,7 @@
         <ol class="help-steps">
             <li><b>Uživatelé a role → Nový uživatel</b>: přihlašovací jméno, celé jméno, e-mail a role (@b.SenderShort, @b.RecipientShort, administrátor).</li>
             <li>U uživatelů @b.SenderShort vyplňte <b>profil předávajícího</b> (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu.</li>
-            <li>U uživatelů @b.RecipientShort zaškrtněte <b>skupiny</b> Dopravní přestupky / Obecné přestupky (i obě). Bez skupiny uživatel nevidí žádný případ.
+            <li>U uživatelů @b.RecipientShort zaškrtněte <b>skupiny</b> Dopravní přestupky / Obecné a ostatní přestupky (i obě). Bez skupiny uživatel nevidí žádný případ.
                 Změna skupin uživatele do minuty odhlásí.</li>
             <li>Po uložení se jednou zobrazí <b>dočasné heslo</b>. Předejte ho uživateli bezpečnou cestou; při prvním přihlášení si ho musí změnit.</li>
             <li>V kartě uživatele lze <b>resetovat heslo</b>, <b>odblokovat</b> účet a účet <b>deaktivovat</b> (odcházející pracovník – účty se nemažou).</li>
@@ -204,7 +208,7 @@
             <li>Zavřete a znovu otevřete prohlížeč. Varování o certifikátu nikdy neobcházejte tlačítkem „Pokračovat“ – mohli byste se připojit k podvržené stránce.</li>
         </ol>
         <h4 id="overeni-pecete">Jak ověřit elektronickou pečeť na protokolu (Adobe Acrobat Reader)?</h4>
-        <p>Předávací protokol a potvrzení o převzetí jsou opatřeny <b>elektronickou pečetí</b> (PAdES). Pečeť potvrzuje, kdo dokument vydal,
+        <p>Předávací protokol je opatřen <b>elektronickou pečetí</b> (PAdES). Pečeť potvrzuje, kdo dokument vydal,
             a že se od zapečetění nezměnil – ani jeden bajt.</p>
         <ol class="help-steps">
             <li>Stáhněte PDF z aplikace a otevřete ho v <b>Adobe Acrobat Reader</b> (náhled PDF v prohlížeči pečeť neověřuje).</li>

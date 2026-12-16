@@ -76,7 +76,7 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
 
     [Theory]
     [InlineData(Roles.Pcr, "pcr", "Profil předávajícího", "Údaje o záznamu")]
-    [InlineData(Roles.Mmch, "mmch", "Potvrzení o převzetí (PDF)", "Dopravní přestupky")]
+    [InlineData(Roles.Mmch, "mmch", "Potvrdit převzetí", "Obecné a ostatní přestupky")]
     [InlineData(Roles.Admin, "admin", "nemá přístup k obsahu případů", "Fronta avíz")]
     public async Task Prihlaseny_vidi_jen_cast_sve_role_ikonu_a_navod(string role, string slug, string text1, string text2)
     {

@@ -11,13 +11,14 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
     private static string Unique(string prefix) => $"{prefix}.{Guid.NewGuid():N}"[..20];
     private Task<AppUser> NewPcrAsync() => app.CreateUserAsync(Unique("pcr"), Roles.Pcr);
 
-    private static Dictionary<string, string> ValidForm(int? year = null) => new()
+    private static Dictionary<string, string> ValidForm(string? birthDate = null) => new()
     {
         ["Input.CaseNumber"] = "  KRPU-123456/TČ-2026  ",
         ["Input.OffenseKind"] = "Traffic",
-        ["Input.ShredYear"] = (year ?? DateTime.UtcNow.Year + 5).ToString(),
         ["Input.Title"] = "Nedovolené stání vozidla",
-        ["Input.OffenderInfo"] = "Modelová osoba A",
+        ["Input.OffenderSurname"] = "  Modelová ",
+        ["Input.OffenderGivenName"] = "Osoba",
+        ["Input.OffenderBirthDate"] = birthDate ?? "1990-02-03",
         ["Input.Description"] = "Syntetický popis.",
     };
 
@@ -40,11 +41,16 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(CaseStatus.Draft, c.Status);
         Assert.Equal("KRPU-123456/TČ-2026", c.CaseNumber); // oříznuto
         Assert.Equal(user.Id, c.CreatedById);
+        Assert.Equal(("Modelová", "Osoba", new DateOnly(1990, 2, 3)), (c.OffenderSurname, c.OffenderGivenName, c.OffenderBirthDate));
+        Assert.Equal("MODELOVÁ Osoba", c.OffenderName);
+        // Datum skartace se u rozpracovaného případu neurčuje (vznikne při odeslání).
+        Assert.Null(c.ShredDate);
+        Assert.Null(c.ShredYear);
 
         var ev = Assert.Single(await app.AuditForCaseAsync(id));
         Assert.Equal(AuditService.Actions.CaseCreated, ev.Action);
         Assert.Equal("KRPU-123456/TČ-2026", ev.Target);
-        Assert.DoesNotContain("Modelová osoba", (ev.Detail ?? "") + ev.Target);
+        Assert.DoesNotContain("Modelová", (ev.Detail ?? "") + ev.Target);
     }
 
     [Fact]
@@ -55,18 +61,16 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
 
         var res = await client.PostFormAsync("/Pcr/Cases/New", new()
         {
-            ["Input.CaseNumber"] = "", ["Input.ShredYear"] = (DateTime.UtcNow.Year - 1).ToString(),
-            ["Input.Title"] = "", ["Input.OffenderInfo"] = "",
+            ["Input.CaseNumber"] = "", ["Input.Title"] = "", ["Input.OffenderSurname"] = "", ["Input.OffenderGivenName"] = "Jméno bez příjmení",
         });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var html = await res.Content.ReadAsStringAsync();
         Assert.Contains("Zadejte číslo jednací.", html);
         Assert.Contains("Zadejte název případu.", html);
-        Assert.Contains("Zadejte identifikaci přestupce.", html);
-        Assert.Contains("nesmí být v minulosti", html);
+        Assert.Contains("Zadejte příjmení přestupce.", html);
 
-        var far = await client.PostFormAsync("/Pcr/Cases/New", ValidForm(DateTime.UtcNow.Year + 500));
-        Assert.Contains("nejpozději", await far.Content.ReadAsStringAsync());
+        var future = await client.PostFormAsync("/Pcr/Cases/New", ValidForm(DateTime.UtcNow.AddYears(1).ToString("yyyy-MM-dd")));
+        Assert.Contains("Datum narození nesmí být v budoucnosti.", await future.Content.ReadAsStringAsync());
 
         var list = await client.GetStringAsync("/Pcr/Cases");
         Assert.Contains("celkem 0", list);
@@ -121,11 +125,14 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         var client = await app.LoggedInAsync(user);
 
         var html = await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Edit");
-        Assert.Contains(c.OffenderInfo, html);
+        Assert.Contains(c.OffenderSurname, html);
+        Assert.Contains("(určí se při odeslání)", html);
+        Assert.DoesNotContain("Rok skartace", html);
         var form = new Dictionary<string, string>
         {
-            ["Input.CaseNumber"] = c.CaseNumber, ["Input.ShredYear"] = c.ShredYear.ToString(), ["Input.OffenseKind"] = "General",
-            ["Input.Title"] = "Upravený název", ["Input.OffenderInfo"] = "Modelová osoba Z",
+            ["Input.CaseNumber"] = c.CaseNumber, ["Input.OffenseKind"] = "General",
+            ["Input.Title"] = "Upravený název", ["Input.OffenderSurname"] = "Vzorová", ["Input.OffenderGivenName"] = "Osoba",
+            ["Input.OffenderBirthDate"] = "1990-01-01",
             ["Input.Version"] = System.Text.RegularExpressions.Regex.Match(html, "name=\"Input.Version\" value=\"(\\d+)\"").Groups[1].Value,
         };
         var res = await client.PostFormAsync($"/Pcr/Cases/{c.Id}/Edit", form);
@@ -133,9 +140,9 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
 
         var saved = (await app.GetCaseAsync(c.Id))!;
         Assert.Equal("Upravený název", saved.Title);
-        Assert.Equal("Modelová osoba Z", saved.OffenderInfo);
+        Assert.Equal("VZOROVÁ Osoba", saved.OffenderName);
         var ev = (await app.AuditForCaseAsync(c.Id)).Single(a => a.Action == AuditService.Actions.CaseUpdated);
-        Assert.Equal("změněno: Title, OffenderInfo, OffenseKind", ev.Detail);
+        Assert.Equal("změněno: Title, OffenderSurname, OffenseKind", ev.Detail);
     }
 
     [Fact]
@@ -203,7 +210,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         html = await client.GetStringAsync($"/Pcr/Cases/{ready.Id}/Review");
         Assert.DoesNotContain("Případ zatím nelze odeslat", html);
         Assert.Contains("Přiložené videozáznamy (1)", html); // selhaný upload se nepočítá
-        Assert.Contains(ready.OffenderInfo, html);
+        Assert.Contains(ready.OffenderName, html);
     }
 
     [Fact]
@@ -299,26 +306,54 @@ public class CaseRulesTests
 {
     private static Case Draft(params AttachmentStatus[] atts) => new()
     {
-        CaseNumber = "ČJ-1", Title = "T", OffenderInfo = "O", ShredYear = 2030, Status = CaseStatus.Draft, OffenseKind = OffenseKind.Traffic,
+        CaseNumber = "ČJ-1", Title = "T", OffenderSurname = "O", Status = CaseStatus.Draft, OffenseKind = OffenseKind.Traffic,
         Attachments = atts.Select(s => new Attachment { Status = s }).ToList(),
     };
 
     [Fact]
     public void Pripraveny_pripad_nema_problemy() =>
-        Assert.Empty(CaseRules.SubmissionProblems(Draft(AttachmentStatus.Complete, AttachmentStatus.Failed), 2026));
+        Assert.Empty(CaseRules.SubmissionProblems(Draft(AttachmentStatus.Complete, AttachmentStatus.Failed)));
 
     [Fact]
     public void Odeslany_pripad_nelze_odeslat_znovu()
     {
         var c = Draft(AttachmentStatus.Complete);
         c.Status = CaseStatus.Submitted;
-        Assert.Contains("Případ už byl odeslán.", CaseRules.SubmissionProblems(c, 2026));
+        Assert.Contains("Případ už byl odeslán.", CaseRules.SubmissionProblems(c));
     }
 
+    [Fact]
+    public void Bez_prijmeni_nelze_odeslat()
+    {
+        var c = Draft(AttachmentStatus.Complete);
+        c.OffenderSurname = " ";
+        Assert.Contains("Doplňte číslo jednací, název případu a příjmení přestupce.", CaseRules.SubmissionProblems(c));
+    }
+
+    /// <summary>Nové datum skartace (MMCH): nejdříve zítra, nejpozději za 50 let.</summary>
     [Theory]
-    [InlineData(2025, false)]
-    [InlineData(2026, true)]
-    [InlineData(2126, true)]
-    [InlineData(2127, false)]
-    public void Rok_skartace(int year, bool ok) => Assert.Equal(ok, CaseRules.ValidateShredYear(year, 2026) is null);
+    [InlineData("2026-12-16", false)]
+    [InlineData("2026-12-17", true)]
+    [InlineData("2076-12-16", true)]
+    [InlineData("2076-12-17", false)]
+    public void Datum_skartace(string date, bool ok) =>
+        Assert.Equal(ok, CaseRules.ValidateShredDate(DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture), new DateOnly(2026, 12, 16)) is null);
+
+    [Fact]
+    public void Prestupce_PRIJMENI_Jmeno()
+    {
+        Assert.Equal("NOVÁKOVÁ-DVOŘÁKOVÁ Jana", CaseDisplay.OffenderName(" Nováková-Dvořáková ", " Jana"));
+        Assert.Equal("NOVÁK", CaseDisplay.OffenderName("Novák", null));
+        Assert.Equal("ŠŤASTNÝ Čeněk", CaseDisplay.OffenderName("šťastný", "Čeněk"));
+    }
+
+    /// <summary>Datum skartace = datum odeslání (místní) + N let; 29. 2. → 28. 2. v nepřestupném roce.</summary>
+    [Theory]
+    [InlineData("2026-12-15T10:00:00Z", 3, "2029-12-15")]
+    [InlineData("2028-02-29T10:00:00Z", 3, "2031-02-28")]
+    [InlineData("2028-02-29T10:00:00Z", 4, "2032-02-29")]
+    [InlineData("2026-12-31T23:30:00Z", 3, "2030-01-01")]   // místně už 1. 1. 2027
+    public void Datum_skartace_z_data_odeslani(string submitted, int years, string expected) =>
+        Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            AppTime.ShredDateAfterYears(DateTimeOffset.Parse(submitted, System.Globalization.CultureInfo.InvariantCulture), years));
 }

@@ -31,9 +31,30 @@ public static class CaseDisplay
     public static string KindLabel(OffenseKind k) => k switch
     {
         OffenseKind.Traffic => "Dopravní",
-        OffenseKind.General => "Obecný",
+        OffenseKind.General => GeneralLabel,
         _ => "Neurčeno",
     };
+
+    /// <summary>Název druhu „obecný“ (interní kód <see cref="OffenseKind.General"/> a slug „obecny“ zůstávají).</summary>
+    public const string GeneralLabel = "Obecný a ostatní";
+
+    /// <summary>
+    /// Datum skartace rozpracovaného případu pro PČR: „d. M. yyyy (určí se při odeslání)“ – odhad při odeslání dnes,
+    /// skutečné datum = datum odeslání + Shred:DefaultYears.
+    /// </summary>
+    public static string PendingShredDate(TimeProvider time, ShredOptions o) =>
+        $"{AppTime.FormatDate(AppTime.ShredDateAfterYears(time.GetUtcNow(), o.DefaultYears))} (určí se při odeslání)";
+
+    /// <summary>Počet let slovy: „1 rok“, „3 roky“, „5 let“.</summary>
+    public static string Years(int n) => n + (n == 1 ? " rok" : n is >= 2 and <= 4 ? " roky" : " let");
+
+    /// <summary>Přestupce jednotně „PŘÍJMENÍ Jméno“ (příjmení velkými písmeny, jméno jak bylo zadáno).</summary>
+    public static string OffenderName(string? surname, string? givenName)
+    {
+        var s = (surname ?? "").Trim().ToUpper(AppTime.Culture);
+        var g = (givenName ?? "").Trim();
+        return g.Length == 0 ? s : s.Length == 0 ? g : $"{s} {g}";
+    }
 
     /// <summary>Hodnota pro URL filtru (dopravni / obecny / neurceno).</summary>
     public static string KindSlug(OffenseKind k) => k switch
@@ -54,7 +75,7 @@ public static class CaseDisplay
     public static IHtmlContent KindTag(OffenseKind k, string? suffix = null) => Tag(k switch
     {
         OffenseKind.Traffic => ("Dopravní" + suffix, "blue", "file"),
-        OffenseKind.General => ("Obecný" + suffix, "green", "file"),
+        OffenseKind.General => (GeneralLabel + suffix, "green", "file"),
         _ => ("Neurčeno" + suffix, "amber", "warning"),
     });
 
@@ -62,14 +83,17 @@ public static class CaseDisplay
     public static string GroupLabel(MmchGroups g) => g switch
     {
         MmchGroups.Traffic => "Dopravní přestupky",
-        MmchGroups.General => "Obecné přestupky",
+        MmchGroups.General => "Obecné a ostatní přestupky",
         _ => g.ToString(),
     };
 
-    /// <summary>Skupiny uživatele jako text („Dopravní přestupky, Obecné přestupky“, „bez skupiny“).</summary>
+    /// <summary>Skupiny uživatele jako text („Dopravní přestupky, Obecné a ostatní přestupky“, „bez skupiny“).</summary>
     public static string GroupsLabel(MmchGroups g) =>
         g == MmchGroups.None ? "bez skupiny"
         : string.Join(", ", new[] { MmchGroups.Traffic, MmchGroups.General }.Where(x => g.HasFlag(x)).Select(GroupLabel));
+
+    /// <summary>Datum narození pro UI a PDF („—“ = neuvedeno).</summary>
+    public static string BirthDate(DateOnly? d) => d is null ? "—" : AppTime.FormatDate(d);
 
     private static IHtmlContent Tag((string Text, string Css, string Icon) s)
     {

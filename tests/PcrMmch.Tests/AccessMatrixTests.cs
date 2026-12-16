@@ -116,7 +116,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         // Úprava údajů, smazání případu, odebrání přílohy, opětovné odeslání, nový upload.
         await PostAsync($"/Pcr/Cases/{c.Id}/Edit", new()
         {
-            ["Input.CaseNumber"] = "ZMENENO", ["Input.Title"] = "Změněno", ["Input.OffenderInfo"] = "Změněno", ["Input.ShredYear"] = "2040", ["Input.Version"] = "0",
+            ["Input.CaseNumber"] = "ZMENENO", ["Input.Title"] = "Změněno", ["Input.OffenderSurname"] = "Změněno", ["Input.Version"] = "0",
         });
         await PostAsync($"/Pcr/Cases/{c.Id}/Edit?handler=Delete", new());
         await PostAsync($"/Pcr/Cases/{c.Id}/Videos?handler=Remove", new() { ["attachmentId"] = att.Id.ToString() });
@@ -131,7 +131,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         var mmchToken = await mmch.GetTokenAsync($"/Mmch/Cases/{c.Id}");
         var r = await mmch.PostAsync($"/Pcr/Cases/{c.Id}/Edit", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["Input.CaseNumber"] = "MMCH", ["Input.Title"] = "x", ["Input.OffenderInfo"] = "x", ["Input.ShredYear"] = "2040", ["__RequestVerificationToken"] = mmchToken,
+            ["Input.CaseNumber"] = "MMCH", ["Input.Title"] = "x", ["Input.OffenderSurname"] = "x", ["__RequestVerificationToken"] = mmchToken,
         }));
         Assert.True(Denied(r));
         var mmchUpload = new HttpRequestMessage(HttpMethod.Post, $"/Pcr/Cases/{c.Id}/Attachments?name=x.mp4") { Content = new ByteArrayContent(FakeVideo.Mp4()) };
@@ -142,8 +142,8 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         var after = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         Assert.Equal(before.CaseNumber, after.CaseNumber);
         Assert.Equal(before.Title, after.Title);
-        Assert.Equal(before.OffenderInfo, after.OffenderInfo);
-        Assert.Equal(before.ShredYear, after.ShredYear);
+        Assert.Equal(before.OffenderName, after.OffenderName);
+        Assert.Equal(before.ShredDate, after.ShredDate);
         Assert.Equal(CaseStatus.Submitted, after.Status);
         Assert.Equal([att.Id], after.Attachments.Select(a => a.Id));
         Assert.True(File.Exists(Path.Combine(app.StorageRoot, att.StorageKey)));

@@ -168,4 +168,4 @@ public sealed class SealService : IDisposable
 }
 
 /// <summary>Vysázené PDF a poloha rámečku pečeti (strana od 1, obdélník v bodech PDF).</summary>
-public sealed record RenderedPdf(byte[] Bytes, (int Page, PdfRectangle Rect)? SealArea);
+public sealed record RenderedPdf(byte[] Bytes, (int Page, PdfRectangle Rect)? SealArea, PdfRectangle? QrArea = null, int QrPage = 0);

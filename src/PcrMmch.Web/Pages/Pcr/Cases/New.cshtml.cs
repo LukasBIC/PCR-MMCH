@@ -15,8 +15,8 @@ public class NewModel(AppDbContext db, CaseAccessService access, AuditService au
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (Input.ShredYear is { } y && CaseRules.ValidateShredYear(y, Infrastructure.AppTime.CurrentYear(Time)) is { } err)
-            ModelState.AddModelError("Input.ShredYear", err);
+        if (Input.OffenderBirthDate is { } bd && CaseRules.ValidateBirthDate(bd, Infrastructure.AppTime.Today(Time)) is { } err)
+            ModelState.AddModelError("Input.OffenderBirthDate", err);
         if (!ModelState.IsValid)
             return Page();
 

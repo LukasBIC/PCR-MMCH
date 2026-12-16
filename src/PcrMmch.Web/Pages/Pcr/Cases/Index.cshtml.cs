@@ -37,7 +37,8 @@ public class IndexModel(CaseAccessService access) : PageModel
             var like = "%" + term.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
             var isYear = int.TryParse(term, out var year);
             q = q.Where(c => EF.Functions.ILike(c.CaseNumber, like) || EF.Functions.ILike(c.Title, like)
-                             || EF.Functions.ILike(c.OffenderInfo, like) || (isYear && c.ShredYear == year));
+                             || EF.Functions.ILike(c.OffenderSurname, like) || EF.Functions.ILike(c.OffenderGivenName ?? "", like)
+                             || (isYear && c.InitialShredDate != null && c.InitialShredDate.Value.Year == year));
         }
         Matching = await q.CountAsync();
         Cases = await q.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(PageSize).AsNoTracking().ToListAsync();

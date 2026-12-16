@@ -22,7 +22,9 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string UserCreated = "user.created";
         public const string UserUpdated = "user.updated";
         public const string UserRoleChanged = "user.role_changed";
+        /// <summary>Změna roku skartace (do 0.9.x) – jen pro zobrazení starých událostí.</summary>
         public const string ShredYearChanged = "case.shred_year_changed";
+        public const string ShredDateChanged = "case.shred_date_changed";
         public const string OffenseKindChanged = "case.offense_kind_changed";
         public const string UserGroupsChanged = "user.groups_changed";
         public const string PasswordReset = "user.password_reset";
@@ -41,6 +43,7 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AttachmentPlayed = "attachment.played";
         public const string ProtocolDownloaded = "protocol.downloaded";
         public const string AttachmentDetailsUpdated = "attachment.details_updated";
+        /// <summary>Vytvoření potvrzení o převzetí (do 0.9.x) – jen pro zobrazení starých událostí.</summary>
         public const string ReceiptCreated = "receipt.created";
         public const string ReceiptDownloaded = "receipt.downloaded";
         public const string CaseReceived = "case.received";

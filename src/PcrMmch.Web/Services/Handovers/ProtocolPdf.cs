@@ -18,10 +18,10 @@ public static class ProtocolPdf
         PdfTexts.WithPageCount(pages => Compose(s, b, appVersion, logoPath, pages, stamp));
 
     /// <summary>
-    /// Sazba na jednu A4 pro běžný případ (do cca 5 videí): kompaktní hlavička, údaje o předání a předávající ve dvou
-    /// sloupcích a přílohy pod nimi, videa jako tabulka (při velkém počtu pokračuje na dalších stranách se zopakovaným
-    /// záhlavím), prohlášení přes celou šířku a pečeť na pevném místě vpravo dole na poslední straně. Hodnoty běžným řezem,
-    /// tučně jen titulek a nadpisy.
+    /// Sazba (od 0.10.0): hlavička s logem, pod ní bloky v jednom sloupci přes celou šířku – údaje o předání, předávající,
+    /// údaje o případu, předané videozáznamy (tabulka; při velkém počtu pokračuje na dalších stranách se zopakovaným
+    /// záhlavím) a prohlášení – oddělené mezerou 8 mm. Na poslední straně dole nad čarou zápatí vlevo QR kód (20 mm)
+    /// a vpravo pečeť. Počet stran se neomezuje. Hodnoty běžným řezem, tučně jen titulek a nadpisy.
     /// </summary>
     internal static PdfLayout Compose(HandoverSnapshot s, BrandingOptions b, string appVersion, string? logoPath, int pageCount, SealStamp? stamp = null)
     {
@@ -31,39 +31,39 @@ public static class ProtocolPdf
         w.Builder.DocumentInformation.Author = s.Sender.Name;
         w.Builder.DocumentInformation.Creator = b.AppTitle;
 
-        w.Header(logoPath, PdfTexts.Parties(b, s.Sender, s.Recipient), PdfTexts.Subtitle(b),
-            PdfTexts.QrText(s.HandoverNumber, s.DetailUrl), "Předávací protokol videozáznamů");
+        w.Header(logoPath, PdfTexts.Parties(b, s.Sender, s.Recipient), PdfTexts.Subtitle(b), "Předávací protokol videozáznamů");
+
+        w.Section("Údaje o předání", first: true);
+        w.KeyValue("Číslo předání", s.HandoverNumber);
+        w.KeyValue("Odesláno", AppTime.FormatWithZone(s.SubmittedAt));
+        w.KeyValue("Předává", s.Sender.Name);
+        w.KeyValue("Přebírá", s.Recipient.Name);
+        w.KeyValue("Přílohy", $"{PdfTexts.Videos(s.Attachments.Count)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
+        if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
 
         var u = s.SubmittedBy;
-        w.Columns(150,
-            () =>
-            {
-                w.Heading("Údaje o předání");
-                w.KeyValue("Číslo předání", s.HandoverNumber);
-                w.KeyValue("Odesláno", AppTime.FormatWithZone(s.SubmittedAt));
-                w.KeyValue("Předává", s.Sender.Name);
-                w.KeyValue("Přebírá", s.Recipient.Name);
-                if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
-            },
-            () =>
-            {
-                w.Heading("Předávající");
-                w.KeyValue("Jméno", $"{u.FullName} ({u.UserName})");
-                if (s.Schema >= 2)
-                {
-                    // Prázdná pole profilu se vynechají.
-                    foreach (var (key, value) in new[] { ("Útvar", u.Unit), ("Služební číslo", u.ServiceNumber), ("Telefon", u.Phone), ("E-mail", u.Email) })
-                        if (!string.IsNullOrWhiteSpace(value)) w.KeyValue(key, value.Trim());
-                }
-            });
-        w.KeyValue("Přílohy", $"{PdfTexts.Videos(s.Attachments.Count)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
+        w.Section("Předávající");
+        w.KeyValue("Jméno", $"{u.FullName} ({u.UserName})");
+        if (s.Schema >= 2)
+        {
+            // Prázdná pole profilu se vynechají.
+            foreach (var (key, value) in new[] { ("Útvar", u.Unit), ("Služební číslo", u.ServiceNumber), ("Telefon", u.Phone), ("E-mail", u.Email) })
+                if (!string.IsNullOrWhiteSpace(value)) w.KeyValue(key, value.Trim());
+        }
 
-        w.Heading("Údaje o případu");
+        w.Section("Údaje o případu");
         w.KeyValue("Číslo jednací", s.Case.CaseNumber);
         if (s.Case.OffenseKind is { } kind)
             w.KeyValue("Druh přestupku", CaseDisplay.KindLabel(kind));
         w.KeyValue("Název případu", s.Case.Title);
-        w.KeyValue("Přestupce", s.Case.OffenderInfo);
+        if (s.Schema >= 3 && s.Case.OffenderSurname is not null)
+        {
+            w.KeyValue("Přestupce", CaseDisplay.OffenderName(s.Case.OffenderSurname, s.Case.OffenderGivenName));
+            if (s.Case.OffenderBirthDate is { } born)
+                w.KeyValue("Datum narození", AppTime.FormatDate(born));
+        }
+        else
+            w.KeyValue("Přestupce", s.Case.OffenderInfo);
         if (!string.IsNullOrWhiteSpace(s.Case.Description))
             w.KeyValue("Popis případu", s.Case.Description.Trim());
         if (s.Case.ShredDate is { } shred)
@@ -73,7 +73,7 @@ public static class ProtocolPdf
         if (!string.IsNullOrWhiteSpace(s.Purpose))
             w.KeyValue("Účel a právní základ", s.Purpose.Trim());
 
-        w.Heading($"Předané videozáznamy ({s.Attachments.Count}, celkem {AppTime.FormatSize(s.TotalBytes)})", keepWith: 90);
+        w.Section($"Předané videozáznamy ({s.Attachments.Count}, celkem {AppTime.FormatSize(s.TotalBytes)})", keepWith: 90);
         var rows = s.Attachments.Select((a, i) =>
         {
             var name = new List<PdfLayout.Run>
@@ -106,7 +106,7 @@ public static class ProtocolPdf
         [
             new("Údaje odpovídají neměnnému snímku z okamžiku odeslání, integritu souborů ověří SHA-256. " +
                 $"Převzetí potvrzuje {s.Recipient.ShortName} v aplikaci. Obsahuje osobní údaje."),
-        ], SealLabel, stamp);
+        ], SealLabel, stamp, PdfTexts.QrText(s.HandoverNumber, s.DetailUrl), "Detail předání v aplikaci");
 
         w.Footers(page => $"{s.HandoverNumber} · vygenerováno aplikací {b.AppTitle}, {appVersion} · strana {page.Number} / {page.Total}");
         return w;
@@ -139,11 +139,11 @@ internal static class PdfTexts
         for (var attempt = 0; attempt < 4; attempt++)
         {
             var layout = compose(pages);
-            if (layout.PageCount == pages) return new(layout.Build(), layout.SealArea);
+            if (layout.PageCount == pages) return new(layout.Build(), layout.SealArea, layout.QrArea, layout.QrPage);
             pages = layout.PageCount;
         }
         var last = compose(pages);
-        return new(last.Build(), last.SealArea);
+        return new(last.Build(), last.SealArea, last.QrArea, last.QrPage);
     }
 
     public static string Videos(int n) => n switch

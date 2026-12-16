@@ -1,6 +1,8 @@
 @page "/Pcr/Cases/{id:guid}"
 @model PcrMmch.Web.Pages.Pcr.Cases.DetailModel
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject IOptions<ShredOptions> ShredOpts
+@inject TimeProvider Time
 @{
     var b = BrandingOpts.Value;
     var c = Model.Case;
@@ -9,10 +11,11 @@
     var meta = new (string Label, string Value)[]
     {
         ("Číslo jednací", c.CaseNumber), ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
+        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
-        ("Rok skartace", c.ShredYear.ToString()),
-        ("Datum skartace", Model.Handover is { } hs ? AppTime.FormatDate(AppTime.ShredDate(hs.SubmittedAt, c.ShredYear)) : "určí se při odeslání"),
+        // PČR vidí datum skartace z okamžiku odeslání (snímek předání); případné změny MMCH jsou interní.
+        ("Datum skartace", c.InitialShredDate is { } sd ? AppTime.FormatDate(sd) : CaseDisplay.PendingShredDate(Time, ShredOpts.Value)),
         ("Předávající organizace", b.SenderName),
         ("Číslo předání", Model.Handover?.Number ?? "—"),
         ("Datum a čas předání", AppTime.Format(Model.Handover?.SubmittedAt)),
@@ -44,11 +47,16 @@
             {
                 <div class="action-stack mt-18">
                     <a class="btn btn-secondary" asp-page="/Pcr/Cases/Detail" asp-page-handler="Protocol" asp-route-id="@c.Id">@Icons.Get("download") Stáhnout předávací protokol (PDF)</a>
-                    @if (Model.Handover.ReceiptStorageKey is not null)
-                    {
-                        <a class="btn btn-secondary" id="receipt-link" asp-page="/Pcr/Cases/Detail" asp-page-handler="Receipt" asp-route-id="@c.Id">@Icons.Get("download") Stáhnout potvrzení o převzetí (PDF)</a>
-                    }
                 </div>
+                @if (Model.Handover.ReceiptStorageKey is not null)
+                {
+                    @* Potvrzení o převzetí vznikala do verze 0.9.x; nová se negenerují, starší zůstávají v historii ke stažení. *@
+                    <div class="mini-section" id="historie-dokumentu">
+                        <h4>Historie dokumentů</h4>
+                        <p class="form-note">Potvrzení o převzetí @b.RecipientShort z @AppTime.Format(Model.Handover.ReceiptCreatedAt) ·
+                            <a id="receipt-link" asp-page="/Pcr/Cases/Detail" asp-page-handler="Receipt" asp-route-id="@c.Id">stáhnout (PDF)</a></p>
+                    </div>
+                }
             }
         </div>
     </div>

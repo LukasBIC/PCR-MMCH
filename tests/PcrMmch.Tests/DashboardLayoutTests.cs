@@ -38,7 +38,7 @@ public class DashboardLayoutTests(FreeSpaceAppFactory app) : IClassFixture<FreeS
         Assert.DoesNotContain("rychle-akce", html);
         Assert.DoesNotContain("action-row", html);
         // Rozpad podle druhu jen drobným textem, bez štítků.
-        Assert.Matches(@"<small id=""pocty-druhu""><span class=""nowrap"">Dopravní \d+</span> · <span class=""nowrap"">Obecný \d+</span> · <span class=""nowrap"">Neurčeno \d+</span></small>", html);
+        Assert.Matches(@"<small id=""pocty-druhu""><span class=""nowrap"">Dopravní \d+</span> · <span class=""nowrap"">Obecný a ostatní \d+</span> · <span class=""nowrap"">Neurčeno \d+</span></small>", html);
         // K výmazu: zvýraznění jen při nenulové hodnotě (fixture je sdílená, hodnota závisí na pořadí testů).
         var shred = System.Text.RegularExpressions.Regex.Match(html, @"<a class=""(dash-tile[^""]*)"" href=""[^""]+"" id=""karta-k-vymazu""><b>(\d+)</b>");
         Assert.True(shred.Success);

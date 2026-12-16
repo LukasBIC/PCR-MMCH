@@ -13,6 +13,7 @@ public static class AuditDisplay
         [A.SessionExpired] = "Vypršení relace (absolutní limit)",
         [A.UserRoleChanged] = "Změna role uživatele",
         [A.ShredYearChanged] = "Změna roku skartace (MMCH)",
+        [A.ShredDateChanged] = "Změna data skartace (MMCH)",
         [A.OffenseKindChanged] = "Zařazení / oprava druhu přestupku (MMCH)",
         [A.UserGroupsChanged] = "Změna skupin uživatele MMCH",
         [A.Logout] = "Odhlášení",

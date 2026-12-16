@@ -24,7 +24,7 @@ public record SubmitResult(SubmitStatus Status, string? HandoverNumber = null, I
 public class SubmissionService(
     AppDbContext db, CaseAccessService access, AuditService audit, OutboxService outbox, OutboxSignal outboxSignal,
     UploadService uploads, IOptions<StorageOptions> storage, IOptions<BrandingOptions> branding, SealService seal,
-    IOptions<ProtocolOptions> protocol, TimeProvider time, ILogger<SubmissionService> log)
+    IOptions<ProtocolOptions> protocol, IOptions<ShredOptions> shred, TimeProvider time, ILogger<SubmissionService> log)
 {
     private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
 
@@ -49,7 +49,7 @@ public class SubmissionService(
             if (c.Status != CaseStatus.Draft || c.Handover is not null)
                 return new(SubmitStatus.AlreadySubmitted, c.Handover?.Number);
 
-            var problems = CaseRules.SubmissionProblems(c, AppTime.CurrentYear(time)).ToList();
+            var problems = CaseRules.SubmissionProblems(c).ToList();
             var files = c.Attachments.Where(a => a.Status == AttachmentStatus.Complete).OrderBy(a => a.CreatedAt).ToList();
             foreach (var a in files)
             {
@@ -70,6 +70,8 @@ public class SubmissionService(
             var seq = await db.Database.SqlQuery<long>($"SELECT nextval('handover_number_seq') AS \"Value\"").SingleAsync(ct);
             var number = $"PRE-{AppTime.ToLocal(now).Year}-{seq:000000}";
             var handoverId = Guid.NewGuid();
+            // Datum skartace = místní datum odeslání + výchozí lhůta (29. 2. → 28. 2.); MMCH ho později může změnit.
+            var shredDate = AppTime.ShredDateAfterYears(now, shred.Value.DefaultYears);
 
             var snapshot = new HandoverSnapshot(
                 HandoverSnapshot.CurrentSchema, number, now,
@@ -77,8 +79,8 @@ public class SubmissionService(
                 new SnapshotParty(b.RecipientName, b.RecipientShort),
                 new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName,
                     submitter.Unit, submitter.ServiceNumber, submitter.PhoneNumber, submitter.Email),
-                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderInfo, c.Description, c.ShredYear, c.CreatedAt, c.OffenseKind,
-                    AppTime.ShredDate(now, c.ShredYear)),
+                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderName, c.Description, shredDate.Year, c.CreatedAt, c.OffenseKind,
+                    shredDate, c.OffenderSurname, c.OffenderGivenName, c.OffenderBirthDate),
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,
@@ -110,7 +112,9 @@ public class SubmissionService(
                 ProtocolSha256 = Convert.ToHexStringLower(SHA256.HashData(pdf)),
             });
             c.Status = CaseStatus.Submitted;
-            c.ShredDate = AppTime.ShredDate(now, c.ShredYear);
+            c.ShredDate = shredDate;
+            c.InitialShredDate = shredDate;
+            c.ShredYear = shredDate.Year;
             c.UpdatedAt = now;
             outbox.EnqueueHandoverNotice(snapshot);
             audit.Add(AuditService.Actions.CaseSubmitted, caseId: c.Id, target: number,
@@ -141,7 +145,9 @@ public class SubmissionService(
     public Task<string?> VerifiedProtocolPathAsync(HandoverEntity h, CancellationToken ct = default) =>
         VerifiedPathAsync(h.ProtocolStorageKey, h.ProtocolSha256, "Protokol", h.Number, ct);
 
-    /// <summary>Cesta k PDF potvrzení o převzetí po ověření SHA-256. Null = nevzniklo, chybí nebo bylo změněno.</summary>
+    /// <summary>
+    /// Cesta k PDF potvrzení o převzetí (vznikala do 0.9.x) po ověření SHA-256. Null = nevzniklo, chybí nebo bylo změněno.
+    /// </summary>
     public Task<string?> VerifiedReceiptPathAsync(HandoverEntity h, CancellationToken ct = default) =>
         VerifiedPathAsync(h.ReceiptStorageKey, h.ReceiptSha256, "Potvrzení o převzetí", h.Number, ct);
 

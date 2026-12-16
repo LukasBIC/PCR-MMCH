@@ -9,6 +9,7 @@ namespace PcrMmch.Web.Services;
 /// <summary>
 /// Jednorázové příkazy spouštěné místo webového serveru:
 ///   migrate                         – aplikuje databázové migrace a založí role
+///   offender-review                 – vypíše případy s nejasně rozděleným přestupcem (migrace 0.10.0)
 ///   create-admin --username X [--name "..."] [--email a@b]
 ///                                   – založí administrátora s náhodným dočasným heslem (vypíše jej jednou)
 ///   create-user --username X --role Pcr|Mmch [--name "..."] [--email a@b]
@@ -20,7 +21,7 @@ namespace PcrMmch.Web.Services;
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
@@ -50,6 +51,8 @@ public static class CliCommands
         {
             case "migrate":
                 return await MigrateAsync(sp, stdout, stderr);
+            case "offender-review":
+                return await OffenderReviewAsync(sp.GetRequiredService<AppDbContext>(), stdout, quietWhenEmpty: false);
             case "create-admin":
                 return await CreateUserAsync(sp, args, Roles.Admin, stdout, stderr);
             case "create-user":
@@ -155,9 +158,37 @@ public static class CliCommands
                 : $"Skartační role '{dbo.ShredRole}' nastavena (jen ta smí mazat odeslané případy).");
         }
         await SeedRolesAsync(sp);
+        await using (var owner = new AppDbContext(options))
+            await OffenderReviewAsync(owner, stdout, quietWhenEmpty: true);
         await stdout.WriteLineAsync("Hotovo.");
         return 0;
     }
+
+    /// <summary>
+    /// Výpis případů, u nichž migrace 0.10.0 nerozdělila údaj o přestupci (text zůstal v příjmení). Jen ČJ, číslo předání
+    /// a důvod – žádné osobní údaje (ty si oprávněný pracovník zobrazí v aplikaci).
+    /// </summary>
+    private static async Task<int> OffenderReviewAsync(AppDbContext db, TextWriter stdout, bool quietWhenEmpty)
+    {
+        var rows = await db.Database.SqlQueryRaw<OffenderReviewRow>("""
+            SELECT r.case_id AS "CaseId", r.case_number AS "CaseNumber", r.handover_number AS "HandoverNumber", r.reason AS "Reason"
+            FROM offender_migration_review r JOIN cases c ON c.id = r.case_id
+            WHERE c.offender_given_name IS NULL
+            ORDER BY r.handover_number NULLS FIRST, r.case_number
+            """).ToListAsync();
+        if (rows.Count == 0)
+        {
+            if (!quietWhenEmpty) await stdout.WriteLineAsync("Přestupce: žádné nejasné záznamy z migrace 0.10.0.");
+            return 0;
+        }
+        await stdout.WriteLineAsync($"Přestupce – nejasné záznamy z migrace 0.10.0 (text ponechán v příjmení, zkontrolujte ručně): {rows.Count}");
+        await stdout.WriteLineAsync("Číslo předání\tČJ\tId případu\tDůvod");
+        foreach (var r in rows)
+            await stdout.WriteLineAsync($"{r.HandoverNumber ?? "(rozpracováno)"}\t{r.CaseNumber}\t{r.CaseId}\t{r.Reason}");
+        return 0;
+    }
+
+    private sealed record OffenderReviewRow(Guid CaseId, string CaseNumber, string? HandoverNumber, string Reason);
 
     private static async Task<int> CreateUserAsync(IServiceProvider sp, string[] args, string role, TextWriter stdout, TextWriter stderr)
     {

@@ -22,8 +22,8 @@ public class EditModel(AppDbContext db, CaseAccessService access, AuditService a
     public async Task<IActionResult> OnPostAsync(Guid id)
     {
         if (await LoadAsync(id, requireEditable: true, includeAttachments: true) is { } stop) return stop;
-        if (Input.ShredYear is { } y && CaseRules.ValidateShredYear(y, Infrastructure.AppTime.CurrentYear(Time)) is { } err)
-            ModelState.AddModelError("Input.ShredYear", err);
+        if (Input.OffenderBirthDate is { } bd && CaseRules.ValidateBirthDate(bd, Infrastructure.AppTime.Today(Time)) is { } err)
+            ModelState.AddModelError("Input.OffenderBirthDate", err);
         if (!ModelState.IsValid)
             return Page();
 

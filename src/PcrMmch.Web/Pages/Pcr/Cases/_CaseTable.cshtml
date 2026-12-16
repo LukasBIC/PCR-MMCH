@@ -1,5 +1,7 @@
 @model IReadOnlyList<Case>
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject IOptions<ShredOptions> ShredOpts
+@inject TimeProvider Time
 @{ var b = BrandingOpts.Value; }
 <div class="table-wrap">
     <table>
@@ -18,9 +20,9 @@
             <tr>
                 <td><a class="text-link" href="@href">@c.CaseNumber</a><small>@(draft ? "Upraveno " + AppTime.Format(c.UpdatedAt) : "Odesláno " + AppTime.Format(c.Handover?.SubmittedAt))</small></td>
                 <td><strong>@c.Title</strong></td>
-                <td>@c.OffenderInfo</td>
-                @* PČR vidí datum ze svého roku skartace – případná úprava roku je interní evidence MMCH. *@
-                <td>@if (c.Handover is { } ho) {<span class="nowrap">@AppTime.FormatDate(AppTime.ShredDate(ho.SubmittedAt, c.ShredYear))</span>} else {<span>rok @c.ShredYear</span><small>datum určí odeslání</small>}</td>
+                <td>@c.OffenderName@if (c.OffenderBirthDate is { } bd) {<small>nar. @AppTime.FormatDate(bd)</small>}</td>
+                @* PČR vidí datum skartace z okamžiku odeslání – případná změna MMCH je interní evidence MMCH. *@
+                <td>@if (c.InitialShredDate is { } sd) {<span class="nowrap">@AppTime.FormatDate(sd)</span>} else {<span class="nowrap">@AppTime.FormatDate(AppTime.ShredDateAfterYears(Time.GetUtcNow(), ShredOpts.Value.DefaultYears))</span><small>určí se při odeslání</small>}</td>
                 <td>@CaseDisplay.StatusTag(c, b)</td>
                 <td><a class="btn btn-secondary btn-sm" href="@href">@(draft ? "Pokračovat" : "Náhled") @Icons.Get("arrow")</a></td>
             </tr>

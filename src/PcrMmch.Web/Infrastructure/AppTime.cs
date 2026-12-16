@@ -18,7 +18,8 @@ public static class AppTime
     public static string FormatDate(DateOnly? d) => d is null ? "—" : d.Value.ToString("d. M. yyyy", Culture);
 
     /// <summary>
-    /// Datum skartace: den a měsíc odeslání na MMCH (místní datum) v roce skartace; 29. 2. v nepřestupném roce = 28. 2.
+    /// Zastaralé pravidlo do 0.9.x: den a měsíc odeslání v roce skartace zadaném PČR (29. 2. v nepřestupném roce = 28. 2.).
+    /// Zůstává jen pro zobrazení starých údajů; od 0.10.0 platí <see cref="ShredDateAfterYears"/>.
     /// </summary>
     public static DateOnly ShredDate(DateTimeOffset submittedAt, int shredYear)
     {
@@ -26,6 +27,13 @@ public static class AppTime
         var day = Math.Min(local.Day, DateTime.DaysInMonth(shredYear, local.Month));
         return new DateOnly(shredYear, local.Month, day);
     }
+
+    /// <summary>
+    /// Datum skartace od 0.10.0: místní datum odeslání na MMCH + <paramref name="years"/> let; 29. 2. → 28. 2.,
+    /// pokud cílový rok není přestupný (DateOnly.AddYears).
+    /// </summary>
+    public static DateOnly ShredDateAfterYears(DateTimeOffset submittedAt, int years) =>
+        DateOnly.FromDateTime(ToLocal(submittedAt).DateTime).AddYears(years);
 
     /// <summary>Např. „10. 11. 2026 · 09:42“.</summary>
     public static string Format(DateTimeOffset? utc) =>
