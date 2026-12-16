@@ -27,9 +27,11 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
     public long MinFreeBytes { get; private set; }
     public bool StorageWritable { get; private set; }
     public IReadOnlyList<AuditEvent> RecentAudit { get; private set; } = [];
+    public HashSet<Guid> DeletedUsers { get; private set; } = [];
     /// <summary>Bezpečnostně významné změny účtů (S1): založení, reset hesla, změna role.</summary>
     public IReadOnlyList<AuditEvent> SecurityChanges { get; private set; } = [];
     public bool SecurityRecipientsConfigured { get; private set; }
+    public IReadOnlyList<PcrMmch.Web.Services.Mail.OutboxService.GroupRecipients> NoticeGroups { get; private set; } = [];
 
     // PČR – počty a poslední případy v rozsahu viditelnosti uživatele.
     public int Drafts { get; private set; }
@@ -70,10 +72,12 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             FreeBytes = freeSpace.AvailableBytes(st.Root);
             MinFreeBytes = st.MinFreeSpaceMb * 1024L * 1024;
             RecentAudit = await db.AuditEvents.AsNoTracking().OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
+            DeletedUsers = await PcrMmch.Web.Services.Admin.AuditCsv.DeletedUsersAsync(db);
             var securityActions = PcrMmch.Web.Services.Mail.OutboxService.SecurityActions;
             SecurityChanges = await db.AuditEvents.AsNoTracking().Where(e => securityActions.Contains(e.Action))
                 .OrderByDescending(e => e.Id).Take(ListPreview.Count).ToListAsync();
             SecurityRecipientsConfigured = outbox.SecurityRecipients().Length > 0;
+            NoticeGroups = [await outbox.GroupRecipientsAsync(MmchGroups.Traffic), await outbox.GroupRecipientsAsync(MmchGroups.General)];
             Seal = sealService.Status();
             SealExpiresSoon = Seal.Ready && sealService.ExpiresSoon(Seal);
         }

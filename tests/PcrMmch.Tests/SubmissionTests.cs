@@ -78,16 +78,22 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
 
         // Avízo: doručeno (Pickup → .eml), bez ČJ, názvu, přestupce a souborů.
         await app.WithScopeAsync(sp => sp.GetRequiredService<OutboxService>().ProcessDueAsync());
-        var mail = await app.Db(db => db.OutboxEmails.AsNoTracking().SingleAsync(m => m.CaseId == c.Id));
-        Assert.Equal(OutboxStatus.Sent, mail.Status);
-        var eml = Directory.GetFiles(Path.Combine(app.StorageRoot, "maildrop"), "*.eml")
-            .Select(File.ReadAllText).Single(t => t.Contains(h.Number));
+        // Skupiny nemají uživatele s e-mailem → záložní adresy z konfigurace; každá adresa vlastní e-mail (0.11.0).
+        var mails = await app.Db(db => db.OutboxEmails.AsNoTracking().Where(m => m.CaseId == c.Id).OrderBy(m => m.To).ToListAsync());
+        Assert.Equal(["mmch-avizo@example.invalid", "mmch-druhy@example.invalid"], mails.Select(m => m.To));
+        Assert.All(mails, m => Assert.Equal(OutboxStatus.Sent, m.Status));
+        Assert.All(mails, m => Assert.Null(m.RecipientUserId));
+        var mail = mails[0];
+        var emls = Directory.GetFiles(Path.Combine(app.StorageRoot, "maildrop"), "*.eml")
+            .Select(File.ReadAllText).Where(t => t.Contains(h.Number)).ToList();
+        Assert.Equal(2, emls.Count);
+        var eml = string.Join("\n", emls);
         Assert.Contains("Počet videozáznamů: 2", mail.Body);
         // Odkaz se skládá až při odeslání: v uložené zprávě je zástupný text, v doručeném e-mailu odkaz.
         Assert.Contains(OutboxService.LinkPlaceholder, mail.Body);
         Assert.DoesNotContain("/Mmch/Cases/", mail.Body);
         var delivered = Directory.GetFiles(Path.Combine(app.StorageRoot, "maildrop"), "*.eml")
-            .Select(f => MimeKit.MimeMessage.Load(f)).Single(m => m.Subject.Contains(h.Number));
+            .Select(f => MimeKit.MimeMessage.Load(f)).First(m => m.Subject.Contains(h.Number));
         Assert.Contains($"Detail předání (po přihlášení): https://pcr-mmch.example.invalid/Mmch/Cases/{c.Id}", delivered.TextBody);
         Assert.DoesNotContain(OutboxService.LinkPlaceholder, delivered.TextBody);
         Assert.Contains("mmch-avizo@example.invalid", eml);
@@ -163,7 +169,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         Assert.Equal(SubmitStatus.AlreadySubmitted, r.Status);
 
         Assert.Equal(1, await app.Db(db => db.Handovers.CountAsync(x => x.CaseId == c.Id)));
-        Assert.Equal(1, await app.Db(db => db.OutboxEmails.CountAsync(x => x.CaseId == c.Id)));
+        Assert.Equal(2, await app.Db(db => db.OutboxEmails.CountAsync(x => x.CaseId == c.Id)));   // 1 na adresáta
     }
 
     [Fact]
@@ -180,7 +186,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         Assert.Equal(1, results.Count(r => r.Status == SubmitStatus.Submitted));
         Assert.Equal(5, results.Count(r => r.Status == SubmitStatus.AlreadySubmitted));
         Assert.Equal(1, await app.Db(db => db.Handovers.CountAsync(x => x.CaseId == c.Id)));
-        Assert.Equal(1, await app.Db(db => db.OutboxEmails.CountAsync(x => x.CaseId == c.Id)));
+        Assert.Equal(2, await app.Db(db => db.OutboxEmails.CountAsync(x => x.CaseId == c.Id)));   // 1 na adresáta
         Assert.Equal(protocolsBefore + 1, Directory.GetFiles(Path.Combine(app.StorageRoot, "protocols")).Length);
         Assert.Single(await app.AuditForCaseAsync(c.Id), a => a.Action == AuditService.Actions.CaseSubmitted);
     }
@@ -271,7 +277,7 @@ public class SubmissionNoRecipientsTests(AppFactory app) : IClassFixture<AppFact
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
         var mail = await app.Db(db => db.OutboxEmails.AsNoTracking().SingleAsync(m => m.CaseId == c.Id));
         Assert.Equal(OutboxStatus.Failed, mail.Status);
-        Assert.Contains("příjemci", mail.LastError);
+        Assert.Contains("nemá žádného aktivního uživatele s e-mailem", mail.LastError);
 
         // Smtp:Mode=None – fronta se nezpracovává.
         Assert.Equal(0, await app.WithScopeAsync(sp => sp.GetRequiredService<OutboxService>().ProcessDueAsync()));

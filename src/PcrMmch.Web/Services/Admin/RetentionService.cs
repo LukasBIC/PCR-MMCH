@@ -324,7 +324,7 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
                 c.ShredDate!.Value, c.Status, c.RetentionHold))
             .ToListAsync(ct);
         if (items.Count == 0) return false;
-        outbox.EnqueueShredDigest(items, retention.Today, O.WarnDays);
+        await outbox.EnqueueShredDigestAsync(items, retention.Today, O.WarnDays, ct);
         await db.SaveChangesAsync(ct);
         return true;
     }

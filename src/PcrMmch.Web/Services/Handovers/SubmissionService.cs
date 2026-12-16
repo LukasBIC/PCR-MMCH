@@ -116,7 +116,8 @@ public class SubmissionService(
             c.InitialShredDate = shredDate;
             c.ShredYear = shredDate.Year;
             c.UpdatedAt = now;
-            outbox.EnqueueHandoverNotice(snapshot);
+            await outbox.EnqueueHandoverNoticesAsync(c.Id, number, now, snapshot.Attachments.Count,
+                snapshot.Case.OffenseKind ?? OffenseKind.Unspecified, ct: ct);
             audit.Add(AuditService.Actions.CaseSubmitted, caseId: c.Id, target: number,
                 detail: $"files={files.Count}; bytes={snapshot.TotalBytes}");
 

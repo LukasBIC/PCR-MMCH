@@ -244,3 +244,19 @@ a.mini-stat:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
 .field-label{font-size:.9375rem;font-weight:800;color:#2d405c}.field-static{margin:0;min-height:44px;display:flex;align-items:center;padding:0 13px;border:1px dashed #d2deed;border-radius:9px;background:#f8fafd;color:#273e5a}.field-static small{margin-left:6px}
 .offender{border:0;margin:0;padding:0}.offender legend{font-size:.9375rem;font-weight:800;color:#2d405c;margin-bottom:8px;padding:0}.offender-fields{display:grid;grid-template-columns:1.2fr 1fr .8fr;gap:14px}.offender .field label{font-weight:700}
 @media(max-width:620px){.offender-fields{grid-template-columns:1fr}}
+
+/* Pravidla hesla (ZoKB) s ukazatelem splnění */
+.password-rules { margin: 4px 0 18px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: #f7f9fc; font-size: .875rem; }
+.password-rules ul { list-style: none; margin: 8px 0; padding: 0; }
+.password-rules li { position: relative; padding: 3px 0 3px 26px; color: var(--muted); }
+.password-rules li::before { content: "•"; position: absolute; left: 8px; }
+.password-rules li.ok { color: var(--green); }
+.password-rules li.ok::before { content: "✓"; left: 5px; font-weight: 700; }
+.password-rules li.fail { color: var(--red); }
+.password-rules li.fail::before { content: "✗"; left: 5px; font-weight: 700; }
+.user-links { display: block; font-size: .875rem; }
+.user-links a { color: inherit; text-decoration: underline; }
+.notice-list { margin: 0; padding-left: 18px; }
+.notice-list li { margin: 4px 0; }
+.notice-list li.text-warn { color: var(--amber); }
+.text-warn { color: var(--amber); }

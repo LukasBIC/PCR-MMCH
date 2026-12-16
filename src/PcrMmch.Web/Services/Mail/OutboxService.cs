@@ -32,11 +32,19 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
                 recipients = SecurityRecipients();
             else
             {
-                // Avízo k předání: příjemci podle aktuálního (platného) druhu případu.
+                // Avízo k předání: členové skupiny podle aktuálního (platného) druhu, kteří avízo ještě nemají;
+                // bez členů záložní adresy z konfigurace.
                 var kind = mail.CaseId is { } cid
                     ? await db.Cases.Where(c => c.Id == cid).Select(Case.OffenseKindEffective).FirstOrDefaultAsync()
                     : OffenseKind.Unspecified;
-                recipients = RecipientsFor(kind);
+                var list = (await CaseNoticeRecipientsAsync(kind)).Recipients;
+                if (mail.CaseId is { } caseId)
+                {
+                    var (users, addresses) = await NotifiedAsync(caseId);
+                    list = list.Where(r => !(r.UserId is { } u && users.Contains(u)) && !addresses.Contains(r.Email)).ToList();
+                }
+                recipients = list.Select(r => r.Email).ToArray();
+                if (list.Count == 1) mail.RecipientUserId = list[0].UserId;
             }
             if (recipients.Length == 0) return false;
             mail.To = string.Join(", ", recipients);
@@ -55,8 +63,9 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     public string[] Recipients() => Split(notifications.Value.Recipients);
 
     /// <summary>
-    /// Příjemci avíza podle druhu přestupku: dopravní / obecné, bez nastavení společní příjemci (Recipients).
-    /// Neurčeno = příjemci obou skupin.
+    /// ZÁLOŽNÍ adresy z konfigurace (NOTIFY_TRAFFIC_RECIPIENTS / NOTIFY_GENERAL_RECIPIENTS, jinak NOTIFY_RECIPIENTS).
+    /// Od 0.11.0 se avíza posílají členům skupin MMCH; záložní adresy jen pro skupinu, která nemá nikoho.
+    /// Neurčeno = adresy obou skupin.
     /// </summary>
     public string[] RecipientsFor(OffenseKind kind)
     {
@@ -82,6 +91,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     [
         AuditService.Actions.UserCreated, AuditService.Actions.AdminBootstrapped,
         AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged, AuditService.Actions.UserGroupsChanged,
+        AuditService.Actions.UserDeleted, AuditService.Actions.UserAnonymized,
     ];
 
     /// <summary>
@@ -131,66 +141,182 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
 
     public const int MaxErrorLength = 1000;
 
+    /// <summary>Adresát avíza k případu: uživatel MMCH (UserId) nebo záložní adresa z konfigurace (UserId null).</summary>
+    public sealed record NoticeRecipient(Guid? UserId, string Email, string? UserName = null);
+
+    /// <summary>Příjemci avíz pro jednu skupinu MMCH: členové, nebo (když skupina nemá nikoho) záložní adresy.</summary>
+    public sealed record GroupRecipients(MmchGroups Group, IReadOnlyList<NoticeRecipient> Members, string[] Fallback)
+    {
+        public bool UsesFallback => Members.Count == 0;
+        public IReadOnlyList<NoticeRecipient> Effective => UsesFallback ? Fallback.Select(a => new NoticeRecipient(null, a)).ToList() : Members;
+    }
+
     /// <summary>
-    /// Avízo o novém předání pro MMCH. Záměrně BEZ údajů o přestupci, ČJ, názvu i videa –
-    /// jen číslo předání, čas, počet souborů a odkaz (CLAUDE.md bod 3).
+    /// Aktivní nesmazaní uživatelé MMCH s e-mailem, kteří mají danou skupinu. Skupiny a stav se čtou z databáze
+    /// v okamžiku avíza – změna skupiny se projeví u dalšího avíza.
     /// </summary>
-    public OutboxEmail EnqueueHandoverNotice(HandoverSnapshot s)
+    public async Task<GroupRecipients> GroupRecipientsAsync(MmchGroups mmchGroup, CancellationToken ct = default)
+    {
+        var members = await (from u in db.Users
+                             join ur in db.UserRoles on u.Id equals ur.UserId
+                             join r in db.Roles on ur.RoleId equals r.Id
+                             where r.Name == Roles.Mmch && u.IsActive && u.DeletedAt == null && u.Email != null && u.Email != ""
+                                   && (u.MmchGroups & mmchGroup) == mmchGroup
+                             orderby u.UserName
+                             select new NoticeRecipient(u.Id, u.Email!, u.UserName)).ToListAsync(ct);
+        var fallback = RecipientsFor(mmchGroup == MmchGroups.Traffic ? OffenseKind.Traffic : OffenseKind.General);
+        return new(mmchGroup, members, fallback);
+    }
+
+    /// <summary>Skupiny, kterým patří avízo k druhu: Dopravní / Obecný a ostatní, Neurčeno = obě.</summary>
+    public static MmchGroups[] GroupsFor(OffenseKind kind) => kind switch
+    {
+        OffenseKind.Traffic => [MmchGroups.Traffic],
+        OffenseKind.General => [MmchGroups.General],
+        _ => [MmchGroups.Traffic, MmchGroups.General],
+    };
+
+    /// <summary>Příjemci avíza k případu daného druhu; každá adresa nejvýše jednou (člen obou skupin, sdílená adresa).</summary>
+    public async Task<(IReadOnlyList<NoticeRecipient> Recipients, IReadOnlyList<GroupRecipients> Groups)> CaseNoticeRecipientsAsync(OffenseKind kind, CancellationToken ct = default)
+    {
+        var groups = new List<GroupRecipients>();
+        foreach (var g in GroupsFor(kind)) groups.Add(await GroupRecipientsAsync(g, ct));
+        var all = groups.SelectMany(g => g.Effective).DistinctBy(r => r.Email, StringComparer.OrdinalIgnoreCase).ToList();
+        return (all, groups);
+    }
+
+    /// <summary>Kdo už k případu avízo o předání má (uživatelé i adresy) – max. 1 e-mail na případ a adresáta.</summary>
+    private async Task<(HashSet<Guid> Users, HashSet<string> Addresses)> NotifiedAsync(Guid caseId, CancellationToken ct = default)
+    {
+        var sent = await db.OutboxEmails.AsNoTracking().Where(m => m.CaseId == caseId && m.Kind == OutboxKind.Handover)
+            .Select(m => new { m.RecipientUserId, m.To }).ToListAsync(ct);
+        // Avíza ze stejného požadavku, ještě neuložená.
+        var pending = db.ChangeTracker.Entries<OutboxEmail>().Where(e => e.State == EntityState.Added
+            && e.Entity.CaseId == caseId && e.Entity.Kind == OutboxKind.Handover).Select(e => new { e.Entity.RecipientUserId, e.Entity.To });
+        var users = new HashSet<Guid>();
+        var addresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in sent.Concat(pending))
+        {
+            if (m.RecipientUserId is { } u) users.Add(u);
+            foreach (var a in m.To.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) addresses.Add(a);
+        }
+        return (users, addresses);
+    }
+
+    /// <summary>
+    /// Avíza k předání pro MMCH (0.11.0): každý aktivní uživatel MMCH ze skupiny odpovídající druhu dostane vlastní
+    /// e-mail, nejvýše jeden na případ (kdo ho už dostal – i při předchozím druhu – další nedostane). Skupina bez
+    /// členů s e-mailem → záložní adresy z konfigurace. Nikdo → jedno selhané avízo bez příjemců (vidí ho administrátor).
+    /// Text záměrně BEZ údajů o přestupci, ČJ, názvu i videa – jen číslo předání, čas, počet souborů, druh a odkaz.
+    /// <paramref name="reassigned"/> = avízo nové skupině po opravě nebo zařazení druhu v MMCH.
+    /// </summary>
+    public async Task<int> EnqueueHandoverNoticesAsync(Guid caseId, string handoverNumber, DateTimeOffset submittedAt, int attachmentCount,
+        OffenseKind kind, bool reassigned = false, CancellationToken ct = default)
     {
         var b = branding.Value;
-        // Odkaz se do uloženého textu NEVKLÁDÁ: doplní se až při odeslání z aktuální veřejné adresy
-        // (změna adresy aplikace se tak projeví i u avíz, která čekají nebo se posílají znovu).
-        var link = LinkPlaceholder;
-        var kind = s.Case.OffenseKind ?? OffenseKind.Unspecified;
+        var intro = reassigned
+            ? $"v aplikaci {b.AppTitle} byl případ zařazen jako „{CaseDisplay.KindLabel(kind)}“ a nově patří vaší skupině."
+            : $"v aplikaci {b.AppTitle} bylo přijato nové předání od organizace {b.SenderName}.";
+        // Odkaz se do uloženého textu NEVKLÁDÁ: doplní se až při odeslání z aktuální veřejné adresy.
         var body = $"""
             Dobrý den,
 
-            v aplikaci {b.AppTitle} bylo přijato nové předání od organizace {b.SenderName}.
+            {intro}
 
-            Číslo předání: {s.HandoverNumber}
-            Odesláno: {AppTime.Format(s.SubmittedAt)}
-            Počet videozáznamů: {s.Attachments.Count}
+            Číslo předání: {handoverNumber}
+            Odesláno: {AppTime.Format(submittedAt)}
+            Počet videozáznamů: {attachmentCount}
             Druh přestupku: {CaseDisplay.KindLabel(kind)}
 
-            {LinkLinePrefix}{link}
+            {LinkLinePrefix}{LinkPlaceholder}
 
             Zpráva neobsahuje osobní údaje ani videozáznamy. Byla vygenerována automaticky, neodpovídejte na ni.
             """;
-        var recipients = RecipientsFor(kind);
+        var subject = reassigned ? $"Předání videozáznamu {handoverNumber} – zařazeno do vaší skupiny" : $"Nové předání videozáznamu {handoverNumber}";
+        var (recipients, _) = await CaseNoticeRecipientsAsync(kind, ct);
+        var (users, addresses) = await NotifiedAsync(caseId, ct);
+        var fresh = recipients.Where(r => !(r.UserId is { } u && users.Contains(u)) && !addresses.Contains(r.Email)).ToList();
+        var now = time.GetUtcNow();
+        foreach (var r in fresh)
+            db.OutboxEmails.Add(new OutboxEmail
+            {
+                Id = Guid.NewGuid(), CreatedAt = now, To = r.Email, RecipientUserId = r.UserId, Subject = subject, Body = body,
+                Status = OutboxStatus.Pending, NextAttemptAt = now, CaseId = caseId,
+            });
+        if (recipients.Count == 0 && !reassigned)
+        {
+            // Předání se nesmí zablokovat – zpráva se uloží jako selhaná a je vidět v provozním přehledu.
+            db.OutboxEmails.Add(new OutboxEmail
+            {
+                Id = Guid.NewGuid(), CreatedAt = now, To = "", Subject = subject, Body = body, CaseId = caseId,
+                Status = OutboxStatus.Failed, NextAttemptAt = now,
+                LastError = "Skupina MMCH nemá žádného aktivního uživatele s e-mailem a nejsou nastaveny záložní adresy.",
+            });
+            log.LogWarning("Avízo k předání {Number} nelze doručit: skupina nemá příjemce", handoverNumber);
+        }
+        return fresh.Count;
+    }
+
+    /// <summary>„Vaše heslo bylo změněno“ – jen uživateli samotnému (bez hesla); null = uživatel nemá e-mail.</summary>
+    public OutboxEmail? EnqueuePasswordChangedNotice(AppUser user, string? ip)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email)) return null;
+        var b = branding.Value;
         var now = time.GetUtcNow();
         var mail = new OutboxEmail
         {
             Id = Guid.NewGuid(),
+            Kind = OutboxKind.UserNotice,
             CreatedAt = now,
-            To = string.Join(", ", recipients),
-            Subject = $"Nové předání videozáznamu {s.HandoverNumber}",
-            Body = body,
+            To = user.Email.Trim(),
+            RecipientUserId = user.Id,
+            Subject = $"Vaše heslo bylo změněno – {b.AppTitle}",
+            Body = $"""
+                Dobrý den,
+
+                heslo k vašemu účtu {user.UserName} v aplikaci {b.AppTitle} bylo změněno.
+
+                Čas: {AppTime.Format(now)}
+                Adresa, ze které ke změně došlo: {ip ?? "neuvedena"}
+
+                Ostatní přihlášení k účtu byla ukončena. Pokud jste heslo neměnili, kontaktujte neprodleně správce aplikace.
+                Zpráva neobsahuje heslo. Byla vygenerována automaticky, neodpovídejte na ni.
+                """,
             Status = OutboxStatus.Pending,
             NextAttemptAt = now,
-            CaseId = s.Case.Id,
         };
-        if (recipients.Length == 0)
-        {
-            // Předání se nesmí zablokovat – zpráva se uloží jako selhaná a je vidět v provozním přehledu.
-            mail.Status = OutboxStatus.Failed;
-            mail.LastError = "Nejsou nastaveni příjemci avíz o předání.";
-            log.LogWarning("Avízo k předání {Number} nelze doručit: nejsou nastaveni příjemci", s.HandoverNumber);
-        }
         db.OutboxEmails.Add(mail);
         return mail;
     }
 
     /// <summary>
-    /// Týdenní souhrn případů ke skartaci (po termínu a do <paramref name="warnDays"/> dní) pro příjemce MMCH podle druhu.
+    /// Týdenní souhrn případů ke skartaci (po termínu a do <paramref name="warnDays"/> dní) pro členy skupin MMCH podle druhu
+    /// (skupina bez členů → záložní adresy); každý adresát jednu zprávu jen s případy svých skupin.
     /// Jen čísla předání, druh, datum skartace a stav – bez údajů o případu a přestupci.
     /// </summary>
-    public void EnqueueShredDigest(IReadOnlyList<Admin.ShredDigestItem> items, DateOnly today, int warnDays)
+    public async Task EnqueueShredDigestAsync(IReadOnlyList<Admin.ShredDigestItem> items, DateOnly today, int warnDays, CancellationToken ct = default)
     {
         var baseUrl = notifications.Value.PublicBaseUrl;
         var link = string.IsNullOrWhiteSpace(baseUrl) ? "v aplikaci: Přehled → K výmazu" : $"{baseUrl.TrimEnd('/')}/Mmch/Skartace";
         var now = time.GetUtcNow();
-        // Stejná sada příjemců = jedna zpráva (příjemci se mohou pro druhy překrývat).
-        foreach (var group in items.GroupBy(i => string.Join(", ", RecipientsFor(i.Kind))))
+        var byGroup = new Dictionary<MmchGroups, IReadOnlyList<NoticeRecipient>>();
+        foreach (var g in new[] { MmchGroups.Traffic, MmchGroups.General })
+            byGroup[g] = (await GroupRecipientsAsync(g, ct)).Effective;
+        var perAddress = new Dictionary<string, (Guid? UserId, List<Admin.ShredDigestItem> Items)>(StringComparer.OrdinalIgnoreCase);
+        var orphans = new List<Admin.ShredDigestItem>();
+        foreach (var i in items)
+        {
+            var recipients = GroupsFor(i.Kind).SelectMany(g => byGroup[g]).DistinctBy(r => r.Email, StringComparer.OrdinalIgnoreCase).ToList();
+            if (recipients.Count == 0) orphans.Add(i);
+            foreach (var r in recipients)
+            {
+                if (!perAddress.TryGetValue(r.Email, out var entry)) perAddress[r.Email] = entry = (r.UserId, []);
+                entry.Items.Add(i);
+            }
+        }
+        var batches = perAddress.Select(p => (To: p.Key, p.Value.UserId, p.Value.Items)).ToList();
+        if (orphans.Count > 0) batches.Add(("", null, orphans));
+        foreach (var (to, userId, group) in batches)
         {
             var lines = group.Select(i =>
             {
@@ -202,7 +328,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             var body = $"""
                 Dobrý den,
 
-                souhrn případů, u kterých nastal termín skartace nebo nastane do {warnDays} dní:
+                souhrn případů vašich skupin, u kterých nastal termín skartace nebo nastane do {warnDays} dní:
 
                 {string.Join(Environment.NewLine, lines)}
 
@@ -218,16 +344,17 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
                 Id = Guid.NewGuid(),
                 Kind = OutboxKind.ShredDigest,
                 CreatedAt = now,
-                To = group.Key,
-                Subject = $"Skartace – případy po termínu nebo do {warnDays} dní: {group.Count()}",
+                To = to,
+                RecipientUserId = userId,
+                Subject = $"Skartace – případy po termínu nebo do {warnDays} dní: {group.Count}",
                 Body = body,
                 Status = OutboxStatus.Pending,
                 NextAttemptAt = now,
             };
-            if (group.Key.Length == 0)
+            if (to.Length == 0)
             {
                 mail.Status = OutboxStatus.Failed;
-                mail.LastError = "Nejsou nastaveni příjemci avíz MMCH.";
+                mail.LastError = "Skupina MMCH nemá žádného aktivního uživatele s e-mailem a nejsou nastaveny záložní adresy.";
             }
             db.OutboxEmails.Add(mail);
         }
