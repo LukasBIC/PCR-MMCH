@@ -61,7 +61,7 @@
                 {
                     <tr>
                         <td>@AppTime.Format(e.At)</td>
-                        <td>@e.UserName</td>
+                        <td>@AuditDisplay.User(e, Model.DeletedUsers)</td>
                         <td><strong>@AuditDisplay.Label(e.Action)</strong><small>@e.Action</small></td>
                         <td class="wrap">@AuditDisplay.Target(e.Action, e.Target, e.UserName)@if (e.CaseId is { } cid) {<small>případ @cid.ToString()[..8]…</small>}</td>
                         <td class="wrap">@e.Detail</td>

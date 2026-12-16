@@ -52,4 +52,8 @@
         </div>
     </div>
 </div>
+@if (Model.DeletedCount > 0)
+{
+    <p class="form-note mt-18" id="smazane-ucty">Smazané (anonymizované) účty: @Model.DeletedCount – v seznamu se nezobrazují, v auditu jsou uvedeny jako „Smazaný uživatel (původně …)“.</p>
+}
 <div class="hint mt-18"><strong>Oddělení pravomocí</strong>Administrátor nevidí automaticky obsah případů ani videozáznamy. Role @b.SenderShort nemá po odeslání oprávnění k videím a role @b.RecipientShort nesmí měnit původní údaje @b.SenderShort.</div>

@@ -112,6 +112,10 @@ public static class AuditCsv
             }).ToListAsync(ct))
             .ToDictionary(x => x.Id, x => x.Kind);
 
+    /// <summary>Id anonymizovaných (smazaných s vazbami) účtů – v auditu se zobrazí „Smazaný uživatel (původně …)“.</summary>
+    public static async Task<HashSet<Guid>> DeletedUsersAsync(Data.AppDbContext db, CancellationToken ct = default) =>
+        (await db.Users.AsNoTracking().Where(u => u.DeletedAt != null).Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+
     public static string? KindOf(AuditEvent e, IReadOnlyDictionary<Guid, OffenseKind>? kinds) =>
         e.CaseId is { } id && kinds?.TryGetValue(id, out var k) == true ? CaseDisplay.KindLabel(k) : null;
 
@@ -121,9 +125,9 @@ public static class AuditCsv
     public static string FormatTime(DateTimeOffset utc) =>
         AppTime.ToLocal(utc).ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
 
-    public static IEnumerable<string?> Row(AuditEvent e, IReadOnlyDictionary<Guid, OffenseKind>? kinds = null) =>
+    public static IEnumerable<string?> Row(AuditEvent e, IReadOnlyDictionary<Guid, OffenseKind>? kinds = null, IReadOnlySet<Guid>? deletedUsers = null) =>
     [
-        FormatTime(e.At), e.UserName, AuditDisplay.Label(e.Action), e.Action, e.Target, e.CaseId?.ToString(),
+        FormatTime(e.At), deletedUsers is null ? e.UserName : AuditDisplay.User(e, deletedUsers), AuditDisplay.Label(e.Action), e.Action, e.Target, e.CaseId?.ToString(),
         KindOf(e, kinds), e.Detail, AuditDisplay.Ip(e.IpAddress), e.Success ? "Úspěch" : "Neúspěch",
     ];
 
@@ -143,13 +147,13 @@ public static class AuditCsv
 
     /// <summary>Zapíše CSV do proudu (po řádcích, bez načtení všeho do paměti).</summary>
     public static async Task WriteAsync(Stream output, IAsyncEnumerable<AuditEvent> events, CancellationToken ct,
-        IReadOnlyDictionary<Guid, OffenseKind>? kinds = null)
+        IReadOnlyDictionary<Guid, OffenseKind>? kinds = null, IReadOnlySet<Guid>? deletedUsers = null)
     {
         await using var w = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), 64 * 1024, leaveOpen: true);
         await w.WriteAsync('﻿');               // BOM – Excel pak pozná UTF-8
         await w.WriteAsync(Line(Header));
         await foreach (var e in events.WithCancellation(ct))
-            await w.WriteAsync(Line(Row(e, kinds)));
+            await w.WriteAsync(Line(Row(e, kinds, deletedUsers)));
         await w.FlushAsync(ct);
     }
 }

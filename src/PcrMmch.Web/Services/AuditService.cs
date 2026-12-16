@@ -22,6 +22,8 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string UserCreated = "user.created";
         public const string UserUpdated = "user.updated";
         public const string UserRoleChanged = "user.role_changed";
+        public const string UserDeleted = "user.deleted";
+        public const string UserAnonymized = "user.anonymized";
         /// <summary>Změna roku skartace (do 0.9.x) – jen pro zobrazení starých událostí.</summary>
         public const string ShredYearChanged = "case.shred_year_changed";
         public const string ShredDateChanged = "case.shred_date_changed";

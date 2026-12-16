@@ -14,11 +14,15 @@ public class IndexModel(AppDbContext db, TimeProvider time) : PageModel
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
     [BindProperty(SupportsGet = true)] public string? Role { get; set; }
     public IReadOnlyList<UserRow> Users { get; private set; } = [];
+    /// <summary>Anonymizované (smazané s vazbami) účty se v seznamu nezobrazují, jen jejich počet.</summary>
+    public int DeletedCount { get; private set; }
 
     public async Task OnGetAsync()
     {
         var now = time.GetUtcNow();
+        DeletedCount = await db.Users.CountAsync(u => u.DeletedAt != null);
         var q = from u in db.Users
+                where u.DeletedAt == null
                 let role = (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where ur.UserId == u.Id select r.Name).FirstOrDefault()
                 select new { u, role };
         if (!string.IsNullOrWhiteSpace(Q))

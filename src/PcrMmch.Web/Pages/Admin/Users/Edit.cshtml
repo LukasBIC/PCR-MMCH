@@ -7,7 +7,8 @@
 }
 <div class="detail-head">
     <a class="btn btn-secondary btn-sm" href="@Navigation.AdminUsers">@Icons.Get("back") Uživatelé a role</a>
-    <span class="tag @(u.IsActive ? "green" : "gray")">@(u.IsActive ? "Aktivní" : "Neaktivní")</span>
+    @if (u.DeletedAt is not null) { <span class="tag red">Smazaný (anonymizovaný) @AppTime.Format(u.DeletedAt)</span> }
+    else { <span class="tag @(u.IsActive ? "green" : "gray")">@(u.IsActive ? "Aktivní" : "Neaktivní")</span> }
     @if (Model.LockedOut) { <span class="tag red">Zablokován do @AppTime.Format(u.LockoutEnd)</span> }
     @if (u.MustChangePassword) { <span class="tag amber">Dočasné heslo</span> }
 </div>
@@ -25,6 +26,17 @@
     </div>
 }
 <div class="detail-layout">
+    @if (u.DeletedAt is not null)
+    {
+    <div class="card form-card">
+        <h3>Smazaný uživatel</h3>
+        <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
+        <p class="form-note">Účet měl vazby na případy nebo audit, proto byl anonymizován: bez e-mailu, hesla, skupin a role, trvale zablokovaný.
+            Původní přihlašovací jméno zůstává jen v auditních záznamech („Smazaný uživatel (původně …)“). Účet nelze upravit ani obnovit.</p>
+    </div>
+    }
+    else
+    {
     <div class="card form-card">
         <h3>Údaje a role</h3>
         <form method="post">
@@ -39,8 +51,22 @@
             </div>
         </form>
     </div>
+    }
     <div class="detail-side">
-        <div class="card">
+        <div class="card" id="aviza-uzivatele">
+            <div class="section-head"><h3>Avíza, která dostává</h3></div>
+            <div class="body-pad">
+                <ul class="notice-list">
+                    @foreach (var n in Model.Notices)
+                    {
+                        <li class="@(n.Warn ? "text-warn" : "")">@(n.Warn ? "⚠ " : "")@n.Text</li>
+                    }
+                </ul>
+            </div>
+        </div>
+        @if (u.DeletedAt is null)
+        {
+        <div class="card mt-18">
             <div class="section-head"><h3>Přístup</h3></div>
             <div class="body-pad">
                 <form method="post" asp-page-handler="ResetPassword" asp-route-id="@u.Id">
@@ -56,6 +82,40 @@
                 }
             </div>
         </div>
+        <div class="card mt-18" id="smazat-uzivatele">
+            <div class="section-head"><h3>Smazat uživatele</h3></div>
+            <div class="body-pad">
+                @if (Model.DeleteBlocked is not null)
+                {
+                    <p class="form-note">@Model.DeleteBlocked</p>
+                }
+                else
+                {
+                    <p class="form-note">
+                        @if (Model.Links.Count == 0)
+                        {
+                            <span>Účet nemá vazby na případy ani audit (kromě vlastního přihlašování) – <strong>smaže se úplně</strong>.</span>
+                        }
+                        else
+                        {
+                            <span>Účet má vazby (@string.Join(", ", Model.Links)) – <strong>anonymizuje se</strong>: login „smazany-…“, jméno „Smazaný uživatel“,
+                                bez e-mailu, hesla a skupin, trvale zablokovaný. Audit vazbu zachová.</span>
+                        }
+                    </p>
+                    <details>
+                        <summary class="btn btn-danger btn-sm">Smazat uživatele</summary>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@u.Id" class="mt-18">
+                            <div class="field">
+                                <label for="ConfirmUserName">Pro potvrzení napište přihlašovací jméno <b class="mono">@u.UserName</b></label>
+                                <input id="ConfirmUserName" name="ConfirmUserName" autocomplete="off" spellcheck="false" required />
+                            </div>
+                            <button type="submit" class="btn btn-danger">Ano, smazat uživatele</button>
+                        </form>
+                    </details>
+                }
+            </div>
+        </div>
+        }
         <div class="card mt-18">
             <div class="section-head"><h3>Poslední události</h3><a class="btn btn-secondary btn-sm show-all" id="vse-udalosti" href="/Admin/Audit?ucet=@Uri.EscapeDataString(u.UserName ?? "")">@ListPreview.ShowAllText @Icons.Get("arrow")</a></div>
             <div class="body-pad">
@@ -66,7 +126,7 @@
                 <div class="audit-timeline">
                     @foreach (var e in Model.RecentEvents)
                     {
-                        <div class="audit-item"><b>@AuditDisplay.Label(e.Action)@(e.Success ? "" : " (neúspěch)")</b><small>@AppTime.Format(e.At) · @e.UserName</small></div>
+                        <div class="audit-item"><b>@AuditDisplay.Label(e.Action)@(e.Success ? "" : " (neúspěch)")</b><small>@AppTime.Format(e.At) · @AuditDisplay.User(e, Model.DeletedUsers)</small></div>
                     }
                 </div>
             </div>
