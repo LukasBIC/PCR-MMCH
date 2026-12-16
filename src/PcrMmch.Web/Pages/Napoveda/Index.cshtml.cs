@@ -12,8 +12,10 @@ namespace PcrMmch.Web.Pages.Napoveda;
 public class IndexModel(
     IOptions<BrandingOptions> branding, IOptions<HelpOptions> help, IOptions<StorageOptions> storage,
     IOptions<SecurityOptions> security, IOptions<AccessOptions> access, IOptions<NotificationOptions> notifications,
-    IOptions<ShredOptions> shred) : PageModel
+    IOptions<ShredOptions> shred, IOptions<SealOptions> seal) : PageModel
 {
+    /// <summary>Protokoly se pečetí (nastaven certifikát pečeti).</summary>
+    public bool SealEnabled => !string.IsNullOrWhiteSpace(seal.Value.PfxPath);
     public BrandingOptions B => branding.Value;
     public HelpOptions Help => help.Value;
     public StorageOptions Storage => storage.Value;

@@ -55,6 +55,8 @@
                 nesmí obsahovat váš login ani jméno či příjmení; nesmí být stejné jako některé z posledních 5 hesel.</li>
             <li>Heslo můžete kdykoli změnit odkazem <b>Změnit heslo</b> pod svým jménem vpravo nahoře. Po změně vás aplikace odhlásí
                 na ostatních zařízeních a pošle vám e-mail „Vaše heslo bylo změněno“ – pokud jste heslo neměnili, ihned kontaktujte @supportText.</li>
+            <li>V horní liště vpravo otevře ikona <b>?</b> tuto nápovědu a ikona <b>stažení</b> vedle ní stáhne obrázkový <b>návod PDF pro vaši roli</b>
+                (@b.SenderShort, @b.RecipientShort, administrátor). Návod ke stažení je jen pro přihlášené a jen pro vlastní roli.</li>
             <li>Po @s.MaxFailedLogins neúspěšných pokusech se účet na @s.LockoutMinutes minut zablokuje. Odblokovat ho může i správce aplikace.</li>
             <li>Po @s.SessionIdleMinutes minutách nečinnosti a nejpozději po @s.SessionAbsoluteHours hodinách od přihlášení budete odhlášeni.
                 Rozpracovaná data uložená tlačítkem se neztratí. Po skončení práce se odhlaste ikonou vpravo nahoře.</li>
@@ -71,6 +73,9 @@
         <p>Nový případ založíte v menu <b>Nové předání</b>. Průvodce má tři kroky; rozpracovaný případ se ukládá průběžně a můžete se k němu vrátit
             z <b>Přehledu případů</b>.
             @(Model.Access.PcrVisibilityIsOrganization ? $"Vidíte rozpracované případy všech uživatelů {b.SenderShort}." : "Vidíte jen případy, které jste sami založili.")</p>
+        <h4>Přehled případů</h4>
+        <p>Po přihlášení vidíte čtyři dlaždice – <b>Rozpracované</b>, <b>Celkem odesláno</b>, <b>Převzato @b.RecipientShort</b> a <b>Dosud nepřevzato</b>;
+            kliknutím na dlaždici otevřete seznam s filtrem. Pod dlaždicemi jsou poslední případy včetně data skartace (u odeslaných).</p>
         <h4>Krok 1 – Údaje o případu</h4>
         <ol class="help-steps">
             <li>Zvolte <b>Druh přestupku</b>: <b>Dopravní</b>, nebo <b>@CaseDisplay.GeneralLabel</b>. Volba je povinná a nic není předvybráno.
@@ -103,9 +108,13 @@
             ještě před odesláním.</p>
         <h4>Po odeslání</h4>
         <p>Odeslaný případ je zamčený – údaje, druh přestupku ani videa už nezměníte.
-            @if (Model.Access.PcrCanViewAfterSubmit) {<span>V <b>Historii předání</b> vidíte jeho údaje, stav převzetí a protokol ke stažení; videa po odeslání přehrát ani stáhnout nelze.</span>}
+            @if (Model.Access.PcrCanViewAfterSubmit) {<span>V <b>Historii předání</b> vidíte jeho údaje, stav převzetí, datum skartace a protokol ke stažení; videa po odeslání přehrát ani stáhnout nelze.
+                Samostatné potvrzení o převzetí se od verze 0.10 nevytváří – převzetí poznáte podle stavu „Převzato“.</span>}
             else {<span>Odeslané případy už v aplikaci neuvidíte; uschovejte si číslo předání.</span>}
             Chybu v odeslaném případu řešte s @b.RecipientShort mimo aplikaci.</p>
+        <h4>Předávací protokol</h4>
+        <p>Protokol (PDF) má údaje o předání, předávajícím a přestupci, seznam videí s velikostmi a kontrolními součty SHA-256 a prohlášení.
+            Na poslední straně je vlevo dole <b>QR kód</b> s odkazem na detail předání v aplikaci (otevře se jen po přihlášení a s oprávněním)@(Model.SealEnabled ? " a vpravo dole viditelná elektronická pečeť – ověření viz časté dotazy" : "").</p>
     </div>
 </section>
 }
@@ -124,15 +133,16 @@
             obě skupiny) – nejvýše jeden e-mail na případ. Když případ někdo z @b.RecipientShort přeřadí do vaší skupiny, přijde avízo „zařazeno do vaší skupiny“.</p>
         <h4>Přehled a seznam</h4>
         <ol class="help-steps">
-            <li><b>Přehled @b.RecipientShort</b> má pod nadpisem vaše skupiny a čtyři dlaždice: nepřevzaté, převzaté, celkem (pod číslem rozpad podle druhu)
-                a k výmazu do 30 dní (zvýrazněná, jen když nějaké případy jsou). Kliknutím na dlaždici se otevře seznam s filtrem, pod dlaždicemi
-                jsou poslední předané případy. Obsazení úložiště je v levém panelu nad číslem verze.</li>
-            <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku a filtrujete podle stavu a druhu.</li>
+            <li><b>Přehled @b.RecipientShort</b> má pod nadpisem vaše skupiny a čtyři dlaždice: <b>Nepřevzaté</b>, <b>Převzaté</b>, <b>Celkem případů</b>
+                (pod číslem rozpad podle druhu) a <b>K výmazu do @Model.ShredWarnDays dní</b> (zvýrazní se, když nějaké případy jsou; „z toho po termínu“).
+                Kliknutím na dlaždici se otevře seznam s filtrem, pod dlaždicemi jsou poslední předané případy. Obsazení úložiště je v levém panelu nad číslem verze.</li>
+            <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku data skartace (např. 2029) a filtrujete podle stavu a druhu.</li>
             <li>Kliknutím na řádek otevřete detail případu.</li>
         </ol>
         <h4>Detail, videa a převzetí</h4>
         <ol class="help-steps">
-            <li>V detailu jsou údaje od @b.SenderShort, druh přestupku a odkazy na <b>Předávací protokol PDF</b>.</li>
+            <li>V detailu jsou údaje od @b.SenderShort (přestupce jako „PŘÍJMENÍ Jméno“ a datum narození), druh přestupku, datum skartace a odkaz na <b>Předávací protokol PDF</b>.
+                QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci@(Model.SealEnabled ? "; vpravo dole je elektronická pečeť" : "").</li>
             <li>Na záložce <b>Videozáznamy</b> video přehrajete (MP4, MOV) nebo stáhnete. Kontrolní součet SHA-256 v protokolu ověří,
                 že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
             <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
@@ -172,6 +182,11 @@
     <div class="section-head"><h3>Správa systému</h3></div>
     <div class="body-pad">
         <p>Administrátor spravuje účty a provoz, ale <b>nemá přístup k obsahu případů</b> (údaje o přestupci, videa, protokoly).</p>
+        <h4>Přehled správy systému</h4>
+        <p>Dlaždice <b>Aktivní uživatelé</b> (podle rolí), <b>Předané případy</b> (jen počet), <b>Auditní události</b> za 24 hodin, <b>Fronta avíz</b>
+            (při selhání červeně) a <b>Skartace po termínu</b>. Pod nimi provozní stav (databáze, úložiště, volné místo), poslední auditní události
+            a <b>bezpečnostně významné změny účtů</b>. Upozornění se zobrazí, když nejsou nastaveni bezpečnostní příjemci nebo když některá skupina
+            @b.RecipientShort nemá žádného aktivního uživatele s e-mailem pro avíza o předání.</p>
         <h4>Uživatelé a role</h4>
         <ol class="help-steps">
             <li><b>Uživatelé a role → Nový uživatel</b>: přihlašovací jméno, celé jméno, e-mail a role (@b.SenderShort, @b.RecipientShort, administrátor).</li>
@@ -186,7 +201,7 @@
                 zablokovaný. V auditu se zobrazí jako „Smazaný uživatel (původně …)“. Sebe ani posledního aktivního administrátora smazat nelze.</li>
             <li>Hesla nastavená správcem (dočasná) i hesla uživatelů splňují pravidla vyhlášky o kybernetické bezpečnosti (12 znaků, 3 ze 4 skupin, bez loginu a jména, ne posledních 5).</li>
         </ol>
-        <p>Založení účtu, reset hesla a změna role nebo skupin jsou <b>bezpečnostně významné změny</b>: odejde o nich avízo bezpečnostním příjemcům
+        <p>Založení účtu, reset hesla, změna role nebo skupin a smazání či anonymizace účtu jsou <b>bezpečnostně významné změny</b>: odejde o nich avízo bezpečnostním příjemcům
             a zobrazí se na přehledu správy systému.</p>
         <h4>Audit, skartace a avíza</h4>
         <ol class="help-steps">
@@ -221,7 +236,7 @@
             <li>Zavřete a znovu otevřete prohlížeč. Varování o certifikátu nikdy neobcházejte tlačítkem „Pokračovat“ – mohli byste se připojit k podvržené stránce.</li>
         </ol>
         <h4 id="overeni-pecete">Jak ověřit elektronickou pečeť na protokolu (Adobe Acrobat Reader)?</h4>
-        <p>Předávací protokol je opatřen <b>elektronickou pečetí</b> (PAdES). Pečeť potvrzuje, kdo dokument vydal,
+        <p>Předávací protokol je @(Model.SealEnabled ? "" : "(pokud ji provozovatel nastavil) ")opatřen <b>elektronickou pečetí</b> (PAdES) – viditelné razítko je vpravo dole na poslední straně. Pečeť potvrzuje, kdo dokument vydal,
             a že se od zapečetění nezměnil – ani jeden bajt.</p>
         <ol class="help-steps">
             <li>Stáhněte PDF z aplikace a otevřete ho v <b>Adobe Acrobat Reader</b> (náhled PDF v prohlížeči pečeť neověřuje).</li>
@@ -234,6 +249,14 @@
                 a kontaktujte @supportText.</li>
         </ol>
         <p>Dokumenty vytvořené před zavedením pečeti pečeť nemají; jejich pravost ověří otisk SHA-256 uložený v aplikaci.</p>
+        <h4 id="pristup-odepren">Zobrazila se stránka „Přístup odepřen“</h4>
+        <p>Otevřeli jste stránku určenou jiné roli (např. správu uživatelů jako @b.SenderShort). Stránka ukáže, pod jakým účtem a rolí jste přihlášeni
+            a pro koho je stránka určena; pokus se zaznamená do auditu. Zvolte <b>Zpět na přehled</b>, nebo <b>Přihlásit se jako jiný uživatel</b>.
+            Odkaz na konkrétní případ bez oprávnění naproti tomu skončí chybou „nenalezeno“ (viz níže).</p>
+        <h4 id="qr-kod">K čemu je QR kód na protokolu?</h4>
+        <p>QR kód vlevo dole na poslední straně předávacího protokolu obsahuje krátký odkaz na detail předání v aplikaci (nebo jen číslo předání,
+            pokud není nastavena veřejná adresa aplikace). Po načtení vás aplikace nechá přihlásit a detail otevře jen s oprávněním; jinak odpoví „nenalezeno“.
+            QR kód nenahrazuje pečeť ani kontrolní součty.</p>
         <h4>Zapomněl(a) jsem heslo</h4>
         <p>Samoobslužná obnova hesla není. Kontaktujte @supportText; správce aplikace vám heslo resetuje a předá nové dočasné heslo, které si při přihlášení změníte.
             Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>

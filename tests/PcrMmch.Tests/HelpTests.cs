@@ -55,6 +55,8 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
         Assert.Contains("id=\"podpora\"", html);
         Assert.All(RoleSections, s => Assert.DoesNotContain(s, html));
         Assert.DoesNotContain("id=\"navod-pdf\"", html);
+        Assert.DoesNotContain("id=\"navod-ikona\"", html);
+        Assert.DoesNotContain("id=\"navod-ikona\"", login);
         Assert.DoesNotContain("class=\"sidebar\"", html);                 // bez menu aplikace
 
         // Údaje z konfigurace: kontakt, CA, adresa, limity a formáty, zámek účtu.
@@ -84,6 +86,8 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
         var client = await app.LoggedInAsync(user);
         var home = await client.GetStringAsync("/");
         Assert.Contains($"id=\"napoveda-ikona\" href=\"/Napoveda#{slug}\"", home);
+        // Vedle „?“ stejně velké tlačítko pro stažení návodu vlastní role (0.11.1).
+        Assert.Contains($"<a class=\"btn btn-sm btn-icon help-link\" id=\"navod-ikona\" href=\"/Napoveda/Navod/{slug}\" title=\"Stáhnout návod PDF\" download>", home);
 
         var html = await client.GetStringAsync("/Napoveda");
         Assert.Contains($"id=\"{slug}\"", html);
@@ -102,7 +106,8 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
             {
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
                 Assert.Equal("application/pdf", res.Content.Headers.ContentType?.MediaType);
-                Assert.Equal($"navod-{slug}.pdf", res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName);
+                var label = slug switch { "pcr" => "PCR", "mmch" => "MMCH", _ => "Admin" };
+                Assert.Equal($"Navod-{label}-v{AppVersion.Version}.pdf", res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName);
                 Assert.Contains($"syntetický návod {slug}", await res.Content.ReadAsStringAsync());
             }
             else
@@ -134,6 +139,8 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
         Assert.Contains("id=\"prihlaseni\"", html);
         Assert.All(RoleSections, s => Assert.DoesNotContain(s, html));
         Assert.DoesNotContain("id=\"navod-pdf\"", html);
+        Assert.DoesNotContain("id=\"navod-ikona\"", html);
+        Assert.DoesNotContain("id=\"navod-ikona\"", await client.GetStringAsync("/Account/ChangePassword"));
         // Ostatní stránky dál přesměrují na změnu hesla.
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/Mmch/Cases")).StatusCode);
     }
@@ -158,6 +165,19 @@ public class HelpDefaultsTests(AppFactory app) : IClassFixture<AppFactory>
     [InlineData("https://example.invalid/ca.crt", "https://example.invalid/ca.crt")]
     public void Odkaz_na_CA_jen_http_https(string url, string? expected) =>
         Assert.Equal(expected, new HelpOptions { RootCaUrl = url }.SafeRootCaUrl);
+
+    [Theory]
+    [InlineData(Roles.Pcr, "PČR", "MMCH", "Navod-PCR-v")]
+    [InlineData(Roles.Mmch, "PČR", "MMCH", "Navod-MMCH-v")]
+    [InlineData(Roles.Admin, "PČR", "MMCH", "Navod-Admin-v")]
+    [InlineData(Roles.Pcr, "MP Ústí", "MM Ústí n. L.", "Navod-MPUsti-v")]
+    [InlineData(Roles.Mmch, "MP Ústí", "MM Ústí n. L.", "Navod-MMUstinL-v")]
+    public void Nazev_staženého_navodu_podle_role_a_verze(string role, string sender, string recipient, string prefix)
+    {
+        var name = HelpGuides.DownloadName(role, new BrandingOptions { SenderShort = sender, RecipientShort = recipient });
+        Assert.Equal($"{prefix}{AppVersion.Version}.pdf", name);
+        Assert.Matches("^[A-Za-z0-9.-]+$", name);
+    }
 
 }
 

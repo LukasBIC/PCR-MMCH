@@ -1,5 +1,6 @@
 @inject IOptions<BrandingOptions> BrandingOpts
 @inject PcrMmch.Web.Services.StorageUsageService StorageUsage
+@inject IOptions<HelpOptions> HelpOpts
 @{
     var b = BrandingOpts.Value;
     var user = User;
@@ -107,6 +108,10 @@
             </div>
             <div class="topright">
                 <a class="btn btn-sm btn-icon help-link" id="napoveda-ikona" href="/Napoveda@(role is not null && !mustChange ? "#" + HelpGuides.Slugs[role] : "")" title="Nápověda">@Icons.Get("help")<span class="sr-only">Nápověda</span></a>
+                @if (role is not null && !mustChange && HelpGuides.Find(HelpOpts.Value, role) is not null)
+                {
+                    <a class="btn btn-sm btn-icon help-link" id="navod-ikona" href="@HelpGuides.Url(role)" title="Stáhnout návod PDF" download>@Icons.Get("download")<span class="sr-only">Stáhnout návod PDF</span></a>
+                }
                 <div class="user">
                     <div class="avatar" aria-hidden="true">@initials</div>
                     <span><b>@userTitle</b><small>@userSub</small><small class="user-links"><a href="/Account/ChangePassword" id="zmenit-heslo">Změnit heslo</a></small></span>

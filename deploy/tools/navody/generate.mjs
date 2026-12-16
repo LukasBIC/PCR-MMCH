@@ -195,6 +195,18 @@ async function run(browser, info) {
   await admin.getByRole('link', { name: 'Pokračovat do aplikace' }).click();
   await admin.waitForLoadState('networkidle');
 
+  // Horní lišta: nápověda, návod PDF, změna hesla (snímek z přehledu administrátora – lišta je u všech rolí stejná).
+  const headerShot = await shot(admin, { mark: [admin.locator('#napoveda-ikona'), admin.locator('#navod-ikona'), admin.locator('#zmenit-heslo')], area: admin.locator('.topbar') });
+  // Změna hesla z menu: pravidla ZoKB s ukazatelem splnění (rozepsané slabé heslo – nic se neukládá).
+  await admin.goto(`${APP}/Account/ChangePassword`);
+  await admin.getByLabel('Nové heslo', { exact: true }).fill('kratke-heslo');
+  const rulesShot = await shot(admin, { mark: [admin.locator('#pravidla-hesla')], area: admin.locator('main') });
+  // Stránka „Přístup odepřen“: administrátor otevře stránku určenou PČR.
+  await admin.goto(`${APP}/Pcr/Cases/New`);
+  await admin.locator('#pristup-odepren').waitFor();
+  const deniedShot = await shot(admin, { mark: [admin.locator('#odepreno-uzivatel')] });
+  await admin.goto(`${APP}/`);
+
   for (const role of ['pcr', 'mmch', 'admin']) {
     const step = chapter(role, 'Přihlášení', `Aplikace běží v prohlížeči na adrese, kterou vám sdělí správce. Je dostupná jen z povolené sítě.`);
     step('Přihlaste se', `Zadejte <b>(1)</b> přihlašovací jméno a <b>(2)</b> heslo, které vám předal správce, a zvolte <b>(3) Přihlásit se</b>.
@@ -203,6 +215,13 @@ async function run(browser, info) {
       <b>(2)</b> nové heslo a <b>(3)</b> nové heslo znovu. Heslo musí mít aspoň 12 znaků, aspoň 3 ze 4 skupin (malá, velká písmena,
       číslice, speciální znaky), nesmí obsahovat váš login ani jméno a nesmí být stejné jako posledních 5 hesel – u formuláře
       se průběžně odškrtává, co je splněno. Potvrďte tlačítkem <b>Změnit heslo</b>. Heslo později změníte odkazem <b>Změnit heslo</b> pod svým jménem vpravo nahoře.`, changeShot);
+    step('Horní lišta: nápověda, návod a změna hesla', `<b>(1) ?</b> otevře nápovědu pro vaši roli, <b>(2)</b> ikona stažení stáhne tento
+      <b>návod PDF</b> (vždy pro vaši roli a aktuální verzi aplikace) a <b>(3) Změnit heslo</b> pod vaším jménem otevře změnu hesla.`, headerShot);
+    step('Pravidla hesla', `Pravidla podle vyhlášky o kybernetické bezpečnosti jsou vypsaná u formuláře a během psaní se odškrtávají (zelená = splněno,
+      červená = nesplněno). Shodu s posledními 5 hesly ověří aplikace při uložení. Po změně hesla vás aplikace odhlásí na ostatních zařízeních
+      a pošle e-mail „Vaše heslo bylo změněno“ – pokud jste heslo neměnili, ihned kontaktujte správce.`, rulesShot);
+    step('Přístup odepřen', `Když otevřete stránku určenou jiné roli, zobrazí se <b>Přístup odepřen</b> s informací, pod jakým účtem jste přihlášeni
+      a pro koho je stránka určena. Pokus se zaznamená do auditu. Pokračujte tlačítkem <b>Zpět na přehled</b>, nebo <b>Přihlásit se jako jiný uživatel</b>.`, deniedShot);
     step('Nápověda je dostupná i před přihlášením', `Odkaz <b>Nápověda k přihlášení a časté dotazy</b> pod přihlašovacím formulářem vede na nápovědu:
       zapomenuté heslo, certifikát a import kořenové certifikační autority, formáty a limity videí a kontakt na podporu.`, loginHelpShot);
   }
@@ -210,8 +229,11 @@ async function run(browser, info) {
   // --- Administrátor: uživatelé ---
   const admUsers = chapter('admin', 'Uživatelé a role', `Administrátor spravuje účty a provoz, ale k obsahu případů (údaje o přestupci, videa, protokoly) přístup nemá.`);
   await admin.goto(`${APP}/`);
-  admUsers('Přehled správy systému', `Po přihlášení vidíte provozní stav, poslední auditní události a <b>bezpečnostně významné změny účtů</b>.
-    Nápovědu otevřete ikonou <b>?</b> v horní liště (zvýrazněno).`, await shot(admin, { mark: [admin.locator('#napoveda-ikona')] }));
+  admUsers('Přehled správy systému', `Dlaždice ukazují <b>(1)</b> aktivní uživatele podle rolí, počet předaných případů (bez obsahu), auditní události za 24 hodin,
+    stav fronty avíz (při selhání červeně) a skartace po termínu. Pod nimi je provozní stav (databáze, úložiště, volné místo), poslední auditní události
+    a <b>bezpečnostně významné změny účtů</b>. Upozornění se objeví, když nejsou nastaveni bezpečnostní příjemci nebo když skupina ${R} nemá nikoho s e-mailem
+    pro avíza o předání. Nápovědu a návod PDF otevřete ikonami <b>(2)</b> v horní liště.`,
+    await shot(admin, { mark: [admin.locator('.grid.stats'), admin.locator('#napoveda-ikona')] }));
 
   await admin.goto(`${APP}/Admin/Users`);
   admUsers('Seznam uživatelů', `V menu <b>Uživatelé a role</b> zvolte <b>Přidat uživatele</b>.`,
@@ -263,9 +285,14 @@ async function run(browser, info) {
   await admin.waitForLoadState('networkidle');
   admUsers('Karta uživatele', `V kartě uživatele změníte údaje, roli a skupiny (<b>Uložit změny</b>), <b>resetujete heslo</b> (zvýrazněno; uživatel dostane nové dočasné heslo).
     U účtu zablokovaného po neúspěšných pokusech se zobrazí i tlačítko <b>Odblokovat</b>. Karta <b>Avíza, která dostává</b> ukazuje, jaké e-maily
-    uživatel dostává (podle role, skupin a e-mailu). Odcházejícího pracovníka deaktivujte, nebo použijte <b>Smazat uživatele</b> (potvrzení napsáním loginu):
-    účet bez vazeb se smaže úplně, účet s vazbami na případy se anonymizuje. Změna role nebo skupin uživatele do minuty odhlásí a odejde o ní bezpečnostní avízo.`,
+    uživatel dostává (podle role, skupin a e-mailu). Odcházejícího pracovníka deaktivujte, nebo účet smažte (viz další krok). Změna role nebo skupin uživatele do minuty odhlásí a odejde o ní bezpečnostní avízo.`,
     await shot(admin, { mark: [admin.getByRole('button', { name: 'Resetovat heslo' })] }));
+  admUsers('Avíza uživatele a smazání účtu', `Karta <b>(1) Avíza, která dostává</b> ukazuje, jaké e-maily uživatel dostává: avízo o novém předání
+    podle skupin (nejvýše jedno na případ), avízo po přeřazení případu do jeho skupiny, týdenní souhrn ke skartaci a upozornění na změnu hesla;
+    upozorní i na chybějící e-mail nebo skupinu. <b>(2) Smazat uživatele</b> vyžaduje napsat login. Účet bez vazeb se smaže úplně; účet s vazbami
+    (případy, předání, převzetí, audit) se <b>anonymizuje</b> – login „smazany-…“, jméno „Smazaný uživatel“, bez e-mailu, hesla a skupin, trvale
+    zablokovaný; v auditu se zobrazí jako „Smazaný uživatel (původně …)“. Sebe ani posledního aktivního administrátora smazat nelze.`,
+    await shot(admin, { mark: [admin.locator('#aviza-uzivatele'), admin.locator('#smazat-uzivatele')], area: admin.locator('.detail-side') }));
 
   // --- PČR ---
   const pcr = await newSession(browser);
@@ -276,9 +303,9 @@ async function run(browser, info) {
   await pcr.waitForLoadState('networkidle');
 
   const pcrStart = chapter('pcr', 'Přehled případů', '');
-  pcrStart('Přehled po přihlášení', `Nahoře jsou <b>(1)</b> počty rozpracovaných a odeslaných případů – kliknutím na dlaždici otevřete
-    seznam s filtrem. Nový případ založíte v menu vlevo položkou <b>(2) Nové předání</b>. Pod dlaždicemi jsou poslední případy s datem skartace.
-    Nápovědu otevřete ikonou <b>(3) ?</b> v horní liště.`,
+  pcrStart('Přehled po přihlášení', `Nahoře jsou <b>(1)</b> dlaždice Rozpracované, Celkem odesláno, Převzato ${R} a Dosud nepřevzato – kliknutím
+    na dlaždici otevřete seznam s filtrem. Nový případ založíte v menu vlevo položkou <b>(2) Nové předání</b>. Pod dlaždicemi jsou poslední případy
+    s datem skartace. Nápovědu otevřete ikonou <b>(3) ?</b> v horní liště, návod PDF ikonou stažení vedle ní.`,
     await shot(pcr, { mark: [pcr.locator('#pocty'), pcr.locator('nav.nav').getByRole('link', { name: 'Nové předání' }), pcr.locator('#napoveda-ikona')] }));
 
   const s1 = chapter('pcr', 'Krok 1 – Údaje o případu', 'Průvodce má tři kroky. Rozpracovaný případ se ukládá a můžete se k němu vrátit z přehledu.');
@@ -330,7 +357,9 @@ async function run(browser, info) {
   await pcr.waitForLoadState('networkidle');
   const after = chapter('pcr', 'Po odeslání', `Odeslaný případ je zamčený: údaje, druh přestupku ani videa už nezměníte. Videa po odeslání nelze přehrát ani stáhnout.`);
   after('Protokol a stav převzetí', `V detailu odeslaného případu najdete číslo předání, stav převzetí ${R}, datum skartace určené při odeslání
-    a <b>předávací protokol (PDF)</b> ke stažení. QR kód v zápatí poslední strany protokolu otevře detail předání v aplikaci.
+    a <b>předávací protokol (PDF)</b> ke stažení. Samostatné potvrzení o převzetí se nevytváří – převzetí poznáte podle stavu „Převzato“.
+    Na poslední straně protokolu je vlevo dole <b>QR kód</b>, který po přihlášení otevře detail předání v aplikaci, a vpravo dole místo
+    pro elektronickou pečeť (pokud ji provozovatel nastavil; ověření v Adobe Acrobat Reader popisuje nápověda).
     Údaje předávajícího (útvar, služební číslo, telefon) jsou v protokolu z profilu, který vyplňuje správce – o opravu požádejte před odesláním.`,
     await shot(pcr, { mark: [pcr.getByRole('link', { name: /Stáhnout předávací protokol/ })], area: pcr.locator('main') }));
   await pcr.goto(`${APP}/Pcr/Cases`);
@@ -365,13 +394,14 @@ async function run(browser, info) {
 
   const m1 = chapter('mmch', 'Přehled a seznam případů', `Vidíte jen případy druhu svých skupin (Dopravní přestupky, Obecné a ostatní přestupky). Případy „Neurčeno“
     (z doby před zavedením druhu) vidí obě skupiny. Skupiny přiřazuje správce aplikace.`);
-  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny (pod nadpisem stránky). <b>(2)</b> Počty případů – kliknutím na dlaždici otevřete seznam s filtrem;
-    pod číslem „Celkem“ je rozpad podle druhu. <b>(3)</b> Případy k výmazu (po termínu skartace a do 30 dní) – zvýrazněné, jen pokud nějaké jsou.
-    Pod dlaždicemi jsou poslední předané případy. <b>(4)</b> Obsazení úložiště je v levém panelu nad verzí. Nápovědu otevřete ikonou <b>(5) ?</b>.
+  m1(`Přehled ${R}`, `<b>(1)</b> Vaše skupiny (pod nadpisem stránky). <b>(2)</b> Dlaždice Nepřevzaté, Převzaté a Celkem případů – kliknutím otevřete
+    seznam s filtrem; pod číslem „Celkem“ je rozpad podle druhu. <b>(3)</b> Dlaždice K výmazu do 30 dní – zvýrazní se, když nějaké případy jsou
+    (s počtem po termínu).
+    Pod dlaždicemi jsou poslední předané případy. <b>(4)</b> Obsazení úložiště je v levém panelu nad verzí. Nápovědu otevřete ikonou <b>(5) ?</b>, návod PDF ikonou stažení vedle ní.
     Pokud nemáte žádnou skupinu, uvidíte místo případů upozornění – obraťte se na správce.`,
     await shot(mmch, { mark: [mmch.locator('#podtitulek'), mmch.locator('#pocty'), mmch.locator('#karta-k-vymazu'), mmch.locator('#uloziste'), mmch.locator('#napoveda-ikona')] }));
   await mmch.goto(`${APP}/Mmch/Cases`);
-  m1('Přijaté případy', `Hledejte <b>(1)</b> podle ČJ, čísla předání, eSPIS, názvu nebo přestupce a filtrujte <b>(2)</b> podle stavu a druhu přestupku.
+  m1('Přijaté případy', `Hledejte <b>(1)</b> podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku data skartace a filtrujte <b>(2)</b> podle stavu a druhu přestupku.
     Sloupec <b>Druh</b> ukazuje platný druh případu. Kliknutím na řádek otevřete detail.`,
     await shot(mmch, { mark: [mmch.locator('input[name="q"]'), mmch.locator('#druh')], area: mmch.locator('main') }));
   await mmch.goto(`${APP}/Mmch/Skartace`);
@@ -385,7 +415,9 @@ async function run(browser, info) {
   await mmch.locator('tr', { hasText: 'UKAZKA-1/2026' }).getByRole('link').first().click();
   await mmch.waitForLoadState('networkidle');
   const detailUrl = mmch.url().split('?')[0];
-  m2('Detail případu', `V detailu jsou údaje od ${S}, <b>(1)</b> druh přestupku a <b>(2) předávací protokol PDF</b>. Videa najdete na záložce <b>Videozáznamy</b>.`,
+  m2('Detail případu', `V detailu jsou údaje od ${S} (přestupce jako „PŘÍJMENÍ Jméno“ s datem narození), <b>(1)</b> druh přestupku, datum skartace
+    a <b>(2) předávací protokol PDF</b>. QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci; vpravo dole je elektronická
+    pečeť (pokud ji provozovatel nastavil). Videa najdete na záložce <b>Videozáznamy</b>.`,
     await shot(mmch, { mark: [mmch.locator('.detail-head .tag', { hasText: 'Dopravní' }), mmch.getByRole('link', { name: /Předávací protokol/ }).first()] }));
   await mmch.goto(`${detailUrl}?tab=videa`);
   const play = mmch.getByRole('link', { name: 'Přehrát' }).first();
@@ -397,7 +429,8 @@ async function run(browser, info) {
     await shot(mmch, { mark: [mmch.getByRole('link', { name: 'Stáhnout' }).first()] }));
   await mmch.goto(detailUrl);
   const receive = mmch.getByRole('button', { name: `Potvrdit převzetí ${R}` });
-  m2('Potvrďte převzetí', `V části <b>Zpracování ${R}</b> můžete rovnou vyplnit číslo eSPIS a zvolit <b>Potvrdit převzetí ${R}</b>.`,
+  m2('Potvrďte převzetí', `V části <b>Zpracování ${R}</b> můžete rovnou vyplnit číslo eSPIS a zvolit <b>Potvrdit převzetí ${R}</b>.
+    Avízo o případu dostávají e-mailem členové skupiny podle druhu přestupku (nejvýše jedno na případ); po přeřazení do vaší skupiny přijde avízo „zařazeno do vaší skupiny“.`,
     await shot(mmch, { mark: [receive] }));
   await receive.click();
   await mmch.waitForLoadState('networkidle');

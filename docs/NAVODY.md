@@ -23,7 +23,12 @@
   a datem, obsah, očíslované kroky se snímky obrazovek, místa ke kliknutí zvýrazněná oranžovým rámečkem
   (u více prvků s čísly, na která odkazuje text). Dočasná hesla jsou na snímcích zakrytá.
 - Leží v `src/PcrMmch.Web/Help/` (mimo `wwwroot`), přibalí se do image a stahují se jen přes
-  `/Napoveda/Navod/{pcr|mmch|admin}` – **jen přihlášený uživatel dané role**, ostatním 404.
+  `/Napoveda/Navod/{pcr|mmch|admin}` – **jen přihlášený uživatel dané role**, ostatním 404. Odkaz je na stránce
+  Nápověda a (od 0.11.1) jako ikona stažení vedle „?“ v horní liště. Stažený soubor se jmenuje
+  `Navod-<zkratka role>-v<verze>.pdf` (např. `Navod-PCR-v0.11.1.pdf`, `Navod-MMCH-…`, `Navod-Admin-…`; zkratky z brandingu bez diakritiky).
+- Aktuálnost hlídá test `HelpCurrencyTests`: nápověda ani návody nesmí zmiňovat zrušené funkce (rok skartace zadávaný PČR,
+  potvrzení o převzetí jako nový dokument, „Obecný“ bez „a ostatní“, jedno pole pro jméno přestupce, důvod u změny data skartace).
+  Po změně textů v `generate.mjs` návody přegenerujte.
 - Snímky obsahují **výhradně syntetická data** (smyšlené osoby, ČJ `UKAZKA-…`, adresy `example.invalid`,
   ukázková videa vykreslená v prohlížeči).
 
