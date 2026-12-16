@@ -209,10 +209,10 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             .Where(e => e.Target == userName || e.UserName == userName).OrderBy(e => e.Id).ToListAsync();
     }
 
-    public async Task<HttpClient> LoggedInAsync(AppUser user)
+    public async Task<HttpClient> LoggedInAsync(AppUser user, string password = TestPassword)
     {
         var client = CreateBrowser();
-        var res = await client.LoginAsync(user.UserName!);
+        var res = await client.LoginAsync(user.UserName!, password);
         Assert.Equal(System.Net.HttpStatusCode.Redirect, res.StatusCode);
         return client;
     }

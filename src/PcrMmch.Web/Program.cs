@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -78,9 +79,13 @@ builder.Services
     {
         o.User.RequireUniqueEmail = false;
         o.SignIn.RequireConfirmedAccount = false;
-        o.Password.RequiredLength = 12;
+        // Pravidla hesel (ZoKB) kontroluje jen ZokbPasswordValidator – výchozí validátor Identity je odebrán níže.
+        o.Password.RequiredLength = PcrMmch.Web.Services.Security.PasswordPolicy.MinLength;
         o.Password.RequireNonAlphanumeric = false;
-        o.Password.RequiredUniqueChars = 4;
+        o.Password.RequireDigit = false;
+        o.Password.RequireLowercase = false;
+        o.Password.RequireUppercase = false;
+        o.Password.RequiredUniqueChars = 1;
         o.Lockout.AllowedForNewUsers = true;
         o.Lockout.MaxFailedAccessAttempts = security.MaxFailedLogins;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(security.LockoutMinutes);
@@ -88,7 +93,10 @@ builder.Services
     .AddEntityFrameworkStores<AppDbContext>()
     .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
     .AddSignInManager<ActiveUserSignInManager>()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddUserManager<PcrMmch.Web.Services.Security.AppUserManager>();
+builder.Services.RemoveAll<IPasswordValidator<AppUser>>();
+builder.Services.AddScoped<IPasswordValidator<AppUser>, PcrMmch.Web.Services.Security.ZokbPasswordValidator>();
 
 builder.Services.Configure<SecurityStampValidatorOptions>(o =>
 {

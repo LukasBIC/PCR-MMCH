@@ -314,11 +314,12 @@ public static class CliCommands
             await stderr.WriteLineAsync($"Uživatel '{username}' již existuje. Heslo se nemění.");
             return 4;
         }
-        var password = GeneratePassword();
+        var fullName = GetArg(args, "--name") ?? (role == Roles.Admin ? "Administrátor" : username);
+        var password = GeneratePasswordFor(username, fullName);
         var user = new AppUser
         {
             UserName = username,
-            FullName = GetArg(args, "--name") ?? (role == Roles.Admin ? "Administrátor" : username),
+            FullName = fullName,
             Email = GetArg(args, "--email"),
             IsActive = true,
             MustChangePassword = true,
@@ -355,6 +356,16 @@ public static class CliCommands
         foreach (var r in Roles.All)
             if (!await roles.RoleExistsAsync(r))
                 await roles.CreateAsync(new AppRole(r));
+    }
+
+    /// <summary>Dočasné heslo, které splňuje pravidla ZoKB pro daný účet (neobsahuje login ani jméno).</summary>
+    public static string GeneratePasswordFor(string? userName, string? fullName)
+    {
+        for (var i = 0; ; i++)
+        {
+            var p = GeneratePassword();
+            if (Security.PasswordPolicy.Check(p, userName, fullName).Count == 0 || i >= 50) return p;
+        }
     }
 
     public static string GeneratePassword(int length = 20)

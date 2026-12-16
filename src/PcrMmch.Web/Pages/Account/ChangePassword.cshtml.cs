@@ -7,8 +7,11 @@ using PcrMmch.Web.Services;
 
 namespace PcrMmch.Web.Pages.Account;
 
-public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditService audit) : PageModel
+public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditService audit,
+    Services.Mail.OutboxService outbox, Services.Mail.OutboxSignal signal) : PageModel
 {
+    /// <summary>Části loginu a jména, které heslo nesmí obsahovat – pro ukazatel splnění v prohlížeči (kontroluje i server).</summary>
+    public string ForbiddenParts { get; private set; } = "";
     [BindProperty] public InputModel Input { get; set; } = new();
     public bool MustChange { get; private set; }
     public bool Changed { get; private set; }
@@ -21,7 +24,7 @@ public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUs
         public string CurrentPassword { get; set; } = "";
 
         [Required(ErrorMessage = "Zadejte nové heslo.")]
-        [StringLength(256, MinimumLength = 12, ErrorMessage = "Nové heslo musí mít alespoň 12 znaků.")]
+        [StringLength(Services.Security.PasswordPolicy.MaxLength, ErrorMessage = "Nové heslo může mít nejvýše 256 znaků.")]
         [DataType(DataType.Password)]
         [Display(Name = "Nové heslo")]
         public string NewPassword { get; set; } = "";
@@ -38,14 +41,19 @@ public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUs
         var user = await users.GetUserAsync(User);
         if (user is null) return Challenge();
         MustChange = user.MustChangePassword;
+        Fill(user);
         return Page();
     }
+
+    private void Fill(AppUser user) =>
+        ForbiddenParts = string.Join(" ", Services.Security.PasswordPolicy.ForbiddenParts(user.UserName, user.FullName));
 
     public async Task<IActionResult> OnPostAsync()
     {
         var user = await users.GetUserAsync(User);
         if (user is null) return Challenge();
         MustChange = user.MustChangePassword;
+        Fill(user);
 
         if (ModelState.IsValid && Input.NewPassword == Input.CurrentPassword)
             ModelState.AddModelError("Input.NewPassword", "Nové heslo se musí lišit od současného.");
@@ -60,9 +68,14 @@ public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUs
             return Page();
         }
 
+        // ChangePasswordAsync změnil security stamp → ostatní relace uživatele skončí do 1 minuty (SecurityStampValidator);
+        // tato relace dostane nový stamp přes RefreshSignInAsync.
         user.MustChangePassword = false;
         await users.UpdateAsync(user);
-        await audit.WriteAsync(AuditService.Actions.PasswordChanged, target: user.UserName);
+        var notice = outbox.EnqueuePasswordChangedNotice(user, HttpContext.Connection.RemoteIpAddress?.ToString());
+        await audit.WriteAsync(AuditService.Actions.PasswordChanged, target: user.UserName,
+            detail: "ostatní relace odhlášeny; " + (notice is null ? "upozornění e-mailem neodesláno (účet nemá e-mail)" : "upozornění e-mailem zařazeno"));
+        if (notice is not null) signal.Notify();
         await signIn.RefreshSignInAsync(user);
         MustChange = false;
         Changed = true;
@@ -72,11 +85,7 @@ public class ChangePasswordModel(UserManager<AppUser> users, SignInManager<AppUs
     private static string Translate(IdentityError e) => e.Code switch
     {
         "PasswordMismatch" => "Současné heslo není správné.",
-        "PasswordTooShort" => "Nové heslo je příliš krátké (alespoň 12 znaků).",
-        "PasswordRequiresDigit" => "Nové heslo musí obsahovat číslici.",
-        "PasswordRequiresLower" => "Nové heslo musí obsahovat malé písmeno.",
-        "PasswordRequiresUpper" => "Nové heslo musí obsahovat velké písmeno.",
-        "PasswordRequiresUniqueChars" => "Nové heslo musí obsahovat alespoň 4 různé znaky.",
+        _ when e.Code.StartsWith("Zokb", StringComparison.Ordinal) => e.Description,   // české texty pravidel ZoKB
         _ => "Heslo nelze změnit: " + e.Description,
     };
 }
