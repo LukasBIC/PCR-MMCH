@@ -232,6 +232,36 @@ Pravidlo od 0.10.0 (otázka 3):
   datum, stav); v logu aplikace po 3:00 hledejte „Skartace (dry-run“.
 - **Výmaz nemaže zálohy** – data zůstávají v zálohách serveru do jejich expirace (docs/BACKUP_RESTORE.md).
 
+## Odstranění testovacích případů (od 0.10.1)
+
+Jednorázově, např. po zkušebním provozu: `purge-test-cases` smaže vyjmenované případy **stejnou cestou jako skartace**
+(skartační role `pcrmmch_shred`, každý případ v jedné transakci, soubory až po potvrzení transakce): záznam případu,
+předání se snímkem, přílohy, interní evidenci MMCH, historii změn data skartace a druhu, frontu avíz a z disku videa,
+protokol i případné potvrzení o převzetí. Na rozdíl od skartace nehledí na stav, pozastavení ani datum skartace.
+
+```bash
+dc run --rm app purge-test-cases --ids PRE-2026-000001,PRE-2026-000002                 # dry-run (výchozí)
+dc run --rm app purge-test-cases --ids PRE-2026-000001,PRE-2026-000002 --confirm       # ostré smazání
+dc run --rm app purge-test-cases --ids … --confirm --reset-numbering                    # + vrátit číslování
+```
+
+- `--ids` je povinné: jen výčet čísel předání `PRE-rrrr-nnnnnn` (nejvýše 100); „vše“, rozsahy ani zástupné znaky
+  nejsou. Rozpracované případy (bez čísla předání) příkaz nemaže.
+- Bez `--confirm` jen vypíše, co by smazal: číslo předání, ČJ, stav, počet souborů a velikost na disku, počet případů
+  v DB před a po. Když některé číslo neexistuje, odmítne celý běh (exit 4) i s `--confirm`.
+- `--reset-numbering`: po smazání nastaví sekvenci `handover_number_seq` tak, aby další předání dostalo pořadové číslo
+  000001 (rok v čísle je rok odeslání). Jen když v databázi **nezůstane žádný případ** (ani rozpracovaný) – jinak
+  odmítne předem a nic nesmaže. Ověření i změna proběhnou pod zámkem tabulek případů a předání.
+- Audit: u každého případu „Odstranění testovacího případu“ (`case.test_purged`, uživatel „správce serveru
+  (purge-test-cases)“, číslo předání, ČJ, datum odeslání, počet souborů – bez osobních údajů), u resetu „Číslování
+  předání vráceno na začátek“ (`handover.numbering_reset`). Starší auditní záznamy případů zůstávají; po resetu se
+  stejné číslo předání v auditu objeví znovu u nového případu – rozliší je čas a id případu.
+- Předpoklady: `SHRED_DB_PASSWORD` v `.env` a `dc run --rm migrate` z verze ≥ 0.10.1 (založí roli a přidá jí právo
+  na sekvenci). `SHRED_ENABLED` může zůstat `false` – noční skartace se tím nezapíná. Při ostrém mazání mějte
+  aplikaci zastavenou (`dc stop app`), ať během něj nikdo nic neodesílá.
+- Exit: 0 hotovo, 2 chybné parametry, 3 neaplikované migrace, 4 odmítnuto, 5 chybí skartační role, 1 chyba při
+  mazání (pak `verify-storage` a audit). Zálohy smazaná data dál obsahují do své expirace.
+
 ## Aktualizace aplikace
 
 Po oddělení produkce (docs/ODDELENI_PRODUKCE.md) vše v `/opt/pcr-mmch-prod`, nikoli ve vývojovém stromu:

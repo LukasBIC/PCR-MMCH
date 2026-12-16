@@ -102,6 +102,8 @@ public static partial class DatabaseRoles
             EXECUTE format('GRANT INSERT ON audit_events TO %I', r);
             EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
             EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', r);
+            -- purge-test-cases --reset-numbering: setval na číslování předání (jen když v DB nezůstal žádný případ).
+            EXECUTE format('GRANT UPDATE ON SEQUENCE handover_number_seq TO %I', r);
             EXECUTE format('CREATE OR REPLACE FUNCTION pcrmmch_shred_role() RETURNS text LANGUAGE sql STABLE AS %L', format('SELECT %L::text', r));
         END
         $$;

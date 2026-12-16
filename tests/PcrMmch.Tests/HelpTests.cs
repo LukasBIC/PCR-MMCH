@@ -193,7 +193,7 @@ public class BundledGuidesTests(AppFactory app) : IClassFixture<AppFactory>
 {
     [Theory]
     [InlineData("pcr", "Návod pro uživatele PČR", "Krok 1 – Údaje o případu")]
-    [InlineData("mmch", "Návod pro pracovníky MMCH", "Potvrzení o převzetí")]
+    [InlineData("mmch", "Návod pro pracovníky MMCH", "Změna data skartace")]
     [InlineData("admin", "Návod pro administrátora", "Uživatelé a role")]
     public void Navod_je_platne_PDF_s_titulni_stranou_verzi_a_kroky(string slug, string title, string chapter)
     {

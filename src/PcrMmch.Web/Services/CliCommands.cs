@@ -18,10 +18,14 @@ namespace PcrMmch.Web.Services;
 ///   verify-storage [--quick]        – kontrola souborů proti DB (existence, velikost, SHA-256, osiřelé soubory);
 ///                                     --quick bez přepočtu SHA-256 videí. Exit 0 = v pořádku, 6 = nalezeny problémy.
 ///   retention-report                – dry-run: kandidáti výmazu podle aktuálního pravidla (nic nemaže)
+///   purge-test-cases --ids PRE-…,PRE-… [--confirm] [--reset-numbering]
+///                                   – jednorázové odstranění testovacích případů cestou skartace; bez --confirm
+///                                     jen výpis (dry-run). Exit 0 = hotovo, 2 = chybné parametry, 4 = odmítnuto,
+///                                     5 = chybí skartační role, 1 = chyba při mazání.
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review", "purge-test-cases"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
@@ -94,10 +98,109 @@ public static class CliCommands
                 await stdout.WriteLineAsync($"Po termínu nebo do {retention.Options.WarnDays} dní: {rows.Count}");
                 return 0;
             }
+            case "purge-test-cases":
+                if (await PendingMigrationsAsync(sp, stderr)) return 3;
+                return await PurgeTestCasesAsync(sp.GetRequiredService<Admin.TestCasePurge>(), args, stdout, stderr);
             default:
                 await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
         }
+    }
+
+    private static async Task<int> PurgeTestCasesAsync(Admin.TestCasePurge purge, string[] args, TextWriter stdout, TextWriter stderr)
+    {
+        var known = new[] { "--ids", "--confirm", "--reset-numbering" };
+        var unknown = args.Skip(1).Where((a, i) => a.StartsWith("--") && !known.Contains(a)).ToList();
+        var (numbers, error) = Admin.TestCasePurge.ParseIds(GetArg(args, "--ids"));
+        if (unknown.Count > 0 || numbers is null)
+        {
+            await stderr.WriteLineAsync(unknown.Count > 0 ? $"Neznámý parametr: {string.Join(", ", unknown)}" : error);
+            await stderr.WriteLineAsync("Použití: purge-test-cases --ids PRE-rrrr-nnnnnn[,PRE-…] [--confirm] [--reset-numbering]");
+            return 2;
+        }
+        var confirm = args.Contains("--confirm");
+        var reset = args.Contains("--reset-numbering");
+
+        var plan = await purge.PlanAsync(numbers);
+        await stdout.WriteLineAsync(confirm
+            ? "Odstranění testovacích případů (OSTRÉ MAZÁNÍ):"
+            : "Odstranění testovacích případů – DRY-RUN, nic se nemaže (mazání jen s --confirm):");
+        await stdout.WriteLineAsync("Číslo předání\tČJ\tStav\tSouborů\tVelikost");
+        foreach (var i in plan.Found)
+            await stdout.WriteLineAsync($"{i.Number}\t{i.CaseNumber}\t{(i.Status switch { CaseStatus.Received => "převzato", CaseStatus.Submitted => "odesláno, nepřevzato", _ => "rozpracováno" })}\t{i.Files}" +
+                                        $"{(i.MissingFiles > 0 ? $" (z toho chybí na disku {i.MissingFiles})" : "")}\t{Size(i.Bytes)}");
+        await stdout.WriteLineAsync($"Celkem: {plan.Found.Count} případů, {plan.Found.Sum(i => i.Files)} souborů, {Size(plan.Found.Sum(i => i.Bytes))}.");
+        foreach (var n in plan.NotFound)
+            await stdout.WriteLineAsync($"NENALEZENO: {n}");
+        await stdout.WriteLineAsync($"Případů v databázi: {plan.CasesInDb}, po odstranění zůstane: {plan.CasesRemaining}.");
+        if (reset)
+            await stdout.WriteLineAsync(plan.CasesRemaining == 0
+                ? "Číslování předání: po odstranění se vrátí na začátek (další předání dostane pořadové číslo 000001)."
+                : "Číslování předání: NELZE vrátit – v databázi zůstanou další případy.");
+
+        if (plan.NotFound.Count > 0)
+        {
+            await stderr.WriteLineAsync("Odmítnuto: některá čísla předání neexistují. Opravte --ids, nic se nesmazalo.");
+            return 4;
+        }
+        if (reset && plan.CasesRemaining > 0)
+        {
+            await stderr.WriteLineAsync("Odmítnuto: --reset-numbering jen když po odstranění nezůstane žádný případ. Nic se nesmazalo.");
+            return 4;
+        }
+        if (!purge.HasShredRole)
+        {
+            await stderr.WriteLineAsync("Chybí skartační DB role: nastavte SHRED_DB_PASSWORD v .env a spusťte migrate (SHRED_ENABLED může zůstat false).");
+            return 5;
+        }
+        if (!confirm)
+        {
+            await stdout.WriteLineAsync("Dry-run hotov. Pro skutečné smazání spusťte znovu se stejnými parametry a --confirm.");
+            return 0;
+        }
+
+        var failed = 0;
+        foreach (var i in plan.Found)
+        {
+            try
+            {
+                var d = await purge.DeleteAsync(i);
+                if (d is null)
+                {
+                    failed++;
+                    await stderr.WriteLineAsync($"{i.Number}: případ mezitím zmizel, nic se nesmazalo.");
+                }
+                else
+                {
+                    if (d.FileErrors > 0) failed++;
+                    await stdout.WriteLineAsync($"Smazáno: {d.Number} (souborů {d.Files}{(d.FileErrors > 0 ? $", NEPODAŘILO SE smazat {d.FileErrors} – viz log" : "")}).");
+                }
+            }
+            catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+            {
+                failed++;
+                await stderr.WriteLineAsync($"{i.Number}: výmaz selhal: {ex.Message}");
+            }
+        }
+        if (failed > 0)
+        {
+            await stderr.WriteLineAsync($"Chyby: {failed}. Číslování se nevracelo. Zkontrolujte verify-storage a audit.");
+            return 1;
+        }
+        if (reset)
+        {
+            var resetError = await purge.ResetNumberingAsync();
+            if (resetError is not null)
+            {
+                await stderr.WriteLineAsync(resetError);
+                return 4;
+            }
+            await stdout.WriteLineAsync("Číslování předání vráceno na začátek.");
+        }
+        await stdout.WriteLineAsync("Hotovo.");
+        return 0;
+
+        static string Size(long b) => b >= 1024 * 1024 ? $"{b / 1024d / 1024:0.0} MB" : b >= 1024 ? $"{b / 1024d:0.0} kB" : $"{b} B";
     }
 
     /// <summary>

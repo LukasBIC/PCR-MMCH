@@ -52,6 +52,8 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AccessDeniedThrottled = "access.denied_throttled";
         public const string RetentionHoldChanged = "retention.hold_changed";
         public const string RetentionPurged = "retention.purged";
+        public const string TestCasePurged = "case.test_purged";
+        public const string NumberingReset = "handover.numbering_reset";
         public const string OutboxRetried = "outbox.retried";
         public const string AuditExported = "audit.exported";
         public const string AuditPrinted = "audit.printed";
