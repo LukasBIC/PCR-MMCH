@@ -147,10 +147,13 @@ otevřené (otázka 7).
 | Zjištění HTTPS | **chybí `Strict-Transport-Security`** (HSTS vypnuté kvůli dřívějšímu self-signed certifikátu); odpověď obsahuje `Server: Kestrel`; řetězec certifikátu nešlo ze serveru ověřit (kořenová CA není v úložišti serveru) |
 | E2E kontrola oprávnění | přímé URL videa: PČR, admin i nepřihlášený → přesměrování, MMCH → 200; PČR nevidí detail ani evidenci MMCH; zamčení po odeslání; souběžné dvojí odeslání → jediné předání |
 
-Doporučení (nejsou součástí verze 0.11.2, vyžadují rozhodnutí a samostatné nasazení):
+Řešení ve verzi **0.11.3**:
 
-1. **Obnovit digest `mcr.microsoft.com/dotnet/aspnet:10.0`** v `Dockerfile` (oprava glibc a dalších 27 nálezů) a vydat opravnou verzi.
-2. **Zapnout HSTS** v `pcr-mmch.conf` (certifikát je nyní z interní CA): nejdřív `max-age=86400`, po ověření u všech klientů rok.
-3. V Apache odebrat hlavičku backendu (`Header unset Server` a `ProxyPassReverse` zachovat; případně `ServerTokens Prod`).
-4. Nainstalovat kořenovou CA `SMCH-INT-CA` do úložiště serveru (monitoring certifikátu, kontroly `curl` bez `-k`).
-5. Šifrování svazku `/srv` a záloh mimo server, rozhodnutí o retenci auditu a fronty avíz, antivirová kontrola.
+1. ~~Obnovit digest základního image~~ – nový digest `dotnet/aspnet:10.0` a `dotnet/sdk:10.0` (glibc 2.39-0ubuntu8.13), výsledek skenu v VYSLEDKY_TESTU.md.
+2. ~~Zapnout HSTS~~ – `Strict-Transport-Security: max-age=86400` v `pcr-mmch.conf` (certifikát z AD CS); po ověření u klientů zvýšit.
+3. ~~Hlavička `Server: Kestrel`~~ – aplikace ji neposílá. Apache doplní vlastní `Server: Apache…`; zkrácení přes `ServerTokens Prod` je globální nastavení serveru (správce).
+
+Zbývající doporučení:
+
+- Nainstalovat kořenovou CA `SMCH-INT-CA` do úložiště serveru (monitoring certifikátu, kontroly `curl` bez `-k`).
+- Šifrování svazku `/srv` a záloh mimo server, rozhodnutí o retenci auditu a fronty avíz, antivirová kontrola.

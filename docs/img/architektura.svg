@@ -22,7 +22,7 @@
   <rect x="255" y="60" width="200" height="90" rx="8" fill="#fff" stroke="#5186aa"/>
   <text x="355" y="85" text-anchor="middle" font-weight="700">Apache 2.4 (hostitel)</text>
   <text x="355" y="104" text-anchor="middle" font-size="11">:443 TLS 1.2/1.3, :80 → 301</text>
-  <text x="355" y="120" text-anchor="middle" font-size="11">reverzní proxy, HSTS (volitelně)</text>
+  <text x="355" y="120" text-anchor="middle" font-size="11">reverzní proxy, HSTS (1 den)</text>
   <text x="355" y="136" text-anchor="middle" font-size="11">log bez query stringu</text>
 
   <rect x="255" y="175" width="520" height="215" rx="8" fill="#eef5ea" stroke="#7a9a3a" stroke-dasharray="6 4"/>

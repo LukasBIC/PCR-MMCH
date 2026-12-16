@@ -125,7 +125,10 @@ Tagy se nepřepisují; předchozí image zůstávají v Dockeru (`docker images 
 ## 9. Certifikáty (HTTPS)
 
 - Současný certifikát: subjekt `CN=zaznamy-pcr.chomutov.cz`, SAN `zaznamy-pcr.chomutov.cz`, `policie.chomutov.cz`,
-  vydavatel `SMCH-INT-CA` (interní CA města), platnost 15. 12. 2026 – 14. 12. 2028.
+  vydavatel `SMCH-INT-CA` (interní CA města, AD CS), platnost 15. 12. 2026 – 14. 12. 2028.
+- HSTS (od 0.11.3): `Strict-Transport-Security: max-age=86400` v `pcr-mmch.conf`. Po ověření, že všichni klienti PČR
+  i MMCH mají kořenovou CA, zvýšit na `604800` a potom `31536000`. Pozor: s HSTS prohlížeč nedovolí obejít varování
+  o certifikátu – při výměně certifikátu nesmí dojít k výpadku důvěry (nový certifikát ze stejné CA).
 - Server posílá jen koncový certifikát (bez řetězce). Klienti musí mít kořenovou CA importovanou
   (PRIPOJENI_PCR.md). Pokud by CA vydávala přes mezilehlou CA, je nutné do `SSLCertificateFile` dát fullchain.
 - Obnova (server jako root): nové soubory na stejné cesty (`/etc/ssl/certs/pcr-mmch.crt`, `/etc/ssl/private/pcr-mmch.key`,

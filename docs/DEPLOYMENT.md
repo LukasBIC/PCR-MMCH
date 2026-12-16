@@ -276,7 +276,9 @@ té doby jméno přes HTTP neotevřou.
   `APP_ALLOWED_HOSTS` obsahuje nové i staré jméno, aby přechod nezávisel na pořadí kroků
   (Apache předá aplikaci jen nové jméno). Staré jméno lze z `APP_ALLOWED_HOSTS` později odebrat.
 - Avíza odeslaná dříve odkazují na starou adresu – díky přesměrování fungují dál.
-- HSTS zůstává vypnuté (self-signed certifikát).
+- HSTS bylo do 0.11.2 vypnuté (self-signed certifikát). Od 15. 12. 2026 je certifikát z interní CA města (AD CS,
+  `SMCH-INT-CA`) a od 0.11.3 je v `pcr-mmch.conf` HSTS zapnuté s `max-age=86400`; aplikace od 0.11.3 neposílá hlavičku
+  `Server: Kestrel`. Postup self-signed certifikátu níže zůstává jen pro testovací prostředí.
 
 Nový self-signed certifikát se SAN pro obě jména (server jako root):
 

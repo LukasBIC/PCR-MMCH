@@ -18,6 +18,9 @@ if (args.Length > 0 && args[0] == "healthcheck")
 var builder = WebApplication.CreateBuilder(args);
 var cfg = builder.Configuration;
 
+// Bez hlavičky „Server: Kestrel“ – neprozrazuje technologii backendu (bezpečnostní kontrola 16. 12. 2026, bod K3).
+builder.Services.Configure<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>(o => o.AddServerHeader = false);
+
 // --- Konfigurace -------------------------------------------------------------------------------
 builder.Services.Configure<BrandingOptions>(cfg.GetSection(BrandingOptions.Section));
 builder.Services.AddOptions<StorageOptions>().Bind(cfg.GetSection(StorageOptions.Section))

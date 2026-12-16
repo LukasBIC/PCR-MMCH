@@ -4,7 +4,7 @@
 # Základní image připnuté na digest (N8) – stejný vstup dává stejný výsledek a podvržený tag se neprojeví.
 # Aktualizace (bezpečnostní opravy .NET): viz docs/OPERATIONS.md → Aktualizace základních image.
 # sdk 10.0 / aspnet 10.0.16, digest ověřen 14. 12. 2026.
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8e275ae10c1e25bad09a33afd15ae38a96fb8c7b7183b3a158a35d58e4dd46da AS build
 WORKDIR /src
 COPY src/PcrMmch.Web/PcrMmch.Web.csproj src/PcrMmch.Web/
 RUN dotnet restore src/PcrMmch.Web/PcrMmch.Web.csproj
@@ -14,7 +14,7 @@ ARG GIT_REVISION=unknown
 RUN dotnet publish src/PcrMmch.Web/PcrMmch.Web.csproj -c Release -o /app --no-restore /p:UseAppHost=false \
     "/p:SourceRevisionId=${GIT_REVISION}"
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:70aed2775011f119f2f2cca25a498b252db7bd67e6a683fd2b76ac729c21e784 AS runtime
 ARG GIT_REVISION=unknown
 LABEL org.opencontainers.image.title="pcr-mmch" \
       org.opencontainers.image.description="Předávání videozáznamů PČR → MMCH" \
