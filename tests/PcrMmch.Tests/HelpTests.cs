@@ -211,6 +211,20 @@ public class BundledGuidesTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains($"verze {PcrMmch.Web.Infrastructure.AppVersion.Version.Split('.')[0]}.", doc.Information.Keywords);
     }
 
+    /// <summary>Návody 0.11.0: pravidla hesla (všechny role), mazání uživatelů a příjemci avíz podle skupin (admin).</summary>
+    [Theory]
+    [InlineData("pcr", "3 ze 4 skupin")]
+    [InlineData("mmch", "posledních 5 hesel")]
+    [InlineData("admin", "Smazat uživatele")]
+    [InlineData("admin", "příjemce avíz podle skupin")]
+    public void Navod_popisuje_novinky_0_11(string slug, string text)
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, HelpGuides.BundledDir, HelpGuides.FileName(slug));
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(file);
+        var all = string.Join(" ", doc.GetPages().Select(p => string.Join(" ", p.GetWords().Select(w => w.Text))));
+        Assert.Contains(text, all);
+    }
+
     [Fact]
     public async Task Prihlaseny_stahne_pribaleny_navod_sve_role()
     {

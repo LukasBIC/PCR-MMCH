@@ -433,9 +433,11 @@ async function run(browser, info) {
     jen vypisuje do logu, co by vymazala.`,
     await shot(admin, { area: admin.locator('main') }));
   await admin.goto(`${APP}/Admin/Outbox`);
-  admOps('Fronta avíz', `Stav e-mailových avíz o předání a bezpečnostních avíz. Příjemci se řídí druhem přestupku (dopravní, obecné, společní).
+  admOps('Fronta avíz', `Stav e-mailových avíz o předání a bezpečnostních avíz. Zvýrazněná karta ukazuje <b>příjemce avíz podle skupin</b>:
+    avízo o předání dostane každý aktivní uživatel ${R} s e-mailem ve skupině podle druhu přestupku (nejvýše jeden e-mail na případ).
+    Skupina bez takových uživatelů použije záložní adresy z konfigurace a přehled správy systému na to upozorní.
     Selhané avízo po opravě nastavení odešlete znovu tlačítkem <b>Zkusit znovu</b>.`,
-    await shot(admin, { mark: [admin.locator('.card').filter({ hasText: 'Nastavení avíz' }).first()] }));
+    await shot(admin, { mark: [admin.locator('.card').filter({ hasText: 'Příjemci avíz o předání' }).first()] }));
   await admin.context().close();
 }
 
