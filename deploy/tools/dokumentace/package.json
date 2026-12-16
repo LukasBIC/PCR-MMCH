@@ -1,0 +1,11 @@
+{
+  "name": "pcr-mmch-dokumentace",
+  "private": true,
+  "description": "Převod dokumentace Markdown → PDF (A4, česky) přes Chromium z obrazu Playwright.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "marked": "18.4.2",
+    "playwright-core": "1.57.0"
+  }
+}
