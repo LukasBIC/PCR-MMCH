@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using PcrMmch.Tests.Infrastructure;
 using PcrMmch.Web.Domain;
@@ -15,6 +16,14 @@ public class HostingTests(AppFactory app) : IClassFixture<AppFactory>
         var ready = await client.GetAsync("/health/ready");
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         Assert.Equal("Healthy", await ready.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Kestrel_neposila_hlavicku_Server()
+    {
+        // TestServer Kestrel nepoužívá, proto se ověřuje nastavení, které Kestrel v produkci použije.
+        var o = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>>().Value;
+        Assert.False(o.AddServerHeader);
     }
 
     [Fact]
