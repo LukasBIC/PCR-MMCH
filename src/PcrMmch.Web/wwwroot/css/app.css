@@ -201,7 +201,7 @@ select.filter{max-width:none;width:auto;min-width:160px;height:42px;font-size:1r
 .login-help{margin-top:10px;font-size:.9375rem}.login-help a{display:inline-flex;gap:6px;align-items:center}.login-help svg{width:18px;height:18px}
 .access-denied-actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}#odepreno-uzivatel{line-height:1.6}
 .list-more{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px}.history-filter{margin-bottom:14px}
-/* Přehledy 0.9.1: kompaktní řádek čísel, řada akcí nad seznamem, řádek úložiště */
+/* Kompaktní řádek čísel (skartační přehled administrátora) */
 .stats-compact{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .mini-stat{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:9px 14px;background:#fff;border:1px solid var(--border);border-radius:10px;color:inherit;text-decoration:none;min-width:150px}
 a.mini-stat:hover{border-color:#b8d0e4}
@@ -212,15 +212,32 @@ a.mini-stat:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
 .mini-stat-attention{border-color:#b9cdf2;background:#f3f7ff}
 .mini-stat-alert{border-color:#f0c9c9;background:var(--redbg)}
 .mini-stat-alert b,.mini-stat-alert>span{color:var(--red)}
-.storage-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:.875rem;color:var(--muted);margin:0 0 14px}
-.storage-line b{color:var(--ink)}
-.storage-bar{appearance:none;-webkit-appearance:none;width:160px;height:6px;border:0;border-radius:3px;background:#e6edf5;overflow:hidden}
-.storage-bar::-webkit-progress-bar{background:#e6edf5;border-radius:3px}
-.storage-bar::-webkit-progress-value{background:var(--blue);border-radius:3px}
-.storage-bar::-moz-progress-bar{background:var(--blue);border-radius:3px}
-.storage-warn .storage-bar::-webkit-progress-value{background:var(--red)}
-.storage-warn .storage-bar::-moz-progress-bar{background:var(--red)}
-.storage-warning{color:var(--red);font-weight:700;display:inline-flex;align-items:center;gap:5px}
-.storage-warning svg{width:15px;height:15px}
-.action-row{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 16px}
 .nowrap{white-space:nowrap}
+/* Přehledy 0.9.3: jednotné mezery 24 px, mřížka 4 dlaždic (užší displej 2), úložiště v levém panelu */
+.content{padding-top:24px}
+.topbar{height:auto;min-height:78px;padding-block:10px}
+.page-sub{margin:3px 0 0;font-size:.875rem;color:var(--muted);line-height:1.4}
+.dash{display:grid;gap:24px}
+.dash>.alert{margin:0}
+.dash-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.dash-tile{display:flex;flex-direction:column;gap:2px;padding:16px 20px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);color:inherit;text-decoration:none;min-width:0}
+.dash-tile:hover{border-color:#b8d0e4}
+.dash-tile:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
+.dash-tile b{font-size:1.875rem;line-height:1.1;letter-spacing:-1px}
+.dash-tile>span{color:var(--muted);font-size:.9375rem;font-weight:700}
+.dash-tile small{color:var(--muted);font-size:.875rem;margin-top:2px}
+.dash-tile-attention{border-color:#b9cdf2;background:#f3f7ff}
+.dash-tile-attention b{color:var(--blue)}
+.dash-tile-alert{border-color:#f0c9c9;background:var(--redbg)}
+.dash-tile-alert b,.dash-tile-alert>span,.dash-tile-alert small{color:var(--red)}
+@media(max-width:1240px){.dash-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
+.side-storage{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #ffffff1d;font-size:.875rem;line-height:1.45;color:#b4c8df}
+.side-storage b{color:#fff;font-weight:700}
+.side-storage .storage-bar{width:100%;height:6px;border:0;border-radius:3px;background:#ffffff26;overflow:hidden;appearance:none;-webkit-appearance:none}
+.side-storage .storage-bar::-webkit-progress-bar{background:#ffffff26;border-radius:3px}
+.side-storage .storage-bar::-webkit-progress-value{background:var(--brand-lime,#9fd356);border-radius:3px}
+.side-storage .storage-bar::-moz-progress-bar{background:var(--brand-lime,#9fd356);border-radius:3px}
+.side-storage.storage-warn b{color:#ffc46b}
+.side-storage.storage-warn .storage-bar::-webkit-progress-value{background:#f5a524}
+.side-storage.storage-warn .storage-bar::-moz-progress-bar{background:#f5a524}
+.side-storage+.app-footer{border-top:0;padding-top:2px}

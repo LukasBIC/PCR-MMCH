@@ -1,14 +1,11 @@
-@model PcrMmch.Web.Pages.StorageLine?
+@model PcrMmch.Web.Services.StorageLine?
 @if (Model is { } s)
 {
     var pct = Math.Clamp(s.Percent, 0, 100);
-    <div class="storage-line@(s.Warning ? " storage-warn" : "")" id="uloziste" role="group" aria-label="Úložiště">
-        <span>Úložiště: <b>@AppTime.FormatSize(s.UsedBytes)</b> obsazeno · @AppTime.FormatSize(s.FreeBytes) volné · @s.PercentText</span>
+    <div class="side-storage@(s.Warning ? " storage-warn" : "")" id="uloziste" role="group" aria-label="Úložiště"
+         title="@(s.Warning ? $"Úložiště je zaplněné z více než {PcrMmch.Web.Services.StorageLine.WarnPercent:0} % – informujte správce." : "Videa aplikace / místo pro ně k dispozici")">
+        <span>Úložiště <b class="nowrap">@s.Text</b></span>
         @* CSP bez inline stylů – šířku nese prvek progress. *@
         <progress class="storage-bar" max="100" value="@pct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" aria-label="Obsazení úložiště @s.PercentText"></progress>
-        @if (s.Warning)
-        {
-            <strong class="storage-warning">@Icons.Get("warning") Úložiště je zaplněné z více než @StorageLine.WarnPercent.ToString("0") % – informujte správce.</strong>
-        }
     </div>
 }
