@@ -3,6 +3,20 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.11.3 – 16. 12. 2026
+
+Bezpečnostní opravná verze (body K1–K3 z kontroly 16. 12. 2026).
+
+### Opraveno
+- Nový digest základních image `mcr.microsoft.com/dotnet/aspnet:10.0` a `sdk:10.0` (glibc 2.39-0ubuntu8.13 – oprava
+  CVE-2026-136270 a dalších nálezů v OS balíčcích); .NET zůstává 10.0.16.
+- Aplikace neposílá hlavičku `Server: Kestrel` (`KestrelServerOptions.AddServerHeader = false`, test).
+- `deploy/apache/pcr-mmch.conf`: zapnuté HSTS `max-age=86400` (certifikát z AD CS `SMCH-INT-CA`), aktualizované komentáře
+  k certifikátu. Projeví se až po nasazení konfigurace do Apache (root).
+
+### Změněno
+- Dokumentace (BEZPECNOST, DEPLOYMENT, PROVOZNI_PRIRUCKA, OTEVRENE_OTAZKY, VYSLEDKY_TESTU), PDF návody pro 0.11.3.
+
 ## 0.11.2 – 16. 12. 2026
 
 Dokumentační a testovací vydání, **beze změny chování aplikace** (kód aplikace a migrace shodné s 0.11.1).

@@ -81,6 +81,15 @@ síť potřebuje jen při první instalaci závislostí.
 Trivy a Syft běžely jako kontejnery (bez instalace na hostitele, bez roota na hostiteli; uživatel `vyvojar` je ve
 skupině `docker`). Image se skenoval z `docker save` archivu, nikoli přes `docker.sock`.
 
+## 3a. Opravná verze 0.11.3 (16. 12. 2026)
+
+| Kontrola | Výsledek |
+|---|---|
+| Automatické testy (nové SDK `dotnet/sdk:10.0@sha256:8e275ae1…`) | **448 / 448** úspěšných (nový test: Kestrel neposílá hlavičku `Server`) |
+| Trivy 0.77.0 na image s novým základem `dotnet/aspnet:10.0@sha256:70aed277…` | **0 CRITICAL, 0 HIGH** (glibc 2.39-0ubuntu8.13), 40 MEDIUM, 5 LOW; opravu mají už jen 2 nálezy |
+| Syntaxe `deploy/apache/pcr-mmch.conf` s HSTS | `Syntax OK` (izolovaný kontejner `httpd:2.4`, testovací certifikát) |
+| HSTS a hlavička `Server` na produkci | **neověřeno** – projeví se až po nasazení 0.11.3 a konfigurace Apache (kontrola v krocích nasazení) |
+
 ## 4. Co testováno nebylo
 
 - Ruční akceptační test s uživateli PČR a MMCH – připraven TESTOVACI_PROTOKOL.md.
