@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" font-family="DejaVu Sans, Arial, sans-serif" font-size="13">
+  <title>Architektura PCR-MMCH</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b4963"/></marker>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <!-- klienti -->
+  <rect x="20" y="40" width="170" height="70" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="105" y="68" text-anchor="middle" font-weight="700">Uživatelé PČR</text>
+  <text x="105" y="88" text-anchor="middle" font-size="11">prohlížeč, síť MAN</text>
+  <rect x="20" y="130" width="170" height="70" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="105" y="158" text-anchor="middle" font-weight="700">Uživatelé MMCH</text>
+  <text x="105" y="178" text-anchor="middle" font-size="11">prohlížeč, LAN MMCH</text>
+  <rect x="20" y="220" width="170" height="60" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="105" y="246" text-anchor="middle" font-weight="700">Administrátor</text>
+  <text x="105" y="264" text-anchor="middle" font-size="11">prohlížeč, LAN MMCH</text>
+
+  <!-- server -->
+  <rect x="230" y="20" width="560" height="500" rx="10" fill="#f7f9fb" stroke="#1b4963" stroke-width="2"/>
+  <text x="245" y="42" font-weight="700" fill="#1b4963">Server Debian 13 · zaznamy-pcr.chomutov.cz (10.0.19.4)</text>
+
+  <rect x="255" y="60" width="200" height="90" rx="8" fill="#fff" stroke="#5186aa"/>
+  <text x="355" y="85" text-anchor="middle" font-weight="700">Apache 2.4 (hostitel)</text>
+  <text x="355" y="104" text-anchor="middle" font-size="11">:443 TLS 1.2/1.3, :80 → 301</text>
+  <text x="355" y="120" text-anchor="middle" font-size="11">reverzní proxy, HSTS (volitelně)</text>
+  <text x="355" y="136" text-anchor="middle" font-size="11">log bez query stringu</text>
+
+  <rect x="255" y="175" width="520" height="215" rx="8" fill="#eef5ea" stroke="#7a9a3a" stroke-dasharray="6 4"/>
+  <text x="270" y="195" font-weight="700" fill="#4d6b1c">Docker Compose projekt pcr-mmch · síť backend (pevná podsíť DOCKER_SUBNET)</text>
+
+  <rect x="275" y="210" width="230" height="165" rx="8" fill="#fff" stroke="#215b7c" stroke-width="1.5"/>
+  <text x="390" y="233" text-anchor="middle" font-weight="700">app – PcrMmch.Web</text>
+  <text x="390" y="251" text-anchor="middle" font-size="11">ASP.NET Core .NET 10, Razor Pages</text>
+  <text x="390" y="267" text-anchor="middle" font-size="11">uid 1654, read-only root, bez capabilities</text>
+  <text x="390" y="283" text-anchor="middle" font-size="11">127.0.0.1:8080 (jen loopback)</text>
+  <text x="290" y="306" font-size="11">• Identity, role, audit</text>
+  <text x="290" y="322" font-size="11">• upload (stream, SHA-256), PDF, pečeť</text>
+  <text x="290" y="338" font-size="11">• úlohy: fronta avíz, úklid, skartace</text>
+  <text x="290" y="354" font-size="11">• CLI: migrate, create-admin, …</text>
+
+  <rect x="545" y="210" width="210" height="90" rx="8" fill="#fff" stroke="#215b7c" stroke-width="1.5"/>
+  <text x="650" y="235" text-anchor="middle" font-weight="700">db – PostgreSQL 17</text>
+  <text x="650" y="254" text-anchor="middle" font-size="11">uid 999, nepublikovaný port</text>
+  <text x="650" y="270" text-anchor="middle" font-size="11">role pcrmmch / _app / _shred</text>
+  <text x="650" y="286" text-anchor="middle" font-size="11">audit chráněn triggerem</text>
+
+  <rect x="545" y="315" width="210" height="60" rx="8" fill="#fff" stroke="#999" stroke-dasharray="4 3"/>
+  <text x="650" y="338" text-anchor="middle" font-weight="700">migrate (profil tools)</text>
+  <text x="650" y="356" text-anchor="middle" font-size="11">jednorázově, vlastník schématu</text>
+
+  <rect x="255" y="410" width="250" height="95" rx="8" fill="#fff8e6" stroke="#f29400"/>
+  <text x="380" y="432" text-anchor="middle" font-weight="700">/srv/pcr-mmch/data → /data</text>
+  <text x="270" y="452" font-size="11">files/ videa (GUID, 0640) · tmp/ uploady</text>
+  <text x="270" y="468" font-size="11">protocols/ PDF (0440) · keys/ Data Protection</text>
+  <text x="270" y="484" font-size="11">secrets/ pecet.pfx · branding/ · maildrop/</text>
+
+  <rect x="525" y="410" width="250" height="95" rx="8" fill="#fff8e6" stroke="#f29400"/>
+  <text x="650" y="432" text-anchor="middle" font-weight="700">/srv/pcr-mmch/postgres</text>
+  <text x="650" y="452" text-anchor="middle" font-size="11">datový adresář PostgreSQL (0700)</text>
+  <text x="650" y="476" text-anchor="middle" font-weight="700">/srv/pcr-mmch/backups</text>
+  <text x="650" y="494" text-anchor="middle" font-size="11">backup.sh (root, 0700)</text>
+
+  <!-- externí -->
+  <rect x="815" y="200" width="130" height="60" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="880" y="226" text-anchor="middle" font-weight="700">SMTP server</text>
+  <text x="880" y="244" text-anchor="middle" font-size="11">avíza (outbox)</text>
+  <rect x="815" y="280" width="130" height="60" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="880" y="306" text-anchor="middle" font-weight="700">TSA (RFC 3161)</text>
+  <text x="880" y="324" text-anchor="middle" font-size="11">volitelně, pečeť B-T</text>
+  <rect x="815" y="60" width="130" height="60" rx="8" fill="#e4edf4" stroke="#5186aa"/>
+  <text x="880" y="86" text-anchor="middle" font-weight="700">Zabbix</text>
+  <text x="880" y="104" text-anchor="middle" font-size="11">agent2 :10050</text>
+
+  <!-- šipky -->
+  <path d="M190,75 L255,95" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <path d="M190,165 L255,115" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <path d="M190,250 L255,130" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <text x="196" y="132" font-size="11" fill="#1b4963">HTTPS 443</text>
+  <path d="M355,150 L370,210" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <text x="372" y="172" font-size="11" fill="#1b4963">HTTP 127.0.0.1:8080, X-Forwarded-Proto</text>
+  <path d="M505,255 L545,255" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <text x="508" y="247" font-size="10" fill="#1b4963">5432</text>
+  <path d="M390,375 L390,410" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <path d="M650,300 L650,315" stroke="#999" stroke-width="1.2" fill="none"/>
+  <path d="M650,375 L650,410" stroke="#1b4963" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+  <path d="M505,355 L522,355 L522,396 L798,396 L798,230 L815,230" stroke="#1b4963" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+  <text x="560" y="393" font-size="10" fill="#1b4963">SMTP (odchozí)</text>
+  <path d="M505,365 L516,365 L516,402 L806,402 L806,310 L815,310" stroke="#1b4963" stroke-width="1.4" fill="none" stroke-dasharray="5 3" marker-end="url(#a)"/>
+  <text x="680" y="393" font-size="10" fill="#1b4963">HTTPS k TSA</text>
+  <text x="815" y="540" font-size="10" fill="#66778a" text-anchor="end">Plné šipky = provoz aplikace; čárkovaně = volitelné.</text>
+</svg>

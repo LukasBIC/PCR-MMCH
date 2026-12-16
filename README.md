@@ -46,4 +46,22 @@ Vývojové prostředí je samostatný Compose projekt `pcr-mmch-dev` s vlastním
 | `create-user --username X --role Pcr\|Mmch` | provizorní zakládání uživatelů, než bude správa v UI |
 | `healthcheck` | pro Docker HEALTHCHECK (GET /health/ready) |
 
-Nasazení na server: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Otevřené body: [docs/OTEVRENE_OTAZKY.md](docs/OTEVRENE_OTAZKY.md).
+## Dokumentace
+
+| Dokument | Obsah |
+|---|---|
+| [docs/PREHLED_SYSTEMU.md](docs/PREHLED_SYSTEMU.md) | přehled, architektura, toky dat, role a oprávnění |
+| [docs/PROVOZNI_PRIRUCKA.md](docs/PROVOZNI_PRIRUCKA.md) | provoz: adresáře, nasazení, aktualizace, rollback, zálohy, skartace, pečeť, certifikáty, SMTP, logy, monitoring, problémy |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) | podrobné nasazení (Apache) a provoz aplikace |
+| [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md), [docs/PECET.md](docs/PECET.md) | zálohy a obnova, elektronická pečeť |
+| [docs/SERVER_REQUIREMENTS.md](docs/SERVER_REQUIREMENTS.md), [docs/ODDELENI_PRODUKCE.md](docs/ODDELENI_PRODUKCE.md) | požadavky na server, oddělení produkce |
+| [docs/BEZPECNOST.md](docs/BEZPECNOST.md) | ZoKB/GDPR opatření, hesla, audit, šifrování, síť, osobní údaje a retence |
+| [docs/KONFIGURACE.md](docs/KONFIGURACE.md) | všechny proměnné `deploy/.env` |
+| [docs/PRIPOJENI_PCR.md](docs/PRIPOJENI_PCR.md) | požadavky na připojení PČR (síť, hosts, `ca-root.cer`, účty) |
+| [docs/NAVODY.md](docs/NAVODY.md) | nápověda a PDF návody pro role (`src/PcrMmch.Web/Help/*.pdf`) |
+| [docs/TESTOVACI_PROTOKOL.md](docs/TESTOVACI_PROTOKOL.md), [docs/VYSLEDKY_TESTU.md](docs/VYSLEDKY_TESTU.md) | akceptační test (k tisku), výsledky automatických, E2E a bezpečnostních testů |
+| [docs/LICENCE_A_SBOM.md](docs/LICENCE_A_SBOM.md) | licence knihoven, SBOM |
+| [CHANGELOG.md](CHANGELOG.md), [docs/OTEVRENE_OTAZKY.md](docs/OTEVRENE_OTAZKY.md) | historie verzí, otevřené body |
+
+PDF verze dokumentace: `deploy/tools/dokumentace/build.sh` (výstup `docs/pdf/`, není v Gitu).
+End-to-end test se snímky: `deploy/tools/e2e/run.sh` (výstup `tests/TestResults/e2e/`).

@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Generátor návodů: místní přepsání vzhledu
 deploy/tools/navody/navody.env
+
+# Vygenerovaná PDF dokumentace (deploy/tools/dokumentace/build.sh)
+docs/pdf/

@@ -1,0 +1,81 @@
+# Dočasné prostředí pro end-to-end průchod (deploy/tools/e2e/run.sh).
+# Jen syntetická data: databáze i úložiště v tmpfs, interní síť bez internetu a bez publikovaných portů,
+# avíza jdou do Mailpitu v téže síti. Spouštět vždy s -p pcr-mmch-e2e. Nic společného s produkcí ani vývojem.
+name: pcr-mmch-e2e
+
+x-app: &app
+  image: ${E2E_APP_IMAGE:?Spouštějte přes run.sh}
+  environment: &app-env
+    ASPNETCORE_ENVIRONMENT: Production
+    ConnectionStrings__Default: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch_app;Password=e2e-synthetic-app;Gss Encryption Mode=Disable"
+    AllowedHosts: "app;127.0.0.1"
+    Security__RequireHttpsCookies: "false"
+    Notifications__PublicBaseUrl: http://app:8080
+    Notifications__Recipients__0: mmch-avizo@example.invalid
+    Notifications__SecurityRecipients__0: bezpecnost-avizo@example.invalid
+    Smtp__Mode: Smtp
+    Smtp__Host: mailpit
+    Smtp__Port: "1025"
+    Smtp__Security: None
+    Smtp__From: pcr-mmch-e2e@example.invalid
+    Storage__MinFreeSpaceMb: "16"
+  networks: [e2e]
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+    - /data:size=512m,uid=1654,gid=1654,mode=0750
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    user: "999:999"
+    environment:
+      POSTGRES_DB: pcrmmch
+      POSTGRES_USER: pcrmmch
+      POSTGRES_PASSWORD: e2e-synthetic-owner
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    networks: [e2e]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pcrmmch -d pcrmmch"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    read_only: true
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m,uid=999,gid=999,mode=0700
+      - /var/run/postgresql:size=1m,uid=999,gid=999,mode=0755
+      - /tmp:size=64m,uid=999,gid=999,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  mailpit:
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks: [e2e]
+
+  migrate:
+    <<: *app
+    profiles: [tools]
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      <<: *app-env
+      ConnectionStrings__Owner: "Host=db;Port=5432;Database=pcrmmch;Username=pcrmmch;Password=e2e-synthetic-owner;Gss Encryption Mode=Disable"
+      Database__AppRole: pcrmmch_app
+      Database__AppRolePassword: e2e-synthetic-app
+
+  app:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+networks:
+  e2e:
+    internal: true

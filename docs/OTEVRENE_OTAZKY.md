@@ -8,11 +8,24 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 | 2 | Smí PČR po odeslání číst metadata a protokol? (prototyp: ano, videa ne) | `Access:PcrCanViewAfterSubmit` = `true` |
 | 3 | ~~Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje~~ **Rozhodnuto (0.10.0):** datum = datum odeslání + `SHRED_DEFAULT_YEARS` let (výchozí 3), MMCH může datum změnit, maže automaticky systém (jen převzaté, nepozastavené) | `SHRED_DEFAULT_YEARS`, `SHRED_ENABLED` (výchozí false = dry-run), `SHRED_DB_PASSWORD`, `SHRED_RUN_AT`, `SHRED_WARN_DAYS` |
 | 4 | SMTP server, odesílatel a příjemci avíz MMCH | `Smtp:*`, `Notifications:Recipients` – neurčeno |
-| 5 | HTTPS certifikát (interní PKI / jiná CA) a jeho obnova | neurčeno |
+| 5 | HTTPS certifikát (interní PKI / jiná CA) a jeho obnova | **Částečně (15. 12. 2026):** certifikát z interní CA `SMCH-INT-CA`, platnost do 14. 12. 2028; otevřené: postup obnovy, distribuce `ca-root.cer` klientům PČR, zapnutí HSTS |
 | 6 | Očekávaný počet a velikost videí, max. velikost souboru | `Storage:MaxFileSizeMb=4096`, `MaxCaseSizeMb=16384` – předběžně |
 | 7 | Cíl záloh mimo server a požadovaná doba obnovy | neurčeno |
 | 8 | Antivirová kontrola nahraných souborů | **není k dispozici** – SHA-256 ani kontrola typu ji nenahrazují |
 | 9 | Síťový přístup klientů PČR a MMCH (firewall, MAN) | neověřeno |
+
+## Zjištění z kontroly 16. 12. 2026 (VYSLEDKY_TESTU.md, BEZPECNOST.md)
+
+| # | Bod | Doporučení |
+|---|---|---|
+| K1 | Základní image `dotnet/aspnet:10.0` (Ubuntu 24.04) má 2 HIGH nálezy (glibc CVE-2026-136270) a 61 dalších MEDIUM/LOW v OS balíčcích; 27 má opravu | obnovit digest v `Dockerfile`, testy, opravná verze (OPERATIONS.md → Aktualizace základních image) |
+| K2 | Produkční Apache neposílá `Strict-Transport-Security` | zapnout HSTS `max-age=86400`, po ověření u klientů 1 rok |
+| K3 | Odpověď obsahuje `Server: Kestrel` (prozrazuje backend) | v `pcr-mmch.conf` `Header unset Server` / `Header always unset Server` |
+| K4 | Kořenová CA `SMCH-INT-CA` není v úložišti certifikátů serveru; server posílá jen koncový certifikát | nainstalovat CA na server (kontroly, monitoring); u mezilehlé CA posílat fullchain |
+| K5 | Doba uchování auditního logu (`audit_events`, obsahuje loginy a IP) a fronty avíz není stanovená | rozhodnutí správce a pověřence (GDPR); případně provozní úloha pro výmaz starých avíz |
+| K6 | Data na disku a zálohy nejsou šifrované aplikací | šifrovaný svazek `/srv` (LUKS) a šifrované kopie záloh mimo server |
+| K7 | Vícefaktorové ověření není | posoudit podle zařazení systému v ZoKB |
+| K8 | Záznamy o činnostech zpracování, DPIA a dohoda PČR–MMCH o předávání | doplnit organizačně (mimo aplikaci) |
 
 ## Technické body k rozhodnutí
 
