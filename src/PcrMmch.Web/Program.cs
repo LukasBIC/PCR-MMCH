@@ -62,6 +62,7 @@ builder.Services.AddScoped<StorageVerifier>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.UserAdminService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.RetentionService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.ShredJob>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Admin.TestCasePurge>();
 builder.Services.AddHostedService<PcrMmch.Web.Services.Admin.ShredWorker>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Mail.OutboxService>();
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.Web.Services.Mail.ConfiguredMailTransport>();

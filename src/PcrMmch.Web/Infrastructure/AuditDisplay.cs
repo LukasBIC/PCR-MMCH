@@ -44,6 +44,8 @@ public static class AuditDisplay
         [A.AccessDeniedThrottled] = "Odepřené přístupy – další nezapisovány",
         [A.RetentionHoldChanged] = "Pozastavení skartace",
         [A.RetentionPurged] = "Skartace provedena",
+        [A.TestCasePurged] = "Odstranění testovacího případu",
+        [A.NumberingReset] = "Číslování předání vráceno na začátek",
         [A.OutboxRetried] = "Opakování avíza",
         [A.AuditExported] = "Export auditu (CSV)",
         [A.AuditPrinted] = "Tisk auditu",

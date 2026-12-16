@@ -197,12 +197,40 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
 
     /// <summary>
     /// Výmaz jednoho případu v jedné transakci pod skartační rolí. Podmínky se ověřují znovu pod zámkem řádku
-    /// (mezitím mohlo přibýt pozastavení nebo změna roku skartace). Soubory se mažou až po potvrzení transakce.
+    /// (mezitím mohlo přibýt pozastavení nebo změna data skartace). Soubory se mažou až po potvrzení transakce.
     /// </summary>
     private async Task<bool> DeleteCaseAsync(string cs, Guid id, CancellationToken ct)
     {
         var today = retention.Today;
+        return await DeleteCaseCoreAsync(cs, id,
+            "c.status = 2 AND NOT c.retention_hold AND c.shred_date <= @today", p => p.AddWithValue("today", today),
+            SystemUser, AuditService.Actions.RetentionPurged,
+            d => $"Skartace provedena; číslo předání {d.Number}; ČJ {d.CaseNumber}; druh {CaseDisplay.KindLabel((OffenseKind)d.Kind)}; " +
+                 $"odesláno {AppTime.FormatDate(d.SubmittedAt)}; datum skartace {AppTime.FormatDate(d.ShredDate)}; souborů {d.Files}", ct) is not null;
+    }
+
+    public const string TestPurgeUser = "správce serveru (purge-test-cases)";
+
+    /// <summary>
+    /// Jednorázové odstranění testovacího případu (příkaz purge-test-cases): stejná cesta jako skartace – skartační role,
+    /// jedna transakce, soubory po potvrzení – ale bez podmínek skartace (stav, pozastavení, datum). Případ musí mít
+    /// předání (vybírá se podle čísla předání). Vrací počet smazaných souborů, null = případ už neexistuje.
+    /// </summary>
+    public Task<PurgedCase?> PurgeTestCaseAsync(Guid id, CancellationToken ct = default)
+    {
+        var cs = ShredConnectionString() ?? throw new InvalidOperationException("Chybí skartační DB role (SHRED_DB_PASSWORD).");
+        return DeleteCaseCoreAsync(cs, id, "TRUE", _ => { }, TestPurgeUser, AuditService.Actions.TestCasePurged,
+            d => $"Odstranění testovacího případu; číslo předání {d.Number}; ČJ {d.CaseNumber}; " +
+                 $"odesláno {AppTime.FormatDate(d.SubmittedAt)}; souborů {d.Files}", ct);
+    }
+
+    public sealed record PurgedCase(string Number, string CaseNumber, int Kind, DateTimeOffset SubmittedAt, DateOnly? ShredDate, int Files, int FileErrors);
+
+    private async Task<PurgedCase?> DeleteCaseCoreAsync(string cs, Guid id, string condition, Action<NpgsqlParameterCollection> conditionParams,
+        string auditUser, string auditAction, Func<PurgedCase, string> auditDetail, CancellationToken ct)
+    {
         var files = new List<string>();
+        PurgedCase d;
         await using (var conn = new NpgsqlConnection(cs))
         {
             await conn.OpenAsync(ct);
@@ -216,29 +244,22 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
             if (SingleAccount)
                 await Exec("SELECT set_config('pcrmmch.shred_job', 'on', true) WHERE @id IS NOT NULL");
 
-            string number, caseNumber;
-            int kind;
-            DateTimeOffset submittedAt;
-            DateOnly shredDate;
-            await using (var cmd = new NpgsqlCommand("""
+            await using (var cmd = new NpgsqlCommand($"""
                 SELECT h.number, c.case_number, COALESCE(mi.offense_kind_override, c.offense_kind), h.submitted_at, c.shred_date,
                        h.protocol_storage_key, h.receipt_storage_key
                 FROM cases c
                 JOIN handovers h ON h.case_id = c.id
                 LEFT JOIN mmch_case_info mi ON mi.case_id = c.id
-                WHERE c.id = @id AND c.status = 2 AND NOT c.retention_hold AND c.shred_date <= @today
+                WHERE c.id = @id AND {condition}
                 FOR UPDATE OF c
                 """, conn, tx))
             {
                 cmd.Parameters.AddWithValue("id", id);
-                cmd.Parameters.AddWithValue("today", today);
+                conditionParams(cmd.Parameters);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
-                if (!await r.ReadAsync(ct)) return false;
-                number = r.GetString(0);
-                caseNumber = r.GetString(1);
-                kind = r.GetInt32(2);
-                submittedAt = r.GetFieldValue<DateTimeOffset>(3);
-                shredDate = r.GetFieldValue<DateOnly>(4);
+                if (!await r.ReadAsync(ct)) return null;
+                d = new PurgedCase(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetFieldValue<DateTimeOffset>(3),
+                    r.IsDBNull(4) ? null : r.GetFieldValue<DateOnly>(4), 0, 0);
                 if (!r.IsDBNull(5) && r.GetString(5).Length > 0) files.Add(r.GetString(5));
                 if (!r.IsDBNull(6) && r.GetString(6).Length > 0) files.Add(r.GetString(6));
             }
@@ -249,26 +270,25 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
                 while (await r.ReadAsync(ct))
                     if (!r.IsDBNull(0) && r.GetString(0).Length > 0) files.Add(r.GetString(0));
             }
+            d = d with { Files = files.Count };
 
             foreach (var table in new[] { "attachments", "mmch_case_info", "shred_year_changes", "offense_kind_changes", "outbox_emails", "handovers" })
                 await Exec($"DELETE FROM {table} WHERE case_id = @id");
             if (await Exec("DELETE FROM cases WHERE id = @id") != 1)
                 throw new InvalidOperationException("Záznam případu se nepodařilo smazat.");
 
-            // Jediná stopa: audit bez osobních údajů (číslo předání, ČJ, druh, datum odeslání a skartace).
+            // Jediná stopa: audit bez osobních údajů (číslo předání, ČJ, druh, data, počet souborů).
             await using (var cmd = new NpgsqlCommand("""
                 INSERT INTO audit_events (at, user_id, user_name, action, case_id, target, detail, ip_address, success)
                 VALUES (@at, NULL, @user, @action, @id, @target, @detail, NULL, TRUE)
                 """, conn, tx))
             {
                 cmd.Parameters.AddWithValue("at", time.GetUtcNow());
-                cmd.Parameters.AddWithValue("user", SystemUser);
-                cmd.Parameters.AddWithValue("action", AuditService.Actions.RetentionPurged);
+                cmd.Parameters.AddWithValue("user", auditUser);
+                cmd.Parameters.AddWithValue("action", auditAction);
                 cmd.Parameters.AddWithValue("id", id);
-                cmd.Parameters.AddWithValue("target", number);
-                cmd.Parameters.AddWithValue("detail",
-                    $"Skartace provedena; číslo předání {number}; ČJ {caseNumber}; druh {CaseDisplay.KindLabel((OffenseKind)kind)}; " +
-                    $"odesláno {AppTime.FormatDate(submittedAt)}; datum skartace {AppTime.FormatDate(shredDate)}; souborů {files.Count}");
+                cmd.Parameters.AddWithValue("target", d.Number);
+                cmd.Parameters.AddWithValue("detail", auditDetail(d));
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             await tx.CommitAsync(ct);
@@ -276,17 +296,19 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
 
         // Soubory až po potvrzení transakce; chyba mazání se loguje (soubor bez záznamu najde verify-storage).
         var root = Path.GetFullPath(storage.Value.Root);
+        var errors = 0;
         foreach (var key in files)
         {
             var path = Path.GetFullPath(Path.Combine(root, key));
-            if (!path.StartsWith(root, StringComparison.Ordinal)) continue;
+            if (!path.StartsWith(root, StringComparison.Ordinal)) { errors++; continue; }
             try { if (File.Exists(path)) File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                log.LogError("Skartace: soubor {File} se nepodařilo smazat: {Error}", Path.GetFileName(path), ex.Message);
+                errors++;
+                log.LogError("Výmaz případu {Number}: soubor {File} se nepodařilo smazat: {Error}", d.Number, Path.GetFileName(path), ex.Message);
             }
         }
-        return true;
+        return d with { FileErrors = errors };
     }
 
     /// <summary>Týdenní souhrn pro MMCH: jednou za týden (Shred:DigestDay), jen když je co hlásit.</summary>
