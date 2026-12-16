@@ -29,7 +29,7 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
     {
         var login = await app.CreateBrowser().GetStringAsync("/Account/Login");
         Assert.Contains(AppVersion.Display, login);
-        Assert.Contains("© OIT MMCH 2026", login);
+        Assert.Contains("OIT MMCH©2026", login);
         Assert.Single(Regex.Matches(login, "class=\"app-footer\""));
 
         var user = await app.CreateUserAsync("layout.pcr", Roles.Pcr);
@@ -38,7 +38,7 @@ public class LayoutTests(AppFactory app) : IClassFixture<AppFactory>
         {
             var html = await client.GetStringAsync(page);
             Assert.Contains(AppVersion.Display, html);
-            Assert.Contains("© OIT MMCH 2026", html);
+            Assert.Contains("OIT MMCH©2026", html);
         }
     }
 
