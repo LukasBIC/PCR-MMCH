@@ -32,7 +32,7 @@ public class UserInput
 
     /// <summary>Skupina MMCH „Dopravní přestupky“ (jen pro roli MMCH).</summary>
     public bool GroupTraffic { get; set; }
-    /// <summary>Skupina MMCH „Obecné přestupky“ (jen pro roli MMCH).</summary>
+    /// <summary>Skupina MMCH „Obecné a ostatní přestupky“ (jen pro roli MMCH).</summary>
     public bool GroupGeneral { get; set; }
 
     public Domain.MmchGroups Groups =>

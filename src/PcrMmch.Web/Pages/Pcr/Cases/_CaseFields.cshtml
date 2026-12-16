@@ -1,15 +1,16 @@
 @model PcrMmch.Web.Pages.Pcr.Cases.CaseInput
 @inject TimeProvider Time
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject IOptions<ShredOptions> ShredOpts
 @{
-    var year = AppTime.CurrentYear(Time);
+    var today = AppTime.Today(Time);
 }
 <div class="form-grid">
     <fieldset class="field full kind-choice">
         <legend>@Html.DisplayNameFor(m => m.OffenseKind) <span class="req">*</span></legend>
         <div class="kind-options">
             <label class="kind-option"><input type="radio" asp-for="OffenseKind" value="@OffenseKind.Traffic" /> <span><b>Dopravní</b><small>přestupky v dopravě (např. parkování, rychlost)</small></span></label>
-            <label class="kind-option"><input type="radio" asp-for="OffenseKind" value="@OffenseKind.General" /> <span><b>Obecný</b><small>ostatní přestupky (např. veřejný pořádek, majetek)</small></span></label>
+            <label class="kind-option"><input type="radio" asp-for="OffenseKind" value="@OffenseKind.General" /> <span><b>@CaseDisplay.GeneralLabel</b><small>ostatní přestupky mimo dopravu (např. veřejný pořádek, majetek)</small></span></label>
         </div>
         <span asp-validation-for="OffenseKind" class="field-validation-error"></span>
         <small>Podle druhu případ uvidí příslušná skupina @BrandingOpts.Value.RecipientShort. Po odeslání druh nelze změnit.</small>
@@ -20,21 +21,35 @@
         <span asp-validation-for="CaseNumber" class="field-validation-error"></span>
     </div>
     <div class="field">
-        <label asp-for="ShredYear">@Html.DisplayNameFor(m => m.ShredYear) <span class="req">*</span></label>
-        <input asp-for="ShredYear" type="number" min="@year" max="@(year + PcrMmch.Web.Services.CaseRules.MaxYearsAhead)" placeholder="Např. @(year + 5)" inputmode="numeric" />
-        <span asp-validation-for="ShredYear" class="field-validation-error"></span>
+        <span class="field-label">Datum skartace</span>
+        <p class="field-static" id="datum-skartace">@CaseDisplay.PendingShredDate(Time, ShredOpts.Value)</p>
     </div>
     <div class="field full">
         <label asp-for="Title">@Html.DisplayNameFor(m => m.Title) <span class="req">*</span></label>
         <input asp-for="Title" placeholder="Stručný název případu" autocomplete="off" maxlength="300" />
         <span asp-validation-for="Title" class="field-validation-error"></span>
     </div>
-    <div class="field full">
-        <label asp-for="OffenderInfo">@Html.DisplayNameFor(m => m.OffenderInfo) <span class="req">*</span></label>
-        <input asp-for="OffenderInfo" placeholder="Identifikace přestupce" autocomplete="off" maxlength="1000" />
-        <span asp-validation-for="OffenderInfo" class="field-validation-error"></span>
-        <small>Osobní údaj – zobrazí se jen oprávněným uživatelům, neposílá se e-mailem ani do logů.</small>
-    </div>
+    <fieldset class="field full offender">
+        <legend>Přestupce</legend>
+        <div class="offender-fields">
+            <div class="field">
+                <label asp-for="OffenderSurname">@Html.DisplayNameFor(m => m.OffenderSurname) <span class="req">*</span></label>
+                <input asp-for="OffenderSurname" placeholder="Např. Nováková" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderSurnameMax" />
+                <span asp-validation-for="OffenderSurname" class="field-validation-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="OffenderGivenName">@Html.DisplayNameFor(m => m.OffenderGivenName)</label>
+                <input asp-for="OffenderGivenName" placeholder="Např. Jana" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderGivenNameMax" />
+                <span asp-validation-for="OffenderGivenName" class="field-validation-error"></span>
+            </div>
+            <div class="field">
+                <label asp-for="OffenderBirthDate">@Html.DisplayNameFor(m => m.OffenderBirthDate)</label>
+                <input asp-for="OffenderBirthDate" type="date" min="1900-01-01" max="@today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+                <span asp-validation-for="OffenderBirthDate" class="field-validation-error"></span>
+            </div>
+        </div>
+        <small>Osobní údaje – zobrazí se jen oprávněným uživatelům (jako „PŘÍJMENÍ Jméno“), neposílají se e-mailem ani do logů. Jméno a datum narození jsou volitelné.</small>
+    </fieldset>
     <div class="field full">
         <label asp-for="Description">@Html.DisplayNameFor(m => m.Description)</label>
         <textarea asp-for="Description" placeholder="Volitelný popis případu" maxlength="4000"></textarea>

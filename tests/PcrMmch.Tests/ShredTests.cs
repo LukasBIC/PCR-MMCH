@@ -10,8 +10,8 @@ using PcrMmch.Web.Services.Admin;
 
 namespace PcrMmch.Tests;
 
-/// <summary>Datum skartace = den a měsíc odeslání v roce skartace.</summary>
-public class ShredDateTests
+/// <summary>Pravidlo do 0.9.x (dopočet dat starých předání v migraci): den a měsíc odeslání v roce skartace.</summary>
+public class LegacyShredDateRuleTests
 {
     [Theory]
     [InlineData("2026-12-15T10:00:00+01:00", 2030, "2030-12-15")]
@@ -25,13 +25,16 @@ public class ShredDateTests
 public class ShredDisplayTests(AppFactory app) : IClassFixture<AppFactory>
 {
     [Fact]
-    public async Task Odeslani_ulozi_datum_a_zmena_roku_ho_prepocita()
+    public async Task Odeslani_ulozi_datum_a_zmena_MMCH_ho_nemeni_pro_PCR()
     {
         var (pcrUser, client, c) = await app.ReadyDraftAsync(files: 1);
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var saved = (await app.GetCaseAsync(c.Id))!;
-        Assert.Equal(AppTime.ShredDate(h.SubmittedAt, saved.ShredYear), saved.ShredDate);
+        // Výchozí lhůta 3 roky od místního data odeslání.
+        Assert.Equal(AppTime.ShredDateAfterYears(h.SubmittedAt, 3), saved.ShredDate);
+        Assert.Equal(saved.ShredDate, saved.InitialShredDate);
+        Assert.Equal(saved.ShredDate!.Value.Year, saved.ShredYear);
         var dateText = AppTime.FormatDate(saved.ShredDate);
 
         // Seznamy a detail PČR i MMCH.
@@ -42,11 +45,16 @@ public class ShredDisplayTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains(dateText, await mmch.GetStringAsync("/Mmch/Cases"));
         Assert.Contains(dateText, await mmch.GetStringAsync($"/Mmch/Cases/{c.Id}"));
 
-        // Změna roku MMCH přepočítá datum (den a měsíc zůstávají).
-        var newYear = saved.ShredYear + 2;
+        // Změna data MMCH: platí nové datum, PČR dál vidí datum z protokolu.
+        var newDate = saved.ShredDate.Value.AddYears(2).AddDays(10);
         await app.WithScopeAsync(sp => sp.GetRequiredService<MmchCaseService>()
-            .ChangeShredYearAsync(UploadClient.Principal(mmchUser, Roles.Mmch), c.Id, newYear, "Prodloužení (syntetické)", 0));
-        Assert.Equal(AppTime.ShredDate(h.SubmittedAt, newYear), (await app.GetCaseAsync(c.Id))!.ShredDate);
+            .ChangeShredDateAsync(UploadClient.Principal(mmchUser, Roles.Mmch), c.Id, newDate, 0));
+        var changed = (await app.GetCaseAsync(c.Id))!;
+        Assert.Equal(newDate, changed.ShredDate);
+        Assert.Equal(saved.InitialShredDate, changed.InitialShredDate);
+        Assert.Contains(dateText, await client.GetStringAsync($"/Pcr/Cases/{c.Id}"));
+        Assert.DoesNotContain(AppTime.FormatDate(newDate), await client.GetStringAsync($"/Pcr/Cases/{c.Id}"));
+        Assert.Contains(AppTime.FormatDate(newDate), await mmch.GetStringAsync($"/Mmch/Cases/{c.Id}"));
     }
 }
 
@@ -116,7 +124,7 @@ public class ShredJobTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
         Assert.Contains(before.Handover.Number, ev.Detail);
         Assert.Contains(c.CaseNumber, ev.Detail);
         Assert.Contains(AppTime.FormatDate(before.ShredDate), ev.Detail);
-        Assert.DoesNotContain(c.OffenderInfo, ev.Detail);
+        Assert.DoesNotContain(c.OffenderName, ev.Detail);
         Assert.DoesNotContain(c.Title, ev.Detail);
         Assert.Equal(ShredJob.SystemUser, ev.UserName);
         Assert.Contains(events, e => e.Action == AuditService.Actions.CaseSubmitted);
@@ -160,7 +168,7 @@ public class ShredJobTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
         Assert.NotEmpty(digests);
         var number = await app.Db(db => db.Handovers.Where(h => h.CaseId == soon.Id).Select(h => h.Number).SingleAsync());
         var mail = Assert.Single(digests, m => m.Body.Contains(number));
-        Assert.DoesNotContain(soon.OffenderInfo, mail.Body);
+        Assert.DoesNotContain(soon.OffenderName, mail.Body);
         Assert.DoesNotContain(soon.Title, mail.Body);
         Assert.Contains("K výmazu", mail.Body);
         Assert.Contains("mmch-skartace@example.invalid", mail.To);

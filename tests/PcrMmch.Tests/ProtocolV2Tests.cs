@@ -1,3 +1,4 @@
+using System.Text;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Net;
@@ -285,7 +286,9 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
 
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var json = System.Text.Json.Nodes.JsonNode.Parse(h.SnapshotJson)!;
-        Assert.Equal(2, (int)json["schema"]!);
+        Assert.Equal(3, (int)json["schema"]!);
+        Assert.NotNull(json["case"]!["offenderSurname"]);                                          // schéma 3 (0.10.0)
+        Assert.NotNull(json["case"]!["shredDate"]);
         Assert.Equal("General", (string)json["case"]!["offenseKind"]!);                         // druh přestupku
         Assert.Equal("Syntetické obvodní oddělení", (string)json["submittedBy"]!["unit"]!);      // protokol v2
         Assert.Equal("SYN-123456", (string)json["submittedBy"]!["serviceNumber"]!);
@@ -306,7 +309,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
 
         using var doc = PdfDocument.Open(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey)));
         var text = string.Concat(doc.GetPages().Select(p => p.Text));
-        Assert.Contains("Druh přestupkuObecný", text);
+        Assert.Contains(Pdf.Flat("Druh přestupkuObecný a ostatní"), Pdf.Flat(text));
         Assert.Contains("Syntetické obvodní oddělení", text);
         Assert.Contains("Syntetická kamera C", text);
 
@@ -355,9 +358,9 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
 
-        // Snímek schématu 2.
+        // Snímek schématu 3.
         var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
-        Assert.Equal(2, snap.Schema);
+        Assert.Equal(3, snap.Schema);
         Assert.Equal("Syntetické obvodní oddělení", snap.SubmittedBy.Unit);
         Assert.Equal("SYN-123456", snap.SubmittedBy.ServiceNumber);
         Assert.Equal("+420 000 000 111", snap.SubmittedBy.Phone);
@@ -388,19 +391,18 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Contains(Pdf.Flat("Zdroj: Syntetická kamera, křižovatka A"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat("Poznámka: Syntetická poznámka"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat(AppTime.GroupHash(auto.Sha256)), Pdf.Flat(text));
-        Assert.Equal(1, doc.NumberOfPages);                                   // běžný případ na jedné A4
-        Assert.DoesNotContain(Pdf.Flat("Počet stran"), Pdf.Flat(text));
+        Assert.Equal(doc.NumberOfPages > 1, Pdf.Flat(text).Contains(Pdf.Flat("Počet stran")));   // počet stran se neomezuje
         Assert.Contains(Pdf.Flat("Přílohy2 videozáznamy"), Pdf.Flat(text));
         Assert.Contains(Pdf.Flat(ProtocolPdf.SealLabel), Pdf.Flat(text));
 
-        // Logo (syntetický PNG) na první straně a QR kód s krátkým odkazem (přečtený z vykresleného PDF).
+        // Logo (syntetický PNG) na první straně a QR kód s krátkým odkazem na poslední straně (přečtený z vykresleného PDF).
         var page1 = doc.GetPage(1);
         Assert.Single(page1.GetImages());
         Assert.Equal(snap.DetailUrl, QrReadabilityTests.Decode(pdf)?.Text);
     }
 
     [Fact]
-    public async Task Potvrzeni_o_prevzeti_vznikne_pri_prevzeti_a_stahnou_ho_PCR_i_MMCH_s_auditem()
+    public async Task Prevzeti_nevytvori_PDF_potvrzeni_jen_zapis_v_detailu_historii_a_auditu()
     {
         var (_, pcr, c) = await PcrWithProfileAsync();
         Assert.Equal(HttpStatusCode.Created, (await pcr.UploadAsync(c.Id, "kamera.mp4", SyntheticMedia.Mp4(60))).StatusCode);
@@ -409,40 +411,54 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         var mmch = await app.LoggedInAsync(mmchUser);
         var detail = $"/Mmch/Cases/{c.Id}";
 
-        // Před převzetím potvrzení neexistuje.
-        Assert.Equal(HttpStatusCode.NotFound, (await mmch.GetAsync($"{detail}?handler=Receipt")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await pcr.GetAsync($"/Pcr/Cases/{c.Id}?handler=Receipt")).StatusCode);
-        Assert.Contains("ReceiveEspis", await mmch.GetStringAsync(detail));
-
         var res = await mmch.PostFormAsync($"{detail}?handler=Receive", new() { ["ReceiveEspis"] = "ESPIS-SYNT-0042" }, tokenFrom: detail);
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var saved = await app.Db(db => db.Cases.Include(x => x.MmchInfo).AsNoTracking().SingleAsync(x => x.Id == c.Id));
+        Assert.Equal(CaseStatus.Received, saved.Status);
+        Assert.Equal(mmchUser.Id, saved.ReceivedById);
         Assert.Equal("ESPIS-SYNT-0042", saved.MmchInfo!.EspisNumber);
-        Assert.NotNull(h.ReceiptStorageKey);
-        Assert.Equal(saved.ReceivedAt, h.ReceiptCreatedAt);
+        Assert.Null(h.ReceiptStorageKey);
+        Assert.Null(h.ReceiptSha256);
+        Assert.Null(h.ReceiptCreatedAt);
+        Assert.Empty(Directory.Exists(Path.Combine(app.StorageRoot, "receipts"))
+            ? Directory.GetFiles(Path.Combine(app.StorageRoot, "receipts"), $"{h.Id:N}*") : []);
 
-        var path = Path.Combine(app.StorageRoot, h.ReceiptStorageKey!);
-        var pdf = await File.ReadAllBytesAsync(path);
-        Assert.Equal(h.ReceiptSha256, Convert.ToHexStringLower(SHA256.HashData(pdf)));
-        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.GroupRead, File.GetUnixFileMode(path));
-        var text = Text(pdf).Replace("\n", "");
-        Assert.Contains(Pdf.Flat("Potvrzení o převzetí videozáznamů"), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat(h.Number), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat($"Převzal{mmchUser.FullName} ({mmchUser.UserName})"), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat($"Převzato{AppTime.FormatWithZone(saved.ReceivedAt)}"), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat("Číslo eSPISESPIS-SYNT-0042"), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat($"SHA-256 protokolu{AppTime.GroupHash(h.ProtocolSha256)}"), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat(c.CaseNumber), Pdf.Flat(text));
-        Assert.Contains(Pdf.Flat(ProtocolPdf.SealLabel), Pdf.Flat(text));
-        Assert.DoesNotContain(Pdf.Flat(c.OffenderInfo), Pdf.Flat(text)); // potvrzení dostává i PČR – bez údajů o přestupci
-        Assert.DoesNotContain(Pdf.Flat(c.Title), Pdf.Flat(text));
-        using (var doc = PdfDocument.Open(pdf))
-            Assert.Equal(1, doc.NumberOfPages);
-        Assert.DoesNotContain("Počet stran", text);                          // jen u vícestránkového
+        var audit = await app.AuditForCaseAsync(c.Id);
+        Assert.Single(audit, a => a.Action == AuditService.Actions.CaseReceived && a.UserId == mmchUser.Id);
+        Assert.DoesNotContain(audit, a => a.Action == AuditService.Actions.ReceiptCreated);
 
-        // Stažení: MMCH i PČR (stejné bajty), audit; odkaz v detailu.
-        Assert.Contains("handler=Receipt", await mmch.GetStringAsync(detail));
+        // Žádná tlačítka ani odkazy na potvrzení; převzetí je vidět v detailu a historii.
+        var html = await mmch.GetStringAsync(detail);
+        Assert.DoesNotContain("handler=Receipt", html);
+        Assert.DoesNotContain("Potvrzení o převzetí", html);
+        Assert.Contains(mmchUser.FullName, html);
+        var history = await mmch.GetStringAsync($"{detail}?tab=historie");
+        Assert.Contains("Převzato pracovníkem MMCH", history);
+        Assert.DoesNotContain("handler=Receipt", history);
+        Assert.DoesNotContain("receipt-link", await pcr.GetStringAsync($"/Pcr/Cases/{c.Id}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await mmch.GetAsync($"{detail}?handler=Receipt")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await pcr.GetAsync($"/Pcr/Cases/{c.Id}?handler=Receipt")).StatusCode);
+    }
+
+    /// <summary>Potvrzení vytvořená do verze 0.9.x zůstávají stažitelná v historii (MMCH) a v historii dokumentů (PČR).</summary>
+    [Fact]
+    public async Task Starsi_potvrzeni_o_prevzeti_zustava_ke_stazeni_v_historii()
+    {
+        var (_, pcr, c) = await PcrWithProfileAsync();
+        Assert.Equal(HttpStatusCode.Created, (await pcr.UploadAsync(c.Id, "kamera.mp4", SyntheticMedia.Mp4(60))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await pcr.SubmitAsync(c.Id)).StatusCode);
+        var mmch = await app.LoggedInAsync(await app.CreateUserAsync($"mmch.{Guid.NewGuid():N}"[..20], Roles.Mmch));
+        var detail = $"/Mmch/Cases/{c.Id}";
+        await mmch.PostFormAsync($"{detail}?handler=Receive", new(), tokenFrom: detail);
+        var (path, pdf) = await app.SeedLegacyReceiptAsync(c.Id);
+        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
+
+        // Hlavní záložka bez tlačítka, odkaz jen v historii.
+        Assert.DoesNotContain("handler=Receipt", await mmch.GetStringAsync(detail));
+        var history = await mmch.GetStringAsync($"{detail}?tab=historie");
+        Assert.Contains("Potvrzení o převzetí (PDF)", history);
+        Assert.Contains($"/Mmch/Cases/{c.Id}?handler=Receipt", history);
         Assert.Contains("receipt-link", await pcr.GetStringAsync($"/Pcr/Cases/{c.Id}"));
         foreach (var (client, url) in new[] { (mmch, $"{detail}?handler=Receipt"), (pcr, $"/Pcr/Cases/{c.Id}?handler=Receipt") })
         {
@@ -451,9 +467,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
             Assert.Equal("application/pdf", dl.Content.Headers.ContentType!.MediaType);
             Assert.Equal(pdf, await dl.Content.ReadAsByteArrayAsync());
         }
-        var audit = await app.AuditForCaseAsync(c.Id);
-        Assert.Single(audit, a => a.Action == AuditService.Actions.ReceiptCreated && a.Target == h.Number);
-        Assert.Equal(2, audit.Count(a => a.Action == AuditService.Actions.ReceiptDownloaded));
+        Assert.Equal(2, (await app.AuditForCaseAsync(c.Id)).Count(a => a.Action == AuditService.Actions.ReceiptDownloaded));
 
         // Cizí PČR, admin a nepřihlášený potvrzení nestáhnou.
         var other = await app.LoggedInAsync(await app.CreateUserAsync($"pcr.{Guid.NewGuid():N}"[..20], Roles.Pcr));
@@ -519,7 +533,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
     }
 
     [Fact]
-    public async Task Prevzeti_bez_eSPIS_uvede_neuvedeno_a_prilis_dlouhe_eSPIS_odmitne()
+    public async Task Prevzeti_bez_eSPIS_projde_a_prilis_dlouhe_eSPIS_odmitne()
     {
         var (_, pcr, c) = await PcrWithProfileAsync();
         Assert.Equal(HttpStatusCode.Created, (await pcr.UploadAsync(c.Id, "kamera.mp4", SyntheticMedia.Mp4(5))).StatusCode);
@@ -531,8 +545,8 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         Assert.Equal(CaseStatus.Submitted, (await app.GetCaseAsync(c.Id))!.Status);
 
         await mmch.PostFormAsync($"{detail}?handler=Receive", new(), tokenFrom: detail);
-        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
-        Assert.Contains("Číslo eSPISneuvedeno při převzetí", Text(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ReceiptStorageKey!))).Replace("\n", ""));
+        Assert.Equal(CaseStatus.Received, (await app.GetCaseAsync(c.Id))!.Status);
+        Assert.Null(await app.Db(db => db.MmchCaseInfos.AsNoTracking().Where(i => i.CaseId == c.Id).Select(i => i.EspisNumber).FirstOrDefaultAsync()));
     }
 
     [Fact]
@@ -573,6 +587,28 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
     }
 }
 
+public static class LegacyReceipts
+{
+    /// <summary>
+    /// Potvrzení o převzetí tak, jak ho vytvářela verze 0.9.x: syntetické PDF v receipts/ (jen pro čtení) a otisk v předání.
+    /// </summary>
+    public static async Task<(string Path, byte[] Pdf)> SeedLegacyReceiptAsync(this AppFactory app, Guid caseId)
+    {
+        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == caseId));
+        var pdf = Encoding.ASCII.GetBytes($"%PDF-1.7\n% Potvrzení o převzetí {h.Number} (syntetické, verze 0.9.x)\n%%EOF\n");
+        var key = $"receipts/{h.Id:N}.pdf";
+        var path = Path.Combine(app.StorageRoot, key);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllBytesAsync(path, pdf);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.GroupRead);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(pdf));
+        await app.Db(db => db.Handovers.Where(x => x.Id == h.Id).ExecuteUpdateAsync(x => x
+            .SetProperty(p => p.ReceiptStorageKey, key).SetProperty(p => p.ReceiptSha256, sha)
+            .SetProperty(p => p.ReceiptCreatedAt, DateTimeOffset.UtcNow.AddDays(-1))));
+        return (path, pdf);
+    }
+}
+
 public class ReceiptPurgeTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
 {
     [Fact]
@@ -582,8 +618,8 @@ public class ReceiptPurgeTests(ShredAppFactory app) : IClassFixture<ShredAppFact
         var mmch = await app.CreateUserAsync($"mmch.{Guid.NewGuid():N}"[..20], Roles.Mmch);
         Assert.Equal(MmchResult.Ok, await app.WithScopeAsync(sp => sp.GetRequiredService<MmchCaseService>()
             .ReceiveAsync(UploadClient.Principal(mmch, Roles.Mmch), c.Id, "ESPIS-P")));
-        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
-        var receipt = Path.Combine(app.StorageRoot, h.ReceiptStorageKey!);
+        // Starší potvrzení (do 0.9.x) – skartace ho smaže spolu s případem.
+        var (receipt, _) = await app.SeedLegacyReceiptAsync(c.Id);
         Assert.True(File.Exists(receipt));
 
         await app.WithScopeAsync(sp => sp.GetRequiredService<PcrMmch.Web.Services.Admin.ShredJob>().RunAsync());

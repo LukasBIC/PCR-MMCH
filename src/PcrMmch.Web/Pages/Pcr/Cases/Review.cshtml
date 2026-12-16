@@ -1,6 +1,8 @@
 @page "/Pcr/Cases/{id:guid}/Review"
 @model PcrMmch.Web.Pages.Pcr.Cases.ReviewModel
 @inject IOptions<BrandingOptions> BrandingOpts
+@inject IOptions<ShredOptions> ShredOpts
+@inject TimeProvider Time
 @{
     var b = BrandingOpts.Value;
     var c = Model.Case;
@@ -9,9 +11,10 @@
     var ready = Model.Problems.Count == 0;
     var rows = new (string Label, string Value)[]
     {
-        ("Číslo jednací", c.CaseNumber), ("Rok skartace", c.ShredYear.ToString()),
+        ("Číslo jednací", c.CaseNumber), ("Datum skartace", CaseDisplay.PendingShredDate(Time, ShredOpts.Value)),
         ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
+        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Předává", $"{b.SenderName} · {Model.SubmitterName}"),
     };

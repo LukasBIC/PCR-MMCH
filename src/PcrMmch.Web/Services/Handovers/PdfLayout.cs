@@ -7,8 +7,8 @@ using UglyToad.PdfPig.Writer;
 namespace PcrMmch.Web.Services.Handovers;
 
 /// <summary>
-/// Společná sazba dokumentů PDF (předávací protokol, potvrzení o převzetí): A4, font DejaVu Sans vložený v sestavení,
-/// hlavička s logem a QR kódem, zalamování textu, zápatí a vyhrazené místo pro viditelnou pečeť.
+/// Sazba předávacího protokolu PDF: A4, font DejaVu Sans vložený v sestavení, hlavička s logem, bloky v jednom sloupci,
+/// zalamování textu, zápatí, na poslední straně QR kód a vyhrazené místo pro viditelnou pečeť.
 /// Knihovny: PdfPig (Apache-2.0), Net.Codecrete.QrCodeGenerator (MIT) – vše offline.
 /// </summary>
 internal sealed class PdfLayout
@@ -62,29 +62,27 @@ internal sealed class PdfLayout
         _repeatHeader?.Invoke();
     }
 
-    // ---- Hlavička -------------------------------------------------------------------------------------------
+    // ---- Hlavička ----------------------------------------------------------------------------------------------
 
-    /// <summary>QR kód: strana symbolu (bez tiché zóny) nejméně 30 mm, tichá zóna 4 moduly, korekce chyb M.</summary>
-    public const double QrSymbolSize = 30 * Mm;
+    /// <summary>
+    /// QR kód: strana symbolu (bez tiché zóny) nejméně 20 mm, tichá zóna 4 moduly, korekce chyb M. Čitelnost při 150 dpi
+    /// ověřuje test dekódováním vykreslené stránky.
+    /// </summary>
+    public const double QrSymbolSize = 20 * Mm;
     public const int QrQuietModules = 4;
-    /// <summary>Horní hrana symbolu QR 7 mm od okraje papíru (tiskne se; tichá zóna nad ním je v bílém okraji stránky).</summary>
-    public const double QrTopFromEdge = 7 * Mm;
+
+    /// <summary>Svislá mezera mezi bloky dokumentu (cca 8 mm).</summary>
+    public const double BlockGap = 8 * Mm;
 
     /// <summary>
     /// Hlavička první strany: vlevo logo (PNG/JPEG, je-li), vedle něj „Odesílatel → Příjemce“ a právnická osoba,
-    /// pod ní titulek dokumentu; vpravo QR kód. Tichá zóna QR zasahuje nahoře a vpravo do okraje stránky, vlevo a dole
-    /// ji drží volnou zkrácená linka a posun obsahu pod kód. Nečitelné logo se tiše vynechá (dokument musí vzniknout vždy).
+    /// pod ní linka přes celou šířku a titulek dokumentu. Nečitelné logo se tiše vynechá (dokument musí vzniknout vždy).
     /// </summary>
-    public void Header(string? logoPath, string parties, string subtitle, string? qrText, string title)
+    public void Header(string? logoPath, string parties, string subtitle, string title)
     {
         const double logoMaxH = 14 * Mm, logoMaxW = 30 * Mm;
         var top = _y;
-        QrCode? qr = qrText is null ? null : QrCode.EncodeTextAdvanced(qrText, QrCode.Ecc.Medium, boostEcl: false);
-        // Modul zaokrouhlený na celé setiny bodu – symbol je vždy aspoň 30 mm.
-        var module = qr is null ? 0 : Math.Ceiling(QrSymbolSize / qr.Size * 100) / 100;
-        var symbol = qr is null ? 0 : module * qr.Size;
-        var quiet = module * QrQuietModules;
-        var right = PageWidth - Margin - (qr is null ? 0 : symbol + quiet + 2);
+        var right = PageWidth - Margin;
 
         var textX = Margin;
         if (LoadImage(logoPath) is { } img)
@@ -111,18 +109,11 @@ internal sealed class PdfLayout
         _page.ResetColor();
         _y -= 6;
         Lines(title, 15, true, Ink, Margin, right - Margin);
-
-        if (qr is not null)
-        {
-            var qrTop = PageHeight - QrTopFromEdge;
-            DrawQr(qr, PageWidth - Margin - symbol, qrTop - symbol, module);
-            QrArea = new PdfRectangle(PageWidth - Margin - symbol, qrTop - symbol, PageWidth - Margin, qrTop);
-            _y = Math.Min(_y, qrTop - symbol - quiet);
-        }
     }
 
-    /// <summary>Poloha symbolu QR (bez tiché zóny) na první straně – pro testy čitelnosti.</summary>
+    /// <summary>Poloha symbolu QR (bez tiché zóny) a číslo strany (od 1) – pro testy čitelnosti a rozvržení.</summary>
     public PdfRectangle? QrArea { get; private set; }
+    public int QrPage { get; private set; }
 
     /// <summary>
     /// QR kód vektorově: všechny tmavé moduly jako obdélníky jedné cesty vyplněné černou bez obrysu (operátor f),
@@ -185,6 +176,16 @@ internal sealed class PdfLayout
         _y -= 2;
     }
 
+    /// <summary>
+    /// Nový blok dokumentu: mezera <see cref="BlockGap"/> (kromě prvního bloku) a nadpis. Mezera se na začátku nové strany
+    /// neopakuje (nadpis, který se nevejde, začne nahoře na další straně).
+    /// </summary>
+    public void Section(string text, double keepWith = 50, bool first = false)
+    {
+        if (!first) _y -= BlockGap - 7;   // Heading přidává 7 pt nad nadpisem → mezi bloky celkem cca 8 mm
+        Heading(text, keepWith);
+    }
+
     /// <summary>Řádek „klíč – hodnota“ v aktuálním rámci; <paramref name="keyWidth"/> null = výchozí šířka klíče.</summary>
     public void KeyValue(string key, string value, double? keyWidth = null, double size = Body, bool boldValue = false)
     {
@@ -201,28 +202,6 @@ internal sealed class PdfLayout
         _page.DrawLine(new PdfPoint(_x, _y), new PdfPoint(_x + _w, _y), 0.4);
         _page.ResetColor();
         _y -= 1.5;
-    }
-
-    /// <summary>
-    /// Sloupce vedle sebe (stejná šířka, mezera 18 pt). Každý sloupec se sází od stejné výšky, pokračuje se pod nejdelším.
-    /// Sloupce mají být krátké (údaje o předání), proto se předem drží na jedné straně.
-    /// </summary>
-    public void Columns(double keepHeight, params Action[] columns)
-    {
-        const double gap = 18;
-        KeepTogether(keepHeight);
-        var start = _y;
-        var page = _pages.Count;
-        var width = (ContentWidth - gap * (columns.Length - 1)) / columns.Length;
-        var lowest = start;
-        for (var i = 0; i < columns.Length; i++)
-        {
-            (_x, _w, _y) = (Margin + i * (width + gap), width, start);
-            columns[i]();
-            if (_pages.Count != page) throw new InvalidOperationException("Sloupce se nevešly na stranu – zvyšte keepHeight.");
-            lowest = Math.Min(lowest, _y);
-        }
-        (_x, _w, _y) = (Margin, ContentWidth, lowest);
     }
 
     /// <summary>Úsek textu v buňce tabulky.</summary>
@@ -294,14 +273,17 @@ internal sealed class PdfLayout
     }
 
     /// <summary>
-    /// Závěr dokumentu: prohlášení přes celou šířku a rámeček pečeti (70 × 25 mm) na pevné pozici v pravém dolním rohu
-    /// poslední strany, těsně nad zápatím – bez ohledu na délku obsahu. Když by se prohlášení s rámečkem překrývalo,
-    /// přejde prohlášení i rámeček na novou stranu (pečeť se od prohlášení neodděluje). Bez razítka čárkovaný rámeček
-    /// s popiskem, s razítkem viditelná pečeť. Poloha se vrací v <see cref="SealArea"/>.
+    /// Závěr dokumentu: blok prohlášení přes celou šířku (s mezerou <see cref="BlockGap"/>) a na poslední straně nad čarou
+    /// zápatí vlevo QR kód (<see cref="QrSymbolSize"/>, s popiskem vpravo od něj) a vpravo rámeček pečeti (70 × 25 mm)
+    /// na pevné pozici – bez ohledu na délku obsahu. Když by se prohlášení s pásem QR/pečeti překrývalo, přejde prohlášení
+    /// i pás na novou stranu (pečeť se od prohlášení neodděluje). Bez razítka čárkovaný rámeček s popiskem, s razítkem
+    /// viditelná pečeť. Polohy se vrací v <see cref="SealArea"/> a <see cref="QrArea"/>.
     /// </summary>
-    public void DeclarationAndSeal(string heading, IReadOnlyList<Run> paragraphs, string sealLabel, SealStamp? stamp = null)
+    public void DeclarationAndSeal(string heading, IReadOnlyList<Run> paragraphs, string sealLabel, SealStamp? stamp = null,
+        string? qrText = null, string? qrCaption = null)
     {
         const double gap = 8;
+        _y -= BlockGap - 6;
         var height = 6 + 10.5 * 1.35 + 2 + paragraphs.Sum(r => Wrap(r.Text, r.Size, r.Bold, ContentWidth).Count * r.Size * 1.3 + 2);
         if (_y - height - gap < SealRect.Top) NewPage();
         _y -= 6;
@@ -323,6 +305,30 @@ internal sealed class PdfLayout
         else
             Stamp(rect, stamp);
         SealArea = (_pages.Count, rect);
+
+        if (qrText is not null)
+        {
+            var qr = QrCode.EncodeTextAdvanced(qrText, QrCode.Ecc.Medium, boostEcl: false);
+            // Modul zaokrouhlený nahoru na setiny bodu – symbol je vždy aspoň QrSymbolSize.
+            var module = Math.Ceiling(QrSymbolSize / qr.Size * 100) / 100;
+            var symbol = module * qr.Size;
+            var quiet = module * QrQuietModules;
+            var x = Margin;           // tichá zóna vlevo zasahuje do bílého okraje stránky
+            var y = rect.Bottom;      // spodní hrana zarovnaná s rámečkem pečeti, nad čarou zápatí
+            DrawQr(qr, x, y, module);
+            QrArea = new PdfRectangle(x, y, x + symbol, y + symbol);
+            QrPage = _pages.Count;
+            if (!string.IsNullOrWhiteSpace(qrCaption))
+            {
+                var tx = x + symbol + quiet + 2;
+                var tw = rect.Left - 12 - tx;
+                var saved = _y;
+                _y = y + symbol + 1;
+                Lines(qrCaption, 7.5, true, Muted, tx, tw, 1.25);
+                Lines(qrText, 7, false, Muted, tx, tw, 1.25);
+                _y = saved;
+            }
+        }
         _y = rect.Bottom;
     }
 

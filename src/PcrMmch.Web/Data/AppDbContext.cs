@@ -44,7 +44,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.ToTable("cases");
             e.Property(x => x.CaseNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.Title).HasMaxLength(300).IsRequired();
-            e.Property(x => x.OffenderInfo).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.OffenderSurname).HasMaxLength(Services.CaseRules.OffenderSurnameColumnMax).IsRequired();
+            e.Property(x => x.OffenderGivenName).HasMaxLength(Services.CaseRules.OffenderGivenNameMax);
             e.Property(x => x.Description).HasMaxLength(4000);
             e.Property(x => x.RetentionHoldReason).HasMaxLength(1000);
             e.HasIndex(x => x.Status);

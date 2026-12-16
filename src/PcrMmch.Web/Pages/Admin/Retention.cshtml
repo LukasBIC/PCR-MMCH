@@ -73,7 +73,7 @@
                     <tr>
                         <td><strong>@(r.HandoverNumber ?? "—")</strong></td>
                         <td>@AppTime.FormatDate(r.SubmittedAt)</td>
-                        <td>@AppTime.FormatDate(r.ShredDate)@if (r.YearChangedByMmch) {<small>rok upraven @b.RecipientShort</small>}</td>
+                        <td>@AppTime.FormatDate(r.ShredDate)@if (r.ChangedByMmch) {<small>upraveno @b.RecipientShort</small>}</td>
                         <td><span class="tag @tag.Css">@tag.Text</span>@if (r.Hold) {<small class="wrap">Důvod: @r.HoldReason</small>}</td>
                         <td>
                             @if (r.Hold)
@@ -96,6 +96,6 @@
                 </tbody>
             </table>
         </div>
-        <div class="alertline">@Icons.Get("info") Skartace vymaže celý případ: videa, protokol, potvrzení o převzetí, snímek, evidenci @b.RecipientShort, historii, frontu avíz i záznam případu. Zůstane jen auditní záznam „Skartace provedena“ (číslo předání, ČJ, druh, datum odeslání a skartace). Data zůstávají v zálohách serveru do jejich expirace. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.RetentionModel.Limit případů.</div>
+        <div class="alertline">@Icons.Get("info") Skartace vymaže celý případ: videa, protokol, případná starší potvrzení o převzetí, snímek, evidenci @b.RecipientShort, historii, frontu avíz i záznam případu. Zůstane jen auditní záznam „Skartace provedena“ (číslo předání, ČJ, druh, datum odeslání a skartace). Data zůstávají v zálohách serveru do jejich expirace. Zobrazuje se nejvýše @PcrMmch.Web.Pages.Admin.RetentionModel.Limit případů.</div>
     </div>
 </div>

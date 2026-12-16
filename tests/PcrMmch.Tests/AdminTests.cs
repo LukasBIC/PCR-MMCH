@@ -30,6 +30,7 @@ public static class AdminHelpers
         await app.Db(db => db.Cases.Where(x => x.Id == c.Id).ExecuteUpdateAsync(x => x
             .SetProperty(p => p.ShredYear, year)
             .SetProperty(p => p.ShredDate, date)
+            .SetProperty(p => p.InitialShredDate, date)
             .SetProperty(p => p.Status, received ? CaseStatus.Received : CaseStatus.Submitted)));
         return (await app.GetCaseAsync(c.Id))!;
     }
@@ -70,7 +71,7 @@ public class AdminAccessTests(AppFactory app) : IClassFixture<AppFactory>
         foreach (var page in new[] { "/", "/Admin/Retention", "/Admin/Retention?stav=termin" })
         {
             var html = await admin.GetStringAsync(page);
-            Assert.DoesNotContain(c.OffenderInfo, html);
+            Assert.DoesNotContain(c.OffenderName, html);
             Assert.DoesNotContain(c.Title, html);
             Assert.DoesNotContain("kamera_1.mp4", html);
         }
@@ -237,7 +238,7 @@ public class AdminOutboxTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Contains(mail.Subject, html);
         Assert.Contains("Odesílání je vypnuto", html);
         Assert.Contains("nenastaveni", html);
-        Assert.DoesNotContain(c.OffenderInfo, html);
+        Assert.DoesNotContain(c.OffenderName, html);
 
         var res = await admin.PostFormAsync($"/Admin/Outbox?handler=Retry&id={mail.Id}", new(), tokenFrom: "/Admin/Outbox");
         Assert.Contains("nelze znovu zařadit", await admin.GetStringAsync(res.Headers.Location!.OriginalString));

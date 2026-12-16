@@ -291,7 +291,7 @@ public class ExpiringSealAppFactory : SealAppFactory
 public class SealIntegrationTests(SealAppFactory app) : IClassFixture<SealAppFactory>
 {
     [Fact]
-    public async Task Protokol_a_potvrzeni_jsou_zapecetene_B_T_a_SHA256_je_z_finalniho_souboru()
+    public async Task Protokol_je_zapeceteny_B_T_a_SHA256_je_z_finalniho_souboru_prevzeti_PDF_nevytvori()
     {
         var pcrUser = await app.CreateUserAsync($"pcr.{Guid.NewGuid():N}"[..20], Roles.Pcr);
         var pcr = await app.LoggedInAsync(pcrUser);
@@ -313,12 +313,12 @@ public class SealIntegrationTests(SealAppFactory app) : IClassFixture<SealAppFac
         Assert.Equal(protocol, await mmch.GetByteArrayAsync($"/Mmch/Cases/{c.Id}?handler=Protocol"));
 
         var detail = $"/Mmch/Cases/{c.Id}";
+        // Od 0.10.0 se při převzetí PDF potvrzení nevytváří – pečeť je jen na předávacím protokolu.
         await mmch.PostFormAsync($"{detail}?handler=Receive", new(), tokenFrom: detail);
         h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
-        var receipt = await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ReceiptStorageKey!));
-        Assert.Equal(h.ReceiptSha256, Convert.ToHexStringLower(SHA256.HashData(receipt)));
-        SealCheck.Verify(receipt);
-        Assert.Contains(PdfSealer.PdfText($"Potvrzení o převzetí {h.Number}"), Encoding.Latin1.GetString(receipt));
+        Assert.Null(h.ReceiptStorageKey);
+        Assert.Null(h.ReceiptSha256);
+        Assert.Equal(CaseStatus.Received, (await app.GetCaseAsync(c.Id))!.Status);
     }
 
     [Fact]

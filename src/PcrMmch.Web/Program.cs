@@ -26,7 +26,10 @@ builder.Services.AddOptions<StorageOptions>().Bind(cfg.GetSection(StorageOptions
 builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section));
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
-builder.Services.Configure<ShredOptions>(cfg.GetSection(ShredOptions.Section));
+builder.Services.AddOptions<ShredOptions>().Bind(cfg.GetSection(ShredOptions.Section))
+    .Validate(o => o.DefaultYears is >= 1 and <= ShredOptions.MaxDefaultYears,
+        $"Shred:DefaultYears (SHRED_DEFAULT_YEARS) musí být 1–{ShredOptions.MaxDefaultYears} let.")
+    .ValidateOnStart();
 builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Section));
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
 builder.Services.Configure<HelpOptions>(cfg.GetSection(HelpOptions.Section));

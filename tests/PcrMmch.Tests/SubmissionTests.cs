@@ -52,7 +52,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         // Neměnný snímek obsahuje vše předané včetně SHA-256.
         var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
         Assert.Equal(h.Number, snap.HandoverNumber);
-        Assert.Equal(c.OffenderInfo, snap.Case.OffenderInfo);
+        Assert.Equal(c.OffenderName, snap.Case.OffenderInfo);
         Assert.Equal(c.CaseNumber, snap.Case.CaseNumber);
         Assert.Equal(2, snap.Attachments.Count);
         foreach (var a in saved.Attachments)
@@ -70,7 +70,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
             var text = string.Join("\n", doc.GetPages().Select(p => p.Text));
             Assert.Contains("Předávací protokol videozáznamů", text);
             Assert.Contains(h.Number, text);
-            Assert.Contains(c.OffenderInfo, text);
+            Assert.Contains(c.OffenderName, text);
             foreach (var a in saved.Attachments)
                 Assert.Contains(a.Sha256, Pdf.Flat(text)); // tiskne se po 8 znacích a může se zalomit
             Assert.Contains($"strana 1 / {doc.NumberOfPages}", text);
@@ -92,7 +92,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         Assert.DoesNotContain(OutboxService.LinkPlaceholder, delivered.TextBody);
         Assert.Contains("mmch-avizo@example.invalid", eml);
         Assert.Contains("mmch-druhy@example.invalid", eml);
-        foreach (var secret in new[] { c.OffenderInfo, c.CaseNumber, c.Title, "kamera_1.mp4" })
+        foreach (var secret in new[] { c.OffenderName, c.CaseNumber, c.Title, "kamera_1.mp4" })
         {
             Assert.DoesNotContain(secret, mail.Body);
             Assert.DoesNotContain(secret, mail.Subject);

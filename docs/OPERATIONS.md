@@ -73,9 +73,9 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 
 ## Druh přestupku a skupiny MMCH
 
-- PČR v kroku 1 průvodce povinně volí **druh přestupku**: Dopravní / Obecný (bez výchozí hodnoty). Druh je ve snímku
-  předání (schéma 2) i v protokolu; po odeslání ho PČR nezmění. Rozpracovaný případ bez druhu nejde odeslat.
-- Uživatelé MMCH jsou ve skupinách **„Dopravní přestupky“** a **„Obecné přestupky“** (i v obou). Přiřazuje je
+- PČR v kroku 1 průvodce povinně volí **druh přestupku**: Dopravní / Obecný a ostatní (bez výchozí hodnoty; od 0.10.0
+  jen nový popisek, interní kód `General` je stejný). Druh je ve snímku předání (od schématu 2) i v protokolu; po odeslání ho PČR nezmění. Rozpracovaný případ bez druhu nejde odeslat.
+- Uživatelé MMCH jsou ve skupinách **„Dopravní přestupky“** a **„Obecné a ostatní přestupky“** (i v obou). Přiřazuje je
   administrátor v kartě uživatele. **Bez skupiny uživatel MMCH nevidí žádný případ** (na přehledu má upozornění).
   Účty založené příkazem `create-user` skupinu nemají – doplňte ji v administraci.
 - Uživatel MMCH vidí (přehled, seznam, hledání, detail, videa, stažení, protokol, převzetí, interní evidence) jen
@@ -83,7 +83,7 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   skupiny se čtou z databáze u každého požadavku. Cizí druh = 404 a `access.denied` v auditu.
 - Případy odeslané před zavedením druhu mají druh **„Neurčeno“**: vidí je obě skupiny a kdokoli z MMCH je může v detailu
   (Interní evidence → Druh přestupku) zařadit, důvod je volitelný. Potom je vidí jen příslušná skupina.
-- **Oprava druhu** (dopravní ↔ obecný) smí jen člen skupiny, kam případ právě patří, s povinným důvodem. Případ tím přejde
+- **Oprava druhu** (dopravní ↔ obecný a ostatní) smí jen člen skupiny, kam případ právě patří, s povinným důvodem. Případ tím přejde
   do druhé skupiny – kdo v ní není, přestane ho vidět. Údaj PČR v případu, snímku i protokolu zůstává; platný druh je
   v `mmch_case_info.offense_kind_override`, historie v `offense_kind_changes` (aplikace smí jen přidávat),
   audit `case.offense_kind_changed` (starý → nový druh, důvod). PČR opravu nevidí.
@@ -91,7 +91,7 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
   na `NOTIFY_SECURITY_RECIPIENTS` a odhlášení uživatele do 1 minuty (security stamp). Přístup se mění okamžitě.
 - Administrátor obsah případů dál nevidí; skartační přehled ukazuje jen technické údaje (číslo předání, data, stav) bez druhu a ČJ.
   Export i tisk auditu mají sloupec / údaj „Druh přestupku“ (aktuální platný druh případu v okamžiku exportu).
-- Avíza o předání: `NOTIFY_TRAFFIC_RECIPIENTS` pro dopravní, `NOTIFY_GENERAL_RECIPIENTS` pro obecné; prázdné =
+- Avíza o předání: `NOTIFY_TRAFFIC_RECIPIENTS` pro dopravní, `NOTIFY_GENERAL_RECIPIENTS` pro obecné a ostatní; prázdné =
   `NOTIFY_RECIPIENTS`. „Neurčeno“ dostanou příjemci obou skupin. Avízo uvádí druh přestupku (není to osobní údaj).
   Znovu zařazené avízo bez příjemců dostane příjemce podle aktuálního platného druhu případu.
 
@@ -133,21 +133,39 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   zástupný text). Po změně adresy aplikace dostanou novou adresu i avíza, která čekají nebo se zařadí znovu –
   včetně avíz uložených verzí ≤ 0.5.0, kde byl odkaz v textu přímo (řádek s odkazem se při odeslání nahradí).
 
-## Předávací protokol a potvrzení o převzetí
+## Přestupce (od 0.10.0)
+
+- PČR zadává **Příjmení** (povinné, max. 100 znaků), **Jméno** a **Datum narození** (obě volitelná). Všude se
+  zobrazuje jednotně „PŘÍJMENÍ Jméno“ (příjmení velkými), datum narození samostatně. Hledání prochází příjmení i jméno.
+- Migrace `PrestupceDatumSkartace` převedla dosavadní jedno textové pole: jedno slovo → příjmení; dvě slova, z nichž
+  právě jedno je VELKÝMI → to je příjmení, druhé jméno; jediné platné datum `d. m. rrrr` (s „nar.“ apod.) → datum
+  narození. **Vše ostatní zůstalo celé v příjmení** a případ je zapsán v tabulce `offender_migration_review`.
+- Seznam nejasných záznamů (jen číslo předání, ČJ, id případu a důvod – bez jmen) vypíše `migrate` na konci a kdykoli
+  `dc run --rm app offender-review`. Záznam zmizí ze seznamu, jakmile má případ vyplněné jméno. Rozpracované případy
+  opraví PČR v průvodci; odeslané se nemění (snímek a protokol jsou neměnné) – v aplikaci zůstanou ve tvaru z migrace.
+- Snímek předání ve **schématu 3** obsahuje navíc příjmení, jméno, datum narození a datum skartace. Starší snímky
+  a protokoly zůstávají beze změny (u nich se zobrazuje původní text).
+
+## Předávací protokol
 
 - **Předávací protokol** (PDF) vzniká při odeslání ze snímku předání. Od verze 0.7.0 je snímek ve **schématu 2**:
   navíc profil předávajícího (útvar, služební číslo, telefon, e-mail – vyplňuje administrátor v kartě uživatele),
   řádek „Účel a právní základ“ (`PROTOCOL_PURPOSE`), odkaz na detail pro QR kód (z `APP_PUBLIC_URL`) a volitelné
   údaje o záznamech (čas pořízení, místo/zdroj, poznámka, délka). Snímky a protokoly vytvořené dřívějšími verzemi
   zůstávají beze změny (schéma 1 se čte dál, PDF se nikdy nepřegenerovává).
-- Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“, titulek a vpravo **QR kód**.
-  Od 0.9.1 obsahuje QR jen krátký odkaz `<APP_PUBLIC_URL>/p/<číslo předání>` (bez veřejné adresy jen číslo předání),
-  symbol má nejméně 30 × 30 mm, tichou zónu 4 moduly, korekci chyb M a je kreslen vektorově čistě černobíle –
+- Hlavička PDF: logo (`APP_PDF_LOGO_PATH`, PNG/JPEG), „předávající → přijímající“ a titulek. **QR kód** je od 0.10.0
+  na poslední straně vlevo dole nad vodorovnou čarou zápatí (přes celou šířku textu), vedle něj popisek „Detail předání
+  v aplikaci“ s odkazem; rámeček pečeti zůstává vpravo dole. Od 0.9.1 obsahuje QR jen krátký odkaz
+  `<APP_PUBLIC_URL>/p/<číslo předání>` (bez veřejné adresy jen číslo předání), symbol má od 0.10.0 cca 20 × 20 mm
+  (nejméně 20 mm, modul zaokrouhlený nahoru), tichou zónu 4 moduly, korekci chyb M a je kreslen vektorově čistě černobíle –
   čitelnost ověřuje test dekódováním PDF vykresleného při 150 dpi. Stránka `/p/…` vyžaduje přihlášení a přesměruje
   na detail podle role a oprávnění (MMCH na detail MMCH, PČR na svůj detail); bez oprávnění i u neexistujícího
   čísla odpoví 404. Starší protokoly mají v QR číslo předání a dlouhý odkaz `/Mmch/Cases/<id>` – ten funguje dál.
   Časy jsou uvedeny jako SEČ/SELČ, SHA-256 ve skupinách po 8 znacích.
-- **Rozvržení (od 0.8.0):** běžný případ (do cca 5 videí) se vejde na jednu stranu A4 – logo 14 mm, údaje o předání
+- **Rozvržení (od 0.10.0):** všechny bloky pod sebou v jednom sloupci – Údaje o předání (včetně příloh a počtu stran),
+  Předávající, Údaje o případu, tabulka videozáznamů, prohlášení – s mezerou cca 8 mm mezi bloky; počet stran se
+  neomezuje. Protokoly vytvořené dřívějšími verzemi zůstávají v původní podobě.
+- **Rozvržení 0.8.0–0.9.x (starší protokoly):** běžný případ (do cca 5 videí) se vejde na jednu stranu A4 – logo 14 mm, údaje o předání
   a předávající ve dvou sloupcích (prázdná pole profilu se vynechají), videa v tabulce (č., název se SHA-256 pod ním,
   velikost, délka, pořízeno), prohlášení s místem pro pečeť (70 × 25 mm) vedle sebe. Od 0.9.1: hodnoty běžným
   řezem (tučně jen titulek a nadpisy), řádek „Přílohy“ a prohlášení přes celou šířku, rámeček pečeti na pevném
@@ -158,12 +176,16 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
 - Délka videa se zjišťuje z hlavičky souboru (MP4/MOV `mvhd`, AVI `avih`, MKV `Info/Duration`) vlastním kódem,
   bez ffprobe/FFmpeg (licence GPL u sestavení v Debianu, zbytečně velký image). Když ji ze souboru zjistit nelze,
   PČR ji může zadat ručně (v protokolu „zadáno ručně“).
-- **Potvrzení o převzetí** (PDF) vznikne jednou při převzetí MMCH: číslo předání, ČJ, kdo a kdy převzal, číslo
+- **Potvrzení o převzetí** (PDF) se **od 0.10.0 negeneruje** – převzetí se jen zapíše (stav, kdo, kdy, volitelně eSPIS),
+  je vidět v detailu, historii případu a v auditu (`case.received`). Potvrzení vytvořená verzemi 0.9.x zůstávají
+  stažitelná: MMCH v historii případu, PČR v „Historii dokumentů“ v detailu. Popis těchto starších potvrzení:
+  vzniklo jednou při převzetí MMCH: číslo předání, ČJ, kdo a kdy převzal, číslo
   eSPIS (lze zadat přímo při převzetí) a SHA-256 předávacího protokolu. Neobsahuje údaje o přestupci. Stahuje ho
   MMCH i PČR (při `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT=true`), stažení se audituje (`receipt.downloaded`), vznik
   také (`receipt.created`). Soubor je v `receipts/`, jen pro čtení; jeho SHA-256 a čas vzniku nelze v databázi
   změnit (trigger). Kontrolu provádí i `verify-storage`.
-- Oba dokumenty mají vpravo dole na poslední straně rámeček pro viditelnou elektronickou pečeť. Od 0.9.0 se při nastaveném
+- Předávací protokol má vpravo dole na poslední straně rámeček pro viditelnou elektronickou pečeť (od 0.10.0 se
+  pečetí jen protokol). Od 0.9.0 se při nastaveném
   certifikátu pečetí (PAdES-B-B, s TSA B-T) – konfigurace, ověření a provoz: docs/PECET.md. Ukázky se syntetickými daty: `docs/ukazky/`; přegenerování:
   `TEST_DOCKER_ARGS="-e UKAZKY_OUT=/src/docs/ukazky" scripts/test.sh --filter "FullyQualifiedName~ProtocolLayoutTests"`.
 
@@ -180,16 +202,21 @@ důkazního materiálu) – obnovit soubor ze zálohy a prošetřit audit.
 
 ## Skartace
 
-Pravidlo schválené pro 0.9.1 (otázka 3):
+Pravidlo od 0.10.0 (otázka 3):
 
-- **Datum skartace** = den a měsíc odeslání na MMCH (místní čas) v roce skartace; 29. 2. v nepřestupném roce → 28. 2.
-  Ukládá se jako přesné datum (`cases.shred_date`), zobrazuje se v seznamech a detailu PČR i MMCH a v protokolu
-  (nové protokoly; staré PDF se nemění). U případů odeslaných před 0.9.1 ho dopočítala migrace `Skartace`.
-- **Rok skartace může upravit pracovník MMCH** v detailu případu (povinný důvod); datum se přepočítá. Původní rok
-  PČR zůstává v údajích PČR, snímku a protokolu. Změny jsou v `shred_year_changes` a v auditu (`case.shred_year_changed`).
+- **PČR rok skartace nezadává.** Datum skartace se nastaví automaticky při odeslání: **datum odeslání na MMCH (místní
+  čas) + `SHRED_DEFAULT_YEARS` let** (výchozí 3, povolené 1–100); 29. 2. → 28. 2. PČR v průvodci a v detailu vidí
+  jen informaci „Datum skartace: … (určí se při odeslání)“, po odeslání datum z protokolu (`cases.initial_shred_date`).
+  Platné datum je `cases.shred_date`; je ve snímku (schéma 3) i v protokolu. Změna `SHRED_DEFAULT_YEARS` platí jen
+  pro nová odeslání.
+- **Datum skartace může změnit pracovník MMCH** v detailu případu kalendářem (nejdříve zítra, nejpozději za 50 let),
+  bez důvodu. Audit `case.shred_date_changed` (kdo, kdy, staré → nové datum), historie v `shred_year_changes`
+  (sloupce `old_date`, `new_date`). PČR změnu nevidí; MMCH a skartační přehled ji označí „upraveno MMCH“.
+- Případy odeslané před 0.10.0 si ponechaly datum podle starého pravidla (den a měsíc odeslání v roce skartace zadaném
+  PČR, případně upraveném MMCH); u rozpracovaných se rok PČR zrušil a datum se určí při odeslání.
 - **Výmaz provádí jen systém** – denní úloha v `SHRED_RUN_AT` (výchozí 3:00). Žádný uživatel nemá tlačítko pro výmaz.
   Úloha vezme převzaté a nepozastavené případy s datem skartace dnes nebo dříve a **každý v jedné transakci** smaže:
-  přílohy, předání (snímek JSON, otisky), interní evidenci MMCH, historii změn roku a druhu, frontu avíz k případu
+  přílohy, předání (snímek JSON, otisky), interní evidenci MMCH, historii změn data skartace a druhu, frontu avíz k případu
   a záznam případu; po potvrzení transakce soubory videí, protokolu a potvrzení o převzetí z disku.
 - **Zůstane jen audit**: nový záznam `retention.purged` „Skartace provedena“ (uživatel „systém (skartace)“, číslo
   předání, ČJ, druh, datum odeslání a skartace, počet souborů – bez jmen a údajů o přestupci). Starší auditní záznamy

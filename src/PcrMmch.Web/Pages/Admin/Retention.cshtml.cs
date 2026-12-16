@@ -10,8 +10,8 @@ using PcrMmch.Web.Services.Admin;
 namespace PcrMmch.Web.Pages.Admin;
 
 /// <summary>Řádek přehledu – jen technické údaje (číslo předání, druh, data, stav), bez obsahu případu.</summary>
-public record RetentionRow(Guid Id, string? HandoverNumber, OffenseKind Kind, DateTimeOffset? SubmittedAt, DateOnly? ShredDate, int ShredYear,
-    bool YearChangedByMmch, CaseStatus Status, bool Hold, string? HoldReason, RetentionState State);
+public record RetentionRow(Guid Id, string? HandoverNumber, OffenseKind Kind, DateTimeOffset? SubmittedAt, DateOnly? ShredDate,
+    bool ChangedByMmch, CaseStatus Status, bool Hold, string? HoldReason, RetentionState State);
 
 /// <summary>
 /// Skartační přehled administrace: počty, režim a poslední běh úlohy, pozastavení skartace. Výmaz provádí jen
@@ -61,11 +61,10 @@ public class RetentionModel(AppDbContext db, RetentionService retention, ShredJo
             {
                 c.Id, Number = c.Handover != null ? c.Handover.Number : null, Kind = c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind,
                 SubmittedAt = c.Handover != null ? (DateTimeOffset?)c.Handover.SubmittedAt : null, c.ShredDate,
-                Year = c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear,
-                Changed = c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null,
+                Changed = c.ShredDate != c.InitialShredDate,
                 c.Status, c.RetentionHold, c.RetentionHoldReason,
             }).AsNoTracking().ToListAsync();
-        Rows = rows.Select(r => new RetentionRow(r.Id, r.Number, r.Kind, r.SubmittedAt, r.ShredDate, r.Year, r.Changed, r.Status, r.RetentionHold,
+        Rows = rows.Select(r => new RetentionRow(r.Id, r.Number, r.Kind, r.SubmittedAt, r.ShredDate, r.Changed, r.Status, r.RetentionHold,
             r.RetentionHoldReason, retention.StateOf(r.Status, r.RetentionHold, r.ShredDate))).ToList();
     }
 

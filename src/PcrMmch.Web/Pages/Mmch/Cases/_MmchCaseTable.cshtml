@@ -18,8 +18,8 @@
                 <td><a class="text-link" href="@href">@c.CaseNumber</a><small>@c.Handover?.Number · @AppTime.Format(c.Handover?.SubmittedAt)</small>@if (c.MmchInfo?.EspisNumber is { } espis) {<small>eSPIS @espis</small>}</td>
                 <td>@CaseDisplay.KindTag(c.EffectiveOffenseKind)</td>
                 <td><strong>@c.Title</strong><small>Videa: @c.Attachments.Count · @AppTime.FormatSize(c.Attachments.Sum(a => a.SizeBytes))</small></td>
-                <td>@c.OffenderInfo</td>
-                <td><span class="nowrap">@AppTime.FormatDate(c.ShredDate)</span>@if (c.MmchInfo?.ShredYearOverride is not null) {<small>rok upraven @b.RecipientShort</small>}</td>
+                <td>@c.OffenderName@if (c.OffenderBirthDate is { } bd) {<small>nar. @AppTime.FormatDate(bd)</small>}</td>
+                <td><span class="nowrap">@AppTime.FormatDate(c.ShredDate)</span>@if (c.ShredDate != c.InitialShredDate) {<small>upraveno @b.RecipientShort</small>}</td>
                 <td>@CaseDisplay.StatusTag(c, b)</td>
                 <td><a class="btn btn-secondary btn-sm" href="@href">Otevřít @Icons.Get("arrow")</a></td>
             </tr>

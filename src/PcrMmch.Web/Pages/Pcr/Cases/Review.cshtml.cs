@@ -55,7 +55,7 @@ public class ReviewModel(AppDbContext db, CaseAccessService access, AuditService
     private void Fill()
     {
         Attachments = Case.Attachments.Where(a => a.Status != AttachmentStatus.Failed).OrderBy(a => a.CreatedAt).ToList();
-        Problems = CaseRules.SubmissionProblems(Case, AppTime.CurrentYear(Time));
+        Problems = CaseRules.SubmissionProblems(Case);
         SubmitterName = User.FindFirst(AppClaims.FullName)?.Value ?? User.Identity?.Name ?? "";
     }
 }

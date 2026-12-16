@@ -65,7 +65,7 @@ public class MmchTests(AppFactory app) : IClassFixture<AppFactory>
         var (_, mmch) = await MmchAsync();
 
         var html = await mmch.GetStringAsync($"/Mmch/Cases/{s.Case.Id}");
-        Assert.Contains(s.Case.OffenderInfo, html);
+        Assert.Contains(s.Case.OffenderName, html);
         Assert.Contains(s.Number, html);
         Assert.Contains("Potvrdit převzetí", html);
         Assert.Contains(await app.AuditForCaseAsync(s.Case.Id), a => a.Action == AuditService.Actions.CaseViewed && a.UserName.StartsWith("mmch."));
@@ -246,7 +246,7 @@ public class MmchTests(AppFactory app) : IClassFixture<AppFactory>
 
         // Údaje PČR zůstaly beze změny, PČR interní evidenci nevidí.
         var c = await app.GetCaseAsync(s.Case.Id);
-        Assert.Equal(s.Case.OffenderInfo, c!.OffenderInfo);
+        Assert.Equal(s.Case.OffenderName, c!.OffenderName);
         var pcr = await s.PcrClient.GetStringAsync($"/Pcr/Cases/{s.Case.Id}");
         Assert.DoesNotContain(espis, pcr);
         Assert.DoesNotContain("Syntetická interní poznámka", pcr);

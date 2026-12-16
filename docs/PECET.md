@@ -1,7 +1,7 @@
 # Elektronická pečeť PAdES
 
-Od verze 0.9.0 aplikace opatřuje **předávací protokol** a **potvrzení o převzetí** elektronickou pečetí
-PAdES (ETSI EN 319 142-1):
+Od verze 0.9.0 aplikace opatřuje **předávací protokol** elektronickou pečetí PAdES (ETSI EN 319 142-1). Potvrzení
+o převzetí se od 0.10.0 negeneruje; potvrzení vytvořená ve verzích 0.9.x zůstávají zapečetěná a stažitelná. Úrovně pečeti:
 
 | Úroveň | Kdy | Obsah |
 |---|---|---|

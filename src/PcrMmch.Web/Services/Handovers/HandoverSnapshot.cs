@@ -11,6 +11,8 @@ namespace PcrMmch.Web.Services.Handovers;
 /// Schéma 2 (v0.7): profil předávajícího, účel a právní základ, odkaz na detail (QR), údaje o záznamech
 /// a druh přestupku. Nová pole jsou volitelná – snímky schématu 1 se čtou beze změny (hodnoty null = u druhu Neurčeno)
 /// a jejich PDF se nepřegenerovává.
+/// Schéma 3 (v0.10): přestupce po částech (příjmení, jméno, datum narození; OffenderInfo = „PŘÍJMENÍ Jméno“ pro čtenáře
+/// starších schémat) a datum skartace = datum odeslání + výchozí lhůta (ShredYear = rok tohoto data).
 /// </summary>
 public record HandoverSnapshot(
     int Schema,
@@ -24,7 +26,7 @@ public record HandoverSnapshot(
     string? Purpose = null,
     string? DetailUrl = null)
 {
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -44,7 +46,8 @@ public record SnapshotUser(Guid Id, string UserName, string FullName,
     string? Unit = null, string? ServiceNumber = null, string? Phone = null, string? Email = null);
 public record SnapshotCase(Guid Id, string CaseNumber, string Title, string OffenderInfo, string? Description, int ShredYear, DateTimeOffset CreatedAt,
     [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.OffenseKind>))] Domain.OffenseKind? OffenseKind = null,
-    DateOnly? ShredDate = null);
+    DateOnly? ShredDate = null,
+    string? OffenderSurname = null, string? OffenderGivenName = null, DateOnly? OffenderBirthDate = null);
 public record SnapshotAttachment(Guid Id, string OriginalFileName, long SizeBytes, string Sha256, string ContentType, DateTimeOffset UploadedAt,
     double? DurationSeconds = null, bool DurationManual = false, DateTimeOffset? RecordedAt = null,
     string? RecordingSource = null, string? Note = null);

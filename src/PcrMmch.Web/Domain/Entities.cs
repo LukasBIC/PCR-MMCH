@@ -52,10 +52,26 @@ public class Case
     /// <summary>Číslo jednací PČR.</summary>
     public string CaseNumber { get; set; } = "";
     public string Title { get; set; } = "";
-    /// <summary>Identifikace přestupce (osobní údaj – nelogovat, neposílat e-mailem).</summary>
-    public string OffenderInfo { get; set; } = "";
+    // Přestupce (osobní údaje – nelogovat, neposílat e-mailem). Do 0.9.x jedno pole „offender_info“; migrace 0.10.0
+    // ho rozdělila (nejasné záznamy zůstaly celé v příjmení – seznam v tabulce offender_migration_review).
+    /// <summary>Příjmení přestupce (povinné).</summary>
+    public string OffenderSurname { get; set; } = "";
+    /// <summary>Jméno přestupce (volitelné).</summary>
+    public string? OffenderGivenName { get; set; }
+    /// <summary>Datum narození přestupce (volitelné).</summary>
+    public DateOnly? OffenderBirthDate { get; set; }
+
+    /// <summary>Přestupce pro zobrazení: „PŘÍJMENÍ Jméno“.</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public string OffenderName => Infrastructure.CaseDisplay.OffenderName(OffenderSurname, OffenderGivenName);
+
     public string? Description { get; set; }
-    public int ShredYear { get; set; }
+
+    /// <summary>
+    /// Zastaralé: rok skartace zadávaný PČR do verze 0.9.x (případy odeslané od 0.10.0 mají rok data skartace,
+    /// rozpracované null). Platí jen <see cref="ShredDate"/>.
+    /// </summary>
+    public int? ShredYear { get; set; }
 
     /// <summary>Druh přestupku zvolený PČR (po odeslání se nemění). Neurčeno = případy z doby před zavedením druhu.</summary>
     public OffenseKind OffenseKind { get; set; }
@@ -81,10 +97,16 @@ public class Case
     public DateTimeOffset? PurgedAt { get; set; }
 
     /// <summary>
-    /// Datum skartace (místní datum): den a měsíc odeslání na MMCH v platném roce skartace. Vzniká při odeslání,
-    /// přepočítá se při změně roku skartace MMCH. Null = rozpracovaný případ.
+    /// Platné datum skartace (místní datum). Od 0.10.0 vzniká při odeslání: datum odeslání + Shred:DefaultYears
+    /// (29. 2. → 28. 2.); MMCH ho může změnit (historie v <see cref="ShredYearChanges"/>). Null = rozpracovaný případ.
     /// </summary>
     public DateOnly? ShredDate { get; set; }
+
+    /// <summary>
+    /// Datum skartace určené při odeslání (to, které je v předávacím protokolu a které vidí PČR). Změny MMCH ho nemění.
+    /// U předání do 0.9.x dopočteno migrací z roku zadaného PČR.
+    /// </summary>
+    public DateOnly? InitialShredDate { get; set; }
 
     public List<Attachment> Attachments { get; set; } = [];
     public Handover? Handover { get; set; }
@@ -100,21 +122,12 @@ public class Case
     public static readonly System.Linq.Expressions.Expression<Func<Case, OffenseKind>> OffenseKindEffective =
         c => c.MmchInfo != null && c.MmchInfo.OffenseKindOverride != null ? c.MmchInfo.OffenseKindOverride.Value : c.OffenseKind;
 
-    /// <summary>
-    /// Platný rok skartace: úprava MMCH, jinak rok od PČR. Jen v paměti (vyžaduje načtené MmchInfo);
-    /// v dotazech se používá <see cref="ShredYearEffective"/>.
-    /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public int EffectiveShredYear => MmchInfo?.ShredYearOverride ?? ShredYear;
-
-    /// <summary>Platný rok skartace pro dotazy EF (přeložitelné do SQL).</summary>
-    public static readonly System.Linq.Expressions.Expression<Func<Case, int>> ShredYearEffective =
-        c => c.MmchInfo != null && c.MmchInfo.ShredYearOverride != null ? c.MmchInfo.ShredYearOverride.Value : c.ShredYear;
 }
 
 /// <summary>
-/// Změna roku skartace pracovníkem MMCH (historie). Údaj PČR v <see cref="Case.ShredYear"/> a ve snímku předání
-/// zůstává beze změny; platný rok je v <see cref="MmchCaseInfo.ShredYearOverride"/>.
+/// Změna skartace pracovníkem MMCH (historie, tabulka shred_year_changes). Do 0.9.x se měnil rok (s důvodem),
+/// od 0.10.0 přímo datum (<see cref="OldDate"/> → <see cref="NewDate"/>, bez důvodu; roky = roky těchto dat).
+/// Údaj ve snímku předání zůstává beze změny; platné datum je v <see cref="Case.ShredDate"/>.
 /// </summary>
 public class ShredYearChange
 {
@@ -122,7 +135,12 @@ public class ShredYearChange
     public Guid CaseId { get; set; }
     public int OldYear { get; set; }
     public int NewYear { get; set; }
-    public string Reason { get; set; } = "";
+    /// <summary>Původní datum skartace (změny od 0.10.0; u starších změn roku null).</summary>
+    public DateOnly? OldDate { get; set; }
+    /// <summary>Nové datum skartace (změny od 0.10.0).</summary>
+    public DateOnly? NewDate { get; set; }
+    /// <summary>Důvod (jen změny roku do 0.9.x; od 0.10.0 se nezadává).</summary>
+    public string? Reason { get; set; }
     public DateTimeOffset ChangedAt { get; set; }
     public Guid ChangedById { get; set; }
 }
@@ -133,6 +151,7 @@ public enum OffenseKind
     /// <summary>Neurčeno – případy odeslané před zavedením druhu; vidí je obě skupiny MMCH.</summary>
     Unspecified = 0,
     Traffic = 1,
+    /// <summary>„Obecný a ostatní“ (interní kód beze změny kvůli uloženým datům).</summary>
     General = 2,
 }
 
@@ -213,7 +232,8 @@ public class Handover
     public string ProtocolStorageKey { get; set; } = "";
     public string ProtocolSha256 { get; set; } = "";
 
-    // Potvrzení o převzetí (PDF) – vzniká při převzetí MMCH; SHA-256 po zápisu nelze změnit (trigger).
+    // Potvrzení o převzetí (PDF) – vznikalo při převzetí MMCH do verze 0.9.x; od 0.10.0 se negeneruje, starší
+    // potvrzení zůstávají stažitelná. SHA-256 po zápisu nelze změnit (trigger).
     public string? ReceiptStorageKey { get; set; }
     public string? ReceiptSha256 { get; set; }
     public DateTimeOffset? ReceiptCreatedAt { get; set; }
@@ -225,7 +245,7 @@ public class MmchCaseInfo
     public Guid CaseId { get; set; }
     public string? EspisNumber { get; set; }
     public string? Note { get; set; }
-    /// <summary>Rok skartace upravený MMCH (null = platí rok od PČR). Historie změn je v <see cref="ShredYearChange"/>.</summary>
+    /// <summary>Zastaralé: rok skartace upravený MMCH do 0.9.x (od 0.10.0 se mění přímo <see cref="Case.ShredDate"/>).</summary>
     public int? ShredYearOverride { get; set; }
     /// <summary>Druh přestupku zařazený nebo opravený MMCH (null = platí údaj PČR). Historie v <see cref="OffenseKindChange"/>.</summary>
     public OffenseKind? OffenseKindOverride { get; set; }

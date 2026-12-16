@@ -15,10 +15,12 @@
         ("Druh přestupku", c.MmchInfo?.OffenseKindOverride is null
             ? CaseDisplay.KindLabel(c.OffenseKind) + (c.OffenseKind == OffenseKind.Unspecified ? " (předáno před zavedením druhu – zařaďte v interní evidenci)" : "")
             : $"{CaseDisplay.KindLabel(c.EffectiveOffenseKind)} (zařazeno {b.RecipientShort}, od {b.SenderShort}: {CaseDisplay.KindLabel(c.OffenseKind)})"),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderInfo),
+        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
+        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
-        ("Rok skartace", c.MmchInfo?.ShredYearOverride is null ? c.ShredYear.ToString() : $"{c.EffectiveShredYear} (upraveno {b.RecipientShort}, původně {c.ShredYear} od {b.SenderShort})"),
-        ("Datum skartace", AppTime.FormatDate(c.ShredDate) + (c.RetentionHold ? " (skartace pozastavena)" : "")),
+        ("Datum skartace", AppTime.FormatDate(c.ShredDate)
+            + (c.ShredDate != c.InitialShredDate ? $" (upraveno {b.RecipientShort}, v protokolu {AppTime.FormatDate(c.InitialShredDate)})" : "")
+            + (c.RetentionHold ? " (skartace pozastavena)" : "")),
         ("Předávající organizace", b.SenderName),
         ("Číslo předání", h?.Number ?? "—"), ("Datum a čas předání", AppTime.Format(h?.SubmittedAt)),
         ("Identifikace předávajícího", h?.SubmittedByName ?? "—"),
@@ -38,10 +40,6 @@
     {
         <div class="page-actions">
             <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol PDF</a>
-            @if (h.ReceiptStorageKey is not null)
-            {
-                <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Receipt">@Icons.Get("file") Potvrzení o převzetí PDF</a>
-            }
         </div>
     }
 </div>
@@ -128,7 +126,7 @@
                     }
                     @foreach (var item in history)
                     {
-                        <div class="audit-item"><b>@item.Title</b><small>@item.Sub</small></div>
+                        <div class="audit-item"><b>@item.Title</b><small>@item.Sub</small>@if (item.Url is not null) {<small><a class="text-link receipt-link" href="@item.Url">@Icons.Get("download") @item.UrlText</a></small>}</div>
                     }
                 </div>
                 <div class="list-more">
@@ -155,7 +153,7 @@
                     <form method="post" asp-page-handler="Receive" asp-route-id="@c.Id" class="mt-18">
                         <div class="field">
                             <label for="ReceiveEspis">Číslo eSPIS (volitelné)</label>
-                            <input id="ReceiveEspis" name="ReceiveEspis" value="@c.MmchInfo?.EspisNumber" maxlength="@PcrMmch.Web.Services.MmchCaseService.EspisMaxLength" placeholder="Uvede se v potvrzení o převzetí" />
+                            <input id="ReceiveEspis" name="ReceiveEspis" value="@c.MmchInfo?.EspisNumber" maxlength="@PcrMmch.Web.Services.MmchCaseService.EspisMaxLength" placeholder="Uloží se do interní evidence" />
                         </div>
                         <button type="submit" class="btn btn-success mt-13">@Icons.Get("check") Potvrdit převzetí @b.RecipientShort</button>
                     </form>
@@ -204,7 +202,7 @@
                                     <select id="NewOffenseKind" name="NewOffenseKind" required>
                                         <option value="">— zvolte —</option>
                                         <option value="@OffenseKind.Traffic">Dopravní</option>
-                                        <option value="@OffenseKind.General">Obecný</option>
+                                        <option value="@OffenseKind.General">@CaseDisplay.GeneralLabel</option>
                                     </select>
                                 </div>
                                 <div class="field mt-13">
@@ -225,25 +223,21 @@
                                 <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("refresh") Opravit na „@CaseDisplay.KindLabel(target)“</button>
                             }
                         </form>
-                        <form method="post" asp-page-handler="ShredYear" asp-route-id="@c.Id" class="mt-18" id="rok-skartace">
-                            <h4>Rok skartace</h4>
-                            @if (Model.ShredYearError is { } yerr)
+                        <form method="post" asp-page-handler="ShredDate" asp-route-id="@c.Id" class="mt-18" id="datum-skartace-form">
+                            <h4>Datum skartace</h4>
+                            @if (Model.ShredDateError is { } derr)
                             {
-                                <div class="alert alert-error" role="alert">@yerr</div>
+                                <div class="alert alert-error" role="alert">@derr</div>
                             }
-                            <input type="hidden" asp-for="InfoVersion" id="InfoVersionYear" />
-                            @{ var nowYear = AppTime.CurrentYear(Time); }
-                            <p class="form-note">Platí <strong>@c.EffectiveShredYear</strong> (datum skartace <strong id="datum-skartace">@AppTime.FormatDate(c.ShredDate)</strong> – den a měsíc odeslání; po změně roku se přepočítá)@if (Model.ShredYearChanges.Count > 0) { var (last, lastBy) = Model.ShredYearChanges[0];<text> – změněno @AppTime.Format(last.ChangedAt) · @lastBy (původně @c.ShredYear od @b.SenderShort)</text>} else {<text> (zadáno @b.SenderShort)</text>}.</p>
+                            <input type="hidden" asp-for="InfoVersion" id="InfoVersionShred" />
+                            @{ var tomorrow = AppTime.Today(Time).AddDays(1); var inv = System.Globalization.CultureInfo.InvariantCulture; }
+                            <p class="form-note">Platí <strong id="datum-skartace">@AppTime.FormatDate(c.ShredDate)</strong>@if (Model.ShredYearChanges.Count > 0) { var (last, lastBy) = Model.ShredYearChanges[0];<text> – změněno @AppTime.Format(last.ChangedAt) · @lastBy (v protokolu @AppTime.FormatDate(c.InitialShredDate))</text>} else {<text> (určeno při odeslání)</text>}.</p>
                             <div class="field">
-                                <label for="NewShredYear">Nový rok skartace</label>
-                                <input id="NewShredYear" name="NewShredYear" type="number" inputmode="numeric" min="@nowYear" max="@(nowYear + PcrMmch.Web.Services.CaseRules.MmchMaxYearsAhead)" value="@Model.NewShredYear" required />
+                                <label for="NewShredDate">Nové datum skartace</label>
+                                <input id="NewShredDate" name="NewShredDate" type="date" min="@tomorrow.ToString("yyyy-MM-dd", inv)" max="@AppTime.Today(Time).AddYears(PcrMmch.Web.Services.CaseRules.MmchMaxYearsAhead).ToString("yyyy-MM-dd", inv)" value="@((Model.NewShredDate ?? c.ShredDate)?.ToString("yyyy-MM-dd", inv))" required />
+                                <small>Nejdříve zítra. Datum v předávacím protokolu zůstává, @b.SenderShort změnu nevidí. Kdo a kdy datum změnil, se zapisuje do historie a auditu.</small>
                             </div>
-                            <div class="field mt-13">
-                                <label for="ShredYearReason">Důvod změny <span class="req">*</span></label>
-                                <textarea id="ShredYearReason" name="ShredYearReason" rows="2" maxlength="@PcrMmch.Web.Services.MmchCaseService.ShredYearReasonMaxLength" required placeholder="Např. prodloužení kvůli probíhajícímu řízení">@Model.ShredYearReason</textarea>
-                                <small>Původní rok od @b.SenderShort zůstává v předávacím protokolu. @b.SenderShort změnu nevidí. Změna se zapisuje do auditu.</small>
-                            </div>
-                            <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("calendar") Změnit rok skartace</button>
+                            <button type="submit" class="btn btn-secondary mt-13">@Icons.Get("calendar") Změnit datum skartace</button>
                         </form>
                     }
                 </div>
@@ -253,16 +247,12 @@
                         <h4>Dokumenty a soubory</h4>
                         <div class="action-stack">
                             <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol (PDF)</a>
-                            @if (h.ReceiptStorageKey is not null)
-                            {
-                                <a class="btn btn-secondary" id="receipt-link" href="/Mmch/Cases/@c.Id?handler=Receipt">@Icons.Get("file") Potvrzení o převzetí (PDF)</a>
-                            }
                             <a class="btn btn-secondary" href="@TabUrl("videa")">@Icons.Get("video") Videozáznamy (@Model.Attachments.Count)</a>
                         </div>
                     </div>
                 }
             </div>
         </div>
-        <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu a potvrzení, převzetí i změny interní evidence se zaznamenávají do auditu.</div>
+        <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu, převzetí i změny interní evidence a data skartace se zaznamenávají do auditu.</div>
     </div>
 </div>

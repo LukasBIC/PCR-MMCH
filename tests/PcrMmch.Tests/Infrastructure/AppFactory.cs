@@ -148,8 +148,10 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Id = Guid.NewGuid(),
             CaseNumber = "KRPU-" + Random.Shared.Next(100000, 999999) + "/TČ-2026",
             Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
-            OffenderInfo = "Modelová osoba " + Guid.NewGuid().ToString("N")[..4],
-            ShredYear = now.Year + 5,
+            // Jen číslice – „PŘÍJMENÍ Jméno“ v zobrazení je pak jednoznačně dohledatelné.
+            OffenderSurname = "Modelová" + Random.Shared.Next(1000, 9999),
+            OffenderGivenName = "Osoba",
+            OffenderBirthDate = new DateOnly(1990, 1, 1),
             OffenseKind = kind,
             Status = status,
             CreatedById = owner.Id,

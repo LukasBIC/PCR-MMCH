@@ -494,11 +494,24 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("description");
 
-                    b.Property<string>("OffenderInfo")
+                    b.Property<DateOnly?>("InitialShredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("initial_shred_date");
+
+                    b.Property<DateOnly?>("OffenderBirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("offender_birth_date");
+
+                    b.Property<string>("OffenderGivenName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("offender_given_name");
+
+                    b.Property<string>("OffenderSurname")
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
-                        .HasColumnName("offender_info");
+                        .HasColumnName("offender_surname");
 
                     b.Property<int>("OffenseKind")
                         .HasColumnType("integer")
@@ -529,7 +542,7 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("shred_date");
 
-                    b.Property<int>("ShredYear")
+                    b.Property<int?>("ShredYear")
                         .HasColumnType("integer")
                         .HasColumnName("shred_year");
 
@@ -896,16 +909,23 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("changed_by_id");
 
+                    b.Property<DateOnly?>("NewDate")
+                        .HasColumnType("date")
+                        .HasColumnName("new_date");
+
                     b.Property<int>("NewYear")
                         .HasColumnType("integer")
                         .HasColumnName("new_year");
+
+                    b.Property<DateOnly?>("OldDate")
+                        .HasColumnType("date")
+                        .HasColumnName("old_date");
 
                     b.Property<int>("OldYear")
                         .HasColumnType("integer")
                         .HasColumnName("old_year");
 
                     b.Property<string>("Reason")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reason");

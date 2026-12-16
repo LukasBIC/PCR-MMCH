@@ -10,8 +10,8 @@ using PcrMmch.Web.Services.Handovers;
 namespace PcrMmch.Web.Pages.Mmch.Cases;
 
 /// <summary>
-/// Detail přijatého případu pro MMCH: údaje PČR (jen ke čtení), videozáznamy, historie,
-/// potvrzení převzetí a interní evidence MMCH. Sem vede odkaz z e-mailového avíza.
+/// Detail přijatého případu pro MMCH: údaje PČR (jen ke čtení), videozáznamy, historie (včetně starších potvrzení
+/// o převzetí ke stažení), potvrzení převzetí a interní evidence MMCH. Sem vede odkaz z e-mailového avíza.
 /// </summary>
 public class DetailModel(AppDbContext db, CaseAccessService access, AuditService audit, MmchCaseService mmch,
     SubmissionService submission) : PageModel
@@ -32,11 +32,14 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
 
     public static readonly (string Key, string Label)[] HistoryKinds =
     [
-        ("predani", "Založení, předání a převzetí"), ("druh", "Druh přestupku"), ("skartace", "Rok skartace"), ("evidence", "Interní evidence"),
+        ("predani", "Založení, předání a převzetí"), ("druh", "Druh přestupku"), ("skartace", "Datum skartace"), ("evidence", "Interní evidence"),
     ];
 
-    /// <summary>Položka historie případu (nejnovější první; „čeká na převzetí“ bez času nahoře).</summary>
-    public record HistoryItem(string Kind, DateTimeOffset? At, string Title, string Sub);
+    /// <summary>
+    /// Položka historie případu (nejnovější první; „čeká na převzetí“ bez času nahoře). <paramref name="Url"/> = odkaz
+    /// ke stažení dokumentu (starší potvrzení o převzetí).
+    /// </summary>
+    public record HistoryItem(string Kind, DateTimeOffset? At, string Title, string Sub, string? Url = null, string? UrlText = null);
     public bool HistoryShowAll => Historie == "vse";
     public int HistoryTotal { get; private set; }
 
@@ -50,13 +53,12 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
 
     [BindProperty] public long InfoVersion { get; set; }
 
-    /// <summary>Nový rok skartace (úprava MMCH). Původní rok PČR zůstává v údajích PČR i ve snímku předání.</summary>
-    [BindProperty] public int? NewShredYear { get; set; }
-    [BindProperty] public string? ShredYearReason { get; set; }
-    /// <summary>Chyba formuláře roku skartace (zvlášť, aby se nemíchala s interní evidencí).</summary>
-    public string? ShredYearError { get; private set; }
+    /// <summary>Nové datum skartace (úprava MMCH, &lt;input type="date"&gt;). Datum v protokolu a pro PČR zůstává.</summary>
+    [BindProperty] public DateOnly? NewShredDate { get; set; }
+    /// <summary>Chyba formuláře data skartace (zvlášť, aby se nemíchala s interní evidencí).</summary>
+    public string? ShredDateError { get; private set; }
 
-    /// <summary>Historie změn roku skartace (nejnovější první) se jmény pracovníků.</summary>
+    /// <summary>Historie změn skartace (data od 0.10.0, roky do 0.9.x; nejnovější první) se jmény pracovníků.</summary>
     public IReadOnlyList<(ShredYearChange Change, string? ByName)> ShredYearChanges { get; private set; } = [];
 
     /// <summary>Nový druh přestupku (zařazení „Neurčeno“ nebo oprava). Údaj PČR ve snímku zůstává.</summary>
@@ -84,7 +86,7 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         if (r == MmchResult.NotFound) return NotFound();
         TempData["Message"] = r switch
         {
-            MmchResult.Ok => "Převzetí případu bylo potvrzeno, potvrzení o převzetí (PDF) je ke stažení.",
+            MmchResult.Ok => "Převzetí případu bylo potvrzeno.",
             MmchResult.Invalid => $"Číslo eSPIS může mít nejvýše {MmchCaseService.EspisMaxLength} znaků.",
             _ => "Případ už byl převzat.",
         };
@@ -120,29 +122,39 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         return Page();
     }
 
-    public async Task<IActionResult> OnPostShredYearAsync(Guid id)
+    /// <summary>
+    /// Formulář „Rok skartace“ z verze 0.9.x otevřený v prohlížeči během nasazení: nic nemění, jen vrátí na detail
+    /// s výzvou zadat datum (jinak by neznámý handler skončil chybou 500).
+    /// </summary>
+    public IActionResult OnPostShredYear(Guid id)
     {
-        // Nečíselný vstup: chyba bindingu → srozumitelná hláška místo technické.
-        var notNumber = ModelState.TryGetValue(nameof(NewShredYear), out var st) && st.Errors.Count > 0;
-        ModelState.Remove(nameof(NewShredYear));
-        var (r, error) = notNumber
-            ? (MmchResult.Invalid, "Rok skartace musí být celé číslo, např. 2040.")
-            : await mmch.ChangeShredYearAsync(User, id, NewShredYear, ShredYearReason, InfoVersion);
+        TempData["Message"] = "Formulář byl zastaralý – rok skartace se už nemění. Zvolte nové datum skartace v kalendáři.";
+        return RedirectToPage(new { id });
+    }
+
+    public async Task<IActionResult> OnPostShredDateAsync(Guid id)
+    {
+        // Neplatné datum: chyba bindingu → srozumitelná hláška místo technické.
+        var invalid = ModelState.TryGetValue(nameof(NewShredDate), out var st) && st.Errors.Count > 0;
+        ModelState.Remove(nameof(NewShredDate));
+        var (r, error) = invalid
+            ? (MmchResult.Invalid, "Zadejte platné datum skartace.")
+            : await mmch.ChangeShredDateAsync(User, id, NewShredDate, InfoVersion);
         switch (r)
         {
             case MmchResult.NotFound:
                 return NotFound();
             case MmchResult.Ok:
-                TempData["Message"] = $"Rok skartace byl změněn na {NewShredYear}.";
+                TempData["Message"] = $"Datum skartace bylo změněno na {Infrastructure.AppTime.FormatDate(NewShredDate)}.";
                 return RedirectToPage(new { id });
             case MmchResult.AlreadyDone:
-                TempData["Message"] = "Rok skartace se nezměnil (zadaný rok už platí).";
+                TempData["Message"] = "Datum skartace se nezměnilo (zadané datum už platí).";
                 return RedirectToPage(new { id });
             case MmchResult.Conflict:
-                ShredYearError = "Interní evidenci mezitím změnil jiný pracovník. Zkontrolujte aktuální rok skartace a změnu zopakujte.";
+                ShredDateError = "Interní evidenci mezitím změnil jiný pracovník. Zkontrolujte aktuální datum skartace a změnu zopakujte.";
                 break;
             default:
-                ShredYearError = error ?? "Rok skartace nelze změnit.";
+                ShredDateError = error ?? "Datum skartace nelze změnit.";
                 break;
         }
         if (await LoadAsync(id) is { } stop) return stop;
@@ -198,7 +210,9 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         return PhysicalFile(path, "application/pdf", $"Predavaci-protokol-{h.Number}.pdf");
     }
 
-    /// <summary>Stažení potvrzení o převzetí (kontrolovaný endpoint, ověření SHA-256, audit).</summary>
+    /// <summary>
+    /// Stažení potvrzení o převzetí vytvořeného do verze 0.9.x (nová se negenerují; kontrolovaný endpoint, ověření SHA-256, audit).
+    /// </summary>
     public async Task<IActionResult> OnGetReceiptAsync(Guid id)
     {
         if (await LoadAsync(id) is { } stop) return stop;
@@ -247,11 +261,18 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
             all.Add(new("druh", ch.ChangedAt, $"Druh přestupku: {Infrastructure.CaseDisplay.KindLabel(ch.OldKind)} → {Infrastructure.CaseDisplay.KindLabel(ch.NewKind)}",
                 $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by}{(ch.Reason is null ? "" : " · důvod: " + ch.Reason)}"));
         foreach (var (ch, by) in ShredYearChanges)
-            all.Add(new("skartace", ch.ChangedAt, $"Rok skartace změněn z {ch.OldYear} na {ch.NewYear}",
-                $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by} · důvod: {ch.Reason}"));
+            all.Add(ch.NewDate is { } nd
+                ? new("skartace", ch.ChangedAt, $"Datum skartace změněno z {Infrastructure.AppTime.FormatDate(ch.OldDate)} na {Infrastructure.AppTime.FormatDate(nd)}",
+                    $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by}")
+                : new("skartace", ch.ChangedAt, $"Rok skartace změněn z {ch.OldYear} na {ch.NewYear}",
+                    $"{Infrastructure.AppTime.Format(ch.ChangedAt)} · {by}{(ch.Reason is null ? "" : " · důvod: " + ch.Reason)}"));
         if (c.MmchInfo is { } info)
             all.Add(new("evidence", info.UpdatedAt, $"Interní evidence {b.RecipientShort} naposledy upravena",
                 $"{Infrastructure.AppTime.Format(info.UpdatedAt)} · {InfoUpdatedByName}"));
+        if (h?.ReceiptStorageKey is not null && c.PurgedAt is null)
+            all.Add(new("predani", h.ReceiptCreatedAt ?? c.ReceivedAt, "Potvrzení o převzetí (PDF)",
+                $"{Infrastructure.AppTime.Format(h.ReceiptCreatedAt ?? c.ReceivedAt)} · vytvořeno při převzetí (do verze 0.9)",
+                $"/Mmch/Cases/{c.Id}?handler=Receipt", "Stáhnout PDF"));
         all.Add(c.ReceivedAt is null
             ? new("predani", null, "Čeká na převzetí", "Čeká na potvrzení převzetí")
             : new("predani", c.ReceivedAt, $"Převzato pracovníkem {b.RecipientShort}", $"{Infrastructure.AppTime.Format(c.ReceivedAt)} · {ReceivedByName}"));
