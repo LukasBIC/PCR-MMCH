@@ -1,0 +1,85 @@
+# Historie verzí
+
+Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
+(DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
+
+## 0.11.2 – 16. 12. 2026
+
+Dokumentační a testovací vydání, **beze změny chování aplikace** (kód aplikace a migrace shodné s 0.11.1).
+
+### Přidáno
+- Dokumentace: přehled systému a architektura (PREHLED_SYSTEMU.md se schématem), provozní příručka
+  (PROVOZNI_PRIRUCKA.md), bezpečnostní dokumentace ZoKB/GDPR (BEZPECNOST.md), všechny proměnné `.env`
+  (KONFIGURACE.md), požadavky na připojení PČR (PRIPOJENI_PCR.md), licence a SBOM (LICENCE_A_SBOM.md),
+  tisknutelný protokol akceptačního testu (TESTOVACI_PROTOKOL.md), výsledky testů 0.11.1 (VYSLEDKY_TESTU.md),
+  tato historie verzí.
+- Nástroj `deploy/tools/e2e/run.sh`: end-to-end průchod hlavních scénářů v Playwrightu se snímky obrazovek
+  v izolovaném dočasném prostředí (tmpfs, interní síť, Mailpit), report HTML/PDF.
+- Nástroj `deploy/tools/dokumentace/build.sh`: převod dokumentace Markdown → PDF (Chromium, bez sítě).
+
+### Změněno
+- OTEVRENE_OTAZKY.md: nové body z bezpečnostní kontroly (glibc v základním image, HSTS, hlavička `Server`, kořenová CA
+  na serveru, retence auditu), stav oddělení produkce.
+- ODDELENI_PRODUKCE.md: oddělení je provedené (produkce běží z `/opt/pcr-mmch-prod`).
+- PDF návody přegenerované pro verzi 0.11.2.
+
+## 0.11.1 – 16. 12. 2026
+- Tlačítko stažení PDF návodu v horní liště vedle nápovědy; soubor `Navod-<role>-v<verze>.pdf`.
+- Nápověda a návody podle stavu 0.11; test hlídající zastaralé texty nápovědy.
+
+## 0.11.0 – 16. 12. 2026
+- Hesla podle ZoKB (12+ znaků, 3 ze 4 skupin, bez loginu a jména, historie 5 hesel); změna hesla z menu pro všechny role,
+  e-mail o změně hesla.
+- Smazání uživatele: úplné bez vazeb, jinak anonymizace („Smazaný uživatel (původně …)“).
+- Avíza o předání podle skupin MMCH (uživatelé s e-mailem), záložní adresy z konfigurace.
+
+## 0.10.1 – 16. 12. 2026
+- CLI `purge-test-cases`: jednorázové odstranění testovacích případů cestou skartace, volitelný reset číslování.
+
+## 0.10.0 – 16. 12. 2026
+- Datum skartace = datum odeslání + `SHRED_DEFAULT_YEARS` let (PČR rok nezadává), MMCH může datum změnit.
+- Přestupce ve třech polích (příjmení povinné, jméno a datum narození volitelné).
+- Převzetí bez samostatného PDF potvrzení; protokol v jednom sloupci.
+
+## 0.9.3 – 16. 12. 2026
+- Přehledy MMCH a PČR: skupiny pod nadpisem, mřížka klikacích dlaždic, obsazení úložiště v levém panelu.
+
+## 0.9.2 – 16. 12. 2026
+- Copyright „OIT MMCH©2026“ a proměnná `APP_COPYRIGHT`.
+
+## 0.9.1 – 15. 12. 2026
+- Skartace podle data skartace, stránka MMCH „K výmazu“, týdenní souhrn; nové rozložení přehledů.
+- Přihlášení k TSA (HTTP Basic, jen HTTPS); čitelný QR kód, pečeť vpravo dole na poslední straně.
+
+## 0.9.0 – 15. 12. 2026
+- Elektronická pečeť PAdES-B-B / B-T (časové razítko RFC 3161) na předávací protokol a potvrzení o převzetí.
+
+## 0.8.1 – 15. 12. 2026
+- Oprava: odkaz z avíza končil „Přístup odepřen“ i po přihlášení MMCH. Seznamy událostí s „Zobrazit vše“.
+
+## 0.8.0 – 15. 12. 2026
+- Nápověda `/Napoveda` podle role a PDF návody pro PČR, MMCH a administrátora (generátor ze syntetických dat).
+- Protokol na jednu A4; `Storage:AllowedExtensions` z konfigurace nahrazuje výchozí seznam.
+- Návrh oddělení produkce od vývoje.
+
+## 0.7.0 – 15. 12. 2026
+- Protokol v2 (logo, QR, profil předávajícího, účel a právní základ, údaje o záznamech, místo pro pečeť).
+- Druh přestupku (Dopravní / Obecný a ostatní) a oddělený přístup skupin MMCH.
+
+## 0.6.0 – 15. 12. 2026
+- Export auditního logu do CSV a tisková verze; odkaz v avízu se skládá až při odeslání.
+
+## 0.5.0 – 15. 12. 2026
+- Produkční adresa `zaznamy-pcr.chomutov.cz` (dřívější `policie.chomutov.cz` přesměrována 301); nová horní lišta.
+
+## 0.4.0 – 15. 12. 2026
+- Kompaktní hlavička s logem z konfigurace; MMCH může měnit rok skartace (s důvodem, audit).
+
+## 0.3.0 – 14. 12. 2026
+- Bezpečnostní opravy: limit přihlášení podle IP, HSTS v návrhu Apache, rezervace místa pro souběžné uploady,
+  absolutní limit relace 10 h, bezpečnostní avíza o změnách účtů, omezená DB role aplikace, image připnuté digestem.
+
+## 0.2.0 – 14. 12. 2026
+- První ucelená verze: přihlášení a role, průvodce PČR, streamovaný upload se SHA-256, odeslání s protokolem PDF
+  a avízem přes outbox, část MMCH (přehrání, stažení, převzetí, evidence), administrace (uživatelé, audit,
+  skartační přehled, fronta avíz), zálohy a obnova, návrh Apache, provozní CLI.
