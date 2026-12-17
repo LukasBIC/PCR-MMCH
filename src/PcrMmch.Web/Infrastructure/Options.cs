@@ -279,6 +279,12 @@ public class SealOptions
     public string? TsaUsername { get; set; }
     /// <summary>Heslo k TSA – tajemství, jen z .env; nikdy se neloguje. Posílá se jen přes HTTPS.</summary>
     public string? TsaPassword { get; set; }
+    /// <summary>
+    /// Soubor s certifikáty CA (PEM nebo DER) pro HTTPS spojení k TSA, např. /data/ca/smch-int-ca.pem. Prázdné = systémové
+    /// úložiště kontejneru. Nastavené = TSA se ověřuje VÝHRADNĚ proti kořenovým (self-signed) certifikátům ze souboru;
+    /// ostatní certifikáty v souboru slouží jako mezilehlé.
+    /// </summary>
+    public string? TsaCaFile { get; set; }
     /// <summary>Kolik dní před koncem platnosti certifikátu upozorní přehled administrace.</summary>
     public int WarnDays { get; set; } = 30;
 

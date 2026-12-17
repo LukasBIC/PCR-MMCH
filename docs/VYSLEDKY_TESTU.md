@@ -90,6 +90,17 @@ skupině `docker`). Image se skenoval z `docker save` archivu, nikoli přes `doc
 | Syntaxe `deploy/apache/pcr-mmch.conf` s HSTS | `Syntax OK` (izolovaný kontejner `httpd:2.4`, testovací certifikát) |
 | HSTS a hlavička `Server` na produkci | **neověřeno** – projeví se až po nasazení 0.11.3 a konfigurace Apache (kontrola v krocích nasazení) |
 
+## 3b. Verze 0.11.4 – časové razítko (17. 12. 2026)
+
+| Kontrola | Výsledek |
+|---|---|
+| Automatické testy | **454 / 454** úspěšných; nové `TsaTests` (6) a rozšířená kontrola formátu požadavku ve `FakeTsa` |
+| Formát požadavku na TSA | ověřeno testy: `POST`, `Content-Type: application/timestamp-query`, TimeStampReq v1, SHA-256, nonce, certReq, HTTP Basic s jménem obsahujícím `@` |
+| HTTPS k TSA s interní CA | ověřeno testem se skutečným TLS (Kestrel, syntetická kořenová + mezilehlá CA, server posílá jen koncový certifikát): bez `SEAL_TSA_CA_FILE` odmítnuto, s ním přijato, nesouhlasné jméno serveru odmítnuto vždy |
+| Dostupnost `cvsa047.chomutov.cz` (10.0.8.151) z 10.0.19.4 | **nedostupné** – TCP 443 i 80 vypršení, ping bez odpovědi (brána a internet dostupné); stejně z kontejneru (`tsa-test` exit 7, timeout) |
+| Certifikát serveru TSA | **neověřeno** (není spojení) – otevřený bod K9 |
+| Razítko skutečnou TSA s přihlášením | **neověřeno** – heslo je jen v produkčním `.env`, test až po nasazení (`tsa-test`) |
+
 ## 4. Co testováno nebylo
 
 - Ruční akceptační test s uživateli PČR a MMCH – připraven TESTOVACI_PROTOKOL.md.
