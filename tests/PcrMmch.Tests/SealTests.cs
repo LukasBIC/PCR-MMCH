@@ -54,10 +54,18 @@ public sealed class FakeTsa(X509Certificate2 cert) : HttpMessageHandler
     /// <summary>Vyžadované přihlášení (HTTP Basic „jméno:heslo“); null = bez přihlášení.</summary>
     public string? RequiredLogin { get; set; }
     public string? LastAuthorization { get; private set; }
+    /// <summary>Odpověď, která není TimeStampResp (test neplatné odpovědi).</summary>
+    public bool Garbage { get; set; }
 
     public byte[] Respond(byte[] query)
     {
+        // Formát požadavku podle RFC 3161 tak, jak ho aplikace posílá: SHA-256, nonce, certReq.
         Assert.True(Rfc3161TimestampRequest.TryDecode(query, out var req, out _));
+        Assert.Equal(1, req!.Version);
+        Assert.Equal("2.16.840.1.101.3.4.2.1", req.HashAlgorithmId.Value);
+        Assert.Equal(32, req.GetMessageHash().Length);
+        Assert.NotNull(req.GetNonce());
+        Assert.True(req.RequestSignerCertificate);
         var w = new AsnWriter(AsnEncodingRules.DER);
         using (w.PushSequence())
         {
@@ -92,7 +100,9 @@ public sealed class FakeTsa(X509Certificate2 cert) : HttpMessageHandler
         LastAuthorization = request.Headers.Authorization?.ToString();
         if (RequiredLogin is not null && LastAuthorization != "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(RequiredLogin)))
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("application/timestamp-query", request.Content!.Headers.ContentType!.MediaType);
+        if (Garbage) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x30, 0x03, 0x02, 0x01, 0x02]) };
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Respond(await request.Content.ReadAsByteArrayAsync(ct))) };
     }
 }
