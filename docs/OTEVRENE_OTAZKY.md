@@ -26,6 +26,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 | K6 | Data na disku a zálohy nejsou šifrované aplikací | šifrovaný svazek `/srv` (LUKS) a šifrované kopie záloh mimo server |
 | K7 | Vícefaktorové ověření není | posoudit podle zařazení systému v ZoKB |
 | K8 | Záznamy o činnostech zpracování, DPIA a dohoda PČR–MMCH o předávání | doplnit organizačně (mimo aplikaci) |
+| K9 | TSA `cvsa047.chomutov.cz` (10.0.8.151): ze serveru 10.0.19.4 nedostupná – TCP 443 i 80 vypršení (17. 12. 2026), certifikát serveru TSA proto neověřen | správce sítě: povolit 10.0.19.4 → 10.0.8.151:443; pak `tsa-test`, příp. `SEAL_TSA_CA_FILE` |
 
 ## Technické body k rozhodnutí
 

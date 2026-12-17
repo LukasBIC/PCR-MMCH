@@ -3,6 +3,18 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.11.4 – 17. 12. 2026
+
+### Přidáno
+- Příkaz `tsa-test`: zkušební časové razítko RFC 3161 stejnou cestou jako při pečetění (přihlášení, důvěra TLS), bez
+  případu a bez databáze; vypíše čas razítka, vydavatele a certifikát TSA a ověření řetězce.
+- `SEAL_TSA_CA_FILE` (`Seal:TsaCaFile`): důvěra k TSA s certifikátem z interní CA (AD CS) bez přestavby image; platí jen
+  pro spojení k TSA, jméno serveru se ověřuje vždy, chybný soubor = TSA se nevolá.
+
+### Změněno
+- Chyba HTTP od TSA se v přehledu administrace a logu zobrazí jako „TSA vrátila HTTP <kód>“ místo názvu výjimky.
+- Testy ověřují formát požadavku na TSA (POST, `application/timestamp-query`, SHA-256, nonce, certReq) a HTTPS s interní CA.
+
 ## 0.11.3 – 16. 12. 2026
 
 Bezpečnostní opravná verze (body K1–K3 z kontroly 16. 12. 2026).

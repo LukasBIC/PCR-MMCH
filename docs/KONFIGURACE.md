@@ -98,6 +98,7 @@ druhu přestupku (administrace → Uživatelé). Opakování doručení: `Notifi
 | `SEAL_TSA_URL` | prázdné (= PAdES-B-B) | `Seal:TsaUrl` | autorita časových razítek RFC 3161 (PAdES-B-T) |
 | `SEAL_TSA_USERNAME` | prázdné | `Seal:TsaUsername` | přihlášení k TSA (HTTP Basic, jen přes `https://`) |
 | `SEAL_TSA_PASSWORD` **T** | prázdné | `Seal:TsaPassword` | heslo k TSA |
+| `SEAL_TSA_CA_FILE` | prázdné (= systémové CA) | `Seal:TsaCaFile` | (od 0.11.4) CA pro HTTPS k TSA z interní PKI, PEM/DER v kontejneru, např. `/data/ca/smch-int-ca.pem` |
 
 Dále bez `.env`: `Seal:TsaTimeoutSeconds` (15), `Seal:WarnDays` (30).
 

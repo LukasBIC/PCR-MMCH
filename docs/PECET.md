@@ -26,6 +26,7 @@ o převzetí se od 0.10.0 negeneruje; potvrzení vytvořená ve verzích 0.9.x z
 | `SEAL_PFX_PASSWORD` | heslo k .pfx – tajemství; aplikace ho nikdy neloguje ani nezobrazuje |
 | `SEAL_TSA_URL` | URL autority časových razítek (RFC 3161, `application/timestamp-query`); prázdné = B-B |
 | `SEAL_TSA_USERNAME`, `SEAL_TSA_PASSWORD` | přihlášení k TSA (HTTP Basic), vyžaduje-li ho poskytovatel (např. placená TSA certifikační autority). Posílá se jen přes `https://`; heslo se neloguje. Odmítnuté přihlášení (401/403) = dokument zapečetěn bez razítka a přehled administrace ukáže „TSA odmítla přihlášení“ |
+| `SEAL_TSA_CA_FILE` | (od 0.11.4) certifikát CA pro HTTPS k TSA, PEM nebo DER, cesta **uvnitř kontejneru**, např. `/data/ca/smch-int-ca.pem`. Jen má-li server TSA certifikát z interní CA; pak se TSA ověřuje **výhradně** proti kořenovým CA ze souboru (ostatní certifikáty v souboru = mezilehlé). Prázdné = veřejné CA ze systému kontejneru |
 
 - Soubor .pfx musí číst uživatel aplikace v kontejneru (**UID 1654**): vlastník 1654, práva 0400; adresář
   `secrets/` průchozí pro 1654 (např. vlastník 1654, 0500).
@@ -74,3 +75,39 @@ chybné heslo (hláška bez hesla), SHA-256 z finálního souboru, přehled admi
 - **Obnova certifikátu:** nový .pfx uložit na stejnou cestu (nebo změnit `SEAL_PFX_PATH`), případně nové heslo do `.env`,
   pak `docker compose -p pcr-mmch up -d` (změna `.env`) nebo `restart app` (jen nový soubor). Kontrola v logu a na přehledu.
 - **TSA:** vyžaduje odchozí spojení ze serveru (firewall, proxy). Timeout 15 s (`Seal__TsaTimeoutSeconds`).
+
+## Časové razítko – požadavek a test (od 0.11.4)
+
+Požadavek podle RFC 3161: `POST` na `SEAL_TSA_URL`, `Content-Type: application/timestamp-query`, tělo `TimeStampReq`
+verze 1 s otiskem **SHA-256** (OID 2.16.840.1.101.3.4.2.1) hodnoty podpisu, náhodný nonce 64 b a `certReq=true`
+(TSA vrátí svůj certifikát). Přihlášení HTTP Basic (`jméno:heslo` v UTF-8, Base64), jen přes `https://`. Odpověď se
+ověří: stav *granted*, shoda otisku a nonce, podpis razítka. Pokryto testy `SealTests` a `TsaTests`.
+
+Samostatný test bez vytvoření případu a bez databáze (server jako vyvojar, v adresáři nasazení):
+
+```bash
+docker compose -p pcr-mmch run --rm --no-deps app tsa-test
+```
+
+Vypíše čas razítka (UTC i místní), vydavatele a podepisující certifikát TSA, politiku, sériové číslo, EKU
+timeStamping a zda je řetězec certifikátu TSA důvěryhodný. Heslo nevypisuje (jen „nastavené / CHYBÍ“).
+Návratový kód: 0 razítko získáno, 2 TSA nenastavená, 7 spojení / HTTP / TLS / přihlášení, 8 neplatná odpověď.
+
+### TSA s certifikátem z interní CA (AD CS)
+
+Obraz obsahuje jen veřejné CA (Ubuntu `ca-certificates`). Má-li server TSA certifikát z interní CA města, TLS selže
+s hláškou `TLS – certifikát serveru TSA nebyl přijat … (UntrustedRoot / PartialChain)`. Řešení **bez přestavby image**
+(obraz zůstává stejný pro všechna města, CA je konfigurace nasazení):
+
+1. Kořenový certifikát CA (a případně mezilehlý, pokud ho server TSA neposílá) uložit jako PEM do `DATA_DIR/ca/`,
+   např. `smch-int-ca.pem` – není tajný, práva 0644, adresář 0755.
+2. V `.env` nastavit `SEAL_TSA_CA_FILE=/data/ca/smch-int-ca.pem`, pak `docker compose -p pcr-mmch up -d`.
+3. Ověřit `tsa-test`.
+
+Důvěra platí jen pro spojení k TSA (ne pro SMTP ani nic jiného). Jméno serveru se ověřuje vždy; kontrola odvolání
+(CRL/OCSP) je vypnutá jako ve výchozím HttpClientu. Nejde-li soubor načíst, TSA se nevolá vůbec (log a přehled
+administrace) – raději pečeť bez razítka než oslabené ověření.
+
+Zvažovaná alternativa – CA přímo v image (`COPY` do `/usr/local/share/ca-certificates/` a `update-ca-certificates`
+v `Dockerfile`): důvěra by platila pro všechna spojení aplikace a image by byl vázaný na jedno město (v rozporu
+s nasazením pro jiné město jen změnou konfigurace). Proto se nepoužívá.
