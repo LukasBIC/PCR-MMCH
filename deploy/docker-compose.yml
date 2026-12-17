@@ -96,6 +96,7 @@ services:
       Seal__TsaUrl: ${SEAL_TSA_URL:-}
       Seal__TsaUsername: ${SEAL_TSA_USERNAME:-}
       Seal__TsaPassword: ${SEAL_TSA_PASSWORD:-}
+      Seal__TsaCaFile: ${SEAL_TSA_CA_FILE:-}
       # Skartace (docs/OPERATIONS.md): denní úloha; bez SHRED_ENABLED=true jen dry-run do logu.
       # Maže pod samostatnou DB rolí pcrmmch_shred (heslo SHRED_DB_PASSWORD, roli založí migrate).
       # Datum skartace = datum odeslání + SHRED_DEFAULT_YEARS let (1–100; 29. 2. → 28. 2.).

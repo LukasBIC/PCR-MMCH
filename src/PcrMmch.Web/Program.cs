@@ -73,7 +73,9 @@ builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.IMailTransport, PcrMmch.
 builder.Services.AddSingleton<PcrMmch.Web.Services.Mail.OutboxSignal>();
 // Elektronická pečeť PAdES (certifikát se načte při startu webu); TSA jen při Seal:TsaUrl.
 builder.Services.AddSingleton<PcrMmch.Web.Services.Handovers.SealService>();
-builder.Services.AddHttpClient(PcrMmch.Web.Services.Handovers.SealService.TsaHttpClient);
+builder.Services.AddSingleton<PcrMmch.Web.Services.Handovers.TsaTrust>();
+builder.Services.AddHttpClient(PcrMmch.Web.Services.Handovers.SealService.TsaHttpClient)
+    .ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<PcrMmch.Web.Services.Handovers.TsaTrust>().CreateHandler());
 builder.Services.AddHostedService<PcrMmch.Web.Services.Mail.OutboxWorker>();
 
 // --- Identity ----------------------------------------------------------------------------------
