@@ -22,10 +22,13 @@ namespace PcrMmch.Web.Services;
 ///                                   – jednorázové odstranění testovacích případů cestou skartace; bez --confirm
 ///                                     jen výpis (dry-run). Exit 0 = hotovo, 2 = chybné parametry, 4 = odmítnuto,
 ///                                     5 = chybí skartační role, 1 = chyba při mazání.
+///   tsa-test                        – zkušební časové razítko z SEAL_TSA_URL (stejné přihlášení a důvěra TLS jako při
+///                                     pečetění); nic neukládá, nepotřebuje DB ani .pfx. Vypíše čas razítka a vydavatele TSA.
+///                                     Exit 0 = razítko získáno, 2 = TSA nenastavená, 7 = spojení/HTTP/TLS, 8 = neplatná odpověď.
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review", "purge-test-cases"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review", "purge-test-cases", "tsa-test"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
@@ -101,10 +104,71 @@ public static class CliCommands
             case "purge-test-cases":
                 if (await PendingMigrationsAsync(sp, stderr)) return 3;
                 return await PurgeTestCasesAsync(sp.GetRequiredService<Admin.TestCasePurge>(), args, stdout, stderr);
+            case "tsa-test":
+                return await TsaTestAsync(sp.GetRequiredService<Handovers.SealService>(), stdout, stderr);
             default:
                 await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
         }
+    }
+
+    private static async Task<int> TsaTestAsync(Handovers.SealService seal, TextWriter stdout, TextWriter stderr)
+    {
+        await stdout.WriteLineAsync("Zkušební časové razítko RFC 3161 – nic se neukládá, případ ani protokol se nevytváří.");
+        await stdout.WriteLineAsync("Požadavek: TimeStampReq v1, otisk SHA-256 (2.16.840.1.101.3.4.2.1) náhodných dat, nonce 64 b, certReq=true; " +
+                                    "POST, Content-Type: application/timestamp-query.");
+        try
+        {
+            var r = await seal.TestTimestampAsync(CancellationToken.None);
+            var at = Infrastructure.AppTime.ToLocal(r.GenTime);
+            await stdout.WriteLineAsync($"TSA:                {r.Url.GetLeftPart(UriPartial.Path)}");
+            await stdout.WriteLineAsync($"Přihlášení:         {(r.Login ? $"HTTP Basic, uživatel {r.Username}, heslo {(r.PasswordSet ? "nastavené" : "CHYBÍ")}" : "bez přihlášení")}");
+            await stdout.WriteLineAsync($"Důvěra TLS:         {(r.CaFile is null ? "systémové úložiště kontejneru" : "jen CA ze souboru " + r.CaFile)}");
+            await stdout.WriteLineAsync($"Odpověď:            HTTP {r.HttpStatus}, {r.ContentType ?? "bez Content-Type"}, {r.ResponseBytes} B, {r.Elapsed.TotalSeconds:0.00} s");
+            await stdout.WriteLineAsync($"Kontrola odpovědi:  stav granted, otisk SHA-256 souhlasí, nonce {(r.NonceReturned ? "souhlasí" : "nevrácen")}, podpis razítka platný");
+            await stdout.WriteLineAsync($"ČAS RAZÍTKA:        {r.GenTime.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss'Z'} (místní {at.ToString("d. M. yyyy HH:mm:ss", Infrastructure.AppTime.Culture)} " +
+                                        $"{Infrastructure.AppTime.ZoneAbbreviation(r.GenTime)}){(r.AccuracyMicroseconds is { } us ? $", přesnost ±{us / 1000.0:0.###} ms" : "")}");
+            await stdout.WriteLineAsync($"Algoritmus otisku:  {r.HashAlgorithmId}{(r.HashAlgorithmId == "2.16.840.1.101.3.4.2.1" ? " (SHA-256)" : " – NEČEKANÝ")}");
+            await stdout.WriteLineAsync($"Politika TSA:       {r.PolicyId}");
+            await stdout.WriteLineAsync($"Sériové č. razítka: {r.SerialNumber}");
+            await stdout.WriteLineAsync($"Podepsal (TSA):     {r.SignerSubject}");
+            await stdout.WriteLineAsync($"VYDAVATEL TSA:      {r.SignerIssuer}");
+            await stdout.WriteLineAsync($"Certifikát TSA:     sériové č. {r.SignerSerial}, platnost do {Infrastructure.AppTime.FormatDate(r.SignerNotAfter)}, " +
+                                        $"EKU timeStamping {(r.SignerHasTimestampingEku ? "ano" : "NE")}");
+            await stdout.WriteLineAsync($"Řetězec cert. TSA:  {r.SignerChain}");
+            await stdout.WriteLineAsync("Výsledek: razítko získáno – pečetění bude PAdES-B-T.");
+            return 0;
+        }
+        catch (InvalidOperationException ex)
+        {
+            await stderr.WriteLineAsync("TSA není nastavená: " + ex.Message);
+            return 2;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            await stderr.WriteLineAsync("CHYBA spojení s TSA: " + DescribeTsaFailure(ex));
+            return 7;
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            await stderr.WriteLineAsync("CHYBA: odpověď TSA není platné razítko k požadavku – " + ex.Message);
+            return 8;
+        }
+    }
+
+    /// <summary>Srozumitelná příčina selhání (bez hesla: zprávy HttpClientu ani TLS hlavičky neobsahují).</summary>
+    public static string DescribeTsaFailure(Exception ex)
+    {
+        if (ex is TaskCanceledException) return "vypršel časový limit (Seal:TsaTimeoutSeconds) – firewall nebo nedostupný server.";
+        for (var e = ex.InnerException; e is not null; e = e.InnerException)
+        {
+            if (e is System.Security.Authentication.AuthenticationException)
+                return "TLS – certifikát serveru TSA nebyl přijat: " + e.Message +
+                       " Je-li z interní CA, nastavte SEAL_TSA_CA_FILE (docs/PECET.md).";
+            if (e is System.Net.Sockets.SocketException se)
+                return $"síť – {se.SocketErrorCode}: {se.Message}";
+        }
+        return ex.Message;
     }
 
     private static async Task<int> PurgeTestCasesAsync(Admin.TestCasePurge purge, string[] args, TextWriter stdout, TextWriter stderr)

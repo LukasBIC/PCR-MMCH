@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
 using PcrMmch.Web.Infrastructure;
@@ -23,18 +24,20 @@ public sealed class SealService : IDisposable
     private readonly ILogger<SealService> log;
     private readonly TimeProvider time;
     private readonly IHttpClientFactory http;
+    private readonly TsaTrust? trust;
     private readonly X509Certificate2? cert;
     private readonly IReadOnlyList<X509Certificate2> chain = [];
     private readonly string? loadProblem;
     private string? lastError;
     private DateTimeOffset? lastErrorAt;
 
-    public SealService(IOptions<SealOptions> options, ILogger<SealService> log, TimeProvider time, IHttpClientFactory http)
+    public SealService(IOptions<SealOptions> options, ILogger<SealService> log, TimeProvider time, IHttpClientFactory http, TsaTrust? trust = null)
     {
         o = options.Value;
         this.log = log;
         this.time = time;
         this.http = http;
+        this.trust = trust;
         if (!o.Configured) return;
         try
         {
@@ -138,8 +141,13 @@ public sealed class SealService : IDisposable
         lastErrorAt = time.GetUtcNow();
     }
 
-    private async Task<byte[]> RequestTimestampAsync(Uri url, byte[] query, CancellationToken ct)
+    private async Task<byte[]> RequestTimestampAsync(Uri url, byte[] query, CancellationToken ct) =>
+        (await SendTimestampQueryAsync(url, query, ct)).Body;
+
+    private async Task<(byte[] Body, int Status, string? ContentType)> SendTimestampQueryAsync(Uri url, byte[] query, CancellationToken ct)
     {
+        if (trust?.Problem is { } bad)
+            throw new HttpRequestException($"TSA se nevolá: soubor CA ({trust.CaFile}) nelze použít – {bad}");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.TsaTimeoutSeconds)));
         using var content = new ByteArrayContent(query);
@@ -156,8 +164,52 @@ public sealed class SealService : IDisposable
         using var res = await http.CreateClient(TsaHttpClient).SendAsync(req, cts.Token);
         if (res.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
             throw new HttpRequestException($"TSA odmítla přihlášení (HTTP {(int)res.StatusCode}) – zkontrolujte SEAL_TSA_USERNAME a SEAL_TSA_PASSWORD.");
-        res.EnsureSuccessStatusCode();
-        return await res.Content.ReadAsByteArrayAsync(cts.Token);
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"TSA vrátila HTTP {(int)res.StatusCode} {res.ReasonPhrase}.", null, res.StatusCode);
+        return (await res.Content.ReadAsByteArrayAsync(cts.Token), (int)res.StatusCode, res.Content.Headers.ContentType?.MediaType);
+    }
+
+    /// <summary>
+    /// Samostatný test TSA (příkaz <c>tsa-test</c>): razítko nad náhodnými 32 bajty, stejnou cestou jako při pečetění
+    /// (stejný HttpClient, přihlášení i důvěra TLS). Nic se neukládá; nepotřebuje certifikát pečeti ani databázi.
+    /// Výjimky: <see cref="InvalidOperationException"/> = TSA nenastavená, <see cref="HttpRequestException"/> /
+    /// <see cref="TaskCanceledException"/> = spojení, <see cref="CryptographicException"/> = neplatná odpověď.
+    /// </summary>
+    public async Task<TsaTestResult> TestTimestampAsync(CancellationToken ct)
+    {
+        var url = o.SafeTsaUrl ?? throw new InvalidOperationException("SEAL_TSA_URL není nastavené (nebo není absolutní http/https adresa).");
+        var data = RandomNumberGenerator.GetBytes(32);
+        var request = Rfc3161TimestampRequest.CreateFromData(data, HashAlgorithmName.SHA256,
+            nonce: RandomNumberGenerator.GetBytes(8), requestSignerCertificates: true);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (body, status, contentType) = await SendTimestampQueryAsync(url, request.Encode(), ct);
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        // ProcessResponse ověří stav „granted“, shodu otisku SHA-256 a nonce a podpis tokenu.
+        var token = request.ProcessResponse(body, out _);
+        if (!token.VerifySignatureForData(data, out var signer, token.AsSignedCms().Certificates) || signer is null)
+            throw new CryptographicException("Podpis razítka nelze ověřit (TSA nevrátila svůj certifikát).");
+        var info = token.TokenInfo;
+
+        string chainResult;
+        using (var chainCheck = new X509Chain())
+        {
+            if (trust?.ChainPolicy() is { } p) chainCheck.ChainPolicy = p;
+            else chainCheck.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            chainCheck.ChainPolicy.ExtraStore.AddRange(token.AsSignedCms().Certificates);
+            chainCheck.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.8"));   // id-kp-timeStamping
+            chainCheck.ChainPolicy.VerificationTime = info.Timestamp.UtcDateTime;
+            chainResult = chainCheck.Build(signer)
+                ? "důvěryhodný (" + (trust?.CaFile is null ? "systémové úložiště kontejneru" : "CA ze souboru " + trust.CaFile) + ")"
+                : "NEDŮVĚRYHODNÝ: " + string.Join(", ", chainCheck.ChainStatus.Select(st => st.Status).Distinct());
+        }
+        var eku = signer.Extensions.OfType<X509EnhancedKeyUsageExtension>().FirstOrDefault()?.EnhancedKeyUsages
+            .Cast<Oid>().Any(e => e.Value == "1.3.6.1.5.5.7.3.8") == true;
+
+        return new TsaTestResult(url, o.TsaLogin, o.TsaLogin ? o.TsaUsername!.Trim() : null, !string.IsNullOrEmpty(o.TsaPassword),
+            trust?.CaFile, status, contentType, body.Length, elapsed,
+            info.Timestamp, info.AccuracyInMicroseconds, info.PolicyId.Value ?? "?", info.HashAlgorithmId.Value ?? "?",
+            Convert.ToHexString(info.GetSerialNumber().Span), info.GetNonce() is not null,
+            signer.Subject, signer.Issuer, signer.SerialNumber, new DateTimeOffset(signer.NotAfter.ToUniversalTime()), eku, chainResult);
     }
 
     public void Dispose()
@@ -166,6 +218,12 @@ public sealed class SealService : IDisposable
         foreach (var c in chain) c.Dispose();
     }
 }
+
+/// <summary>Výsledek příkazu tsa-test (bez hesla).</summary>
+public sealed record TsaTestResult(Uri Url, bool Login, string? Username, bool PasswordSet, string? CaFile,
+    int HttpStatus, string? ContentType, int ResponseBytes, TimeSpan Elapsed,
+    DateTimeOffset GenTime, long? AccuracyMicroseconds, string PolicyId, string HashAlgorithmId, string SerialNumber, bool NonceReturned,
+    string SignerSubject, string SignerIssuer, string SignerSerial, DateTimeOffset SignerNotAfter, bool SignerHasTimestampingEku, string SignerChain);
 
 /// <summary>Vysázené PDF a poloha rámečku pečeti (strana od 1, obdélník v bodech PDF).</summary>
 public sealed record RenderedPdf(byte[] Bytes, (int Page, PdfRectangle Rect)? SealArea, PdfRectangle? QrArea = null, int QrPage = 0);
