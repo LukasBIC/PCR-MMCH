@@ -17,7 +17,7 @@ public class IndexModel(
     /// <summary>Antivirová kontrola zapnutá (soubory se kontrolují, odeslat jde jen „Čistý“).</summary>
     public bool AntivirusEnabled => antivirus.Value.Enabled;
     /// <summary>Skutečný limit jednoho souboru (se zapnutým antivirem nejvýš jeho limit).</summary>
-    public int MaxFileSizeMb => AntivirusEnabled ? Math.Min(storage.Value.MaxFileSizeMb, antivirus.Value.MaxFileSizeMb) : storage.Value.MaxFileSizeMb;
+    public long MaxFileSizeMb => AntivirusEnabled ? Math.Min(storage.Value.MaxFileSizeMb, antivirus.Value.MaxFileSizeMb) : storage.Value.MaxFileSizeMb;
     /// <summary>Protokoly se pečetí (nastaven certifikát pečeti).</summary>
     public bool SealEnabled => !string.IsNullOrWhiteSpace(seal.Value.PfxPath);
     public BrandingOptions B => branding.Value;
