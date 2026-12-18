@@ -374,7 +374,7 @@ Podrobný popis, nález a karanténa, výpadek clamd, aktualizace databáze: **d
   a zálohuje se se soubory.
 
 ```sql
-select scan_status, count(*) from attachments where status = 2 group by scan_status;  -- 0 kontroluje se, 1 čistý, 2 zavirovaný, 3 chyba, 4 nekontrolováno
+select scan_status, count(*) from attachments where status = 1 group by scan_status;  -- 0 kontroluje se, 1 čistý, 2 zavirovaný, 3 chyba, 4 nekontrolováno
 ```
 
 ## Otevřené provozní body
