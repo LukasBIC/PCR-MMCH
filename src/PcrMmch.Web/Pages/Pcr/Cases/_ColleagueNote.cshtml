@@ -1,0 +1,5 @@
+@model string?
+@if (Model is not null)
+{
+    <div class="hint mt-18" id="koncept-kolegy"><strong>Rozpracovaný případ založil(a) @(Model.Length > 0 ? Model : "jiný uživatel")</strong>Případ je viditelný celému útvaru – můžete ho doplnit a odeslat. Smazat ho může jen autor. Vaše změny se zapisují do auditu pod vaším jménem.</div>
+}

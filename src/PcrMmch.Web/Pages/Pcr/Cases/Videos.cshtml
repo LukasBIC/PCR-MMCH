@@ -13,6 +13,7 @@
 </div>
 <div class="wizard">
     <partial name="_WizardSteps" model="2" />
+    <partial name="_ColleagueNote" model="Model.ColleagueName" />
     <div class="card form-card">
         <h3>Videozáznamy a přílohy k případu</h3>
         <p class="form-note">Přiložte jeden nebo více videosouborů, případně další podklady zabalené do archivu ZIP. Každý soubor se při nahrání zkontroluje (typ podle obsahu, úplnost, SHA-256)@(Model.AntivirusEnabled ? " a poté antivirem" : "").</p>

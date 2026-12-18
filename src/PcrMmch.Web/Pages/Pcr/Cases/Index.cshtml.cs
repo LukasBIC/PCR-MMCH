@@ -41,6 +41,6 @@ public class IndexModel(CaseAccessService access) : PageModel
                              || (isYear && c.InitialShredDate != null && c.InitialShredDate.Value.Year == year));
         }
         Matching = await q.CountAsync();
-        Cases = await q.Include(c => c.Handover).OrderByDescending(c => c.UpdatedAt).Take(PageSize).AsNoTracking().ToListAsync();
+        Cases = await q.Include(c => c.Handover).Include(c => c.CreatedBy).OrderByDescending(c => c.UpdatedAt).Take(PageSize).AsNoTracking().ToListAsync();
     }
 }

@@ -56,6 +56,12 @@ public class EditModel(AppDbContext db, CaseAccessService access, AuditService a
     public async Task<IActionResult> OnPostDeleteAsync(Guid id)
     {
         if (await LoadAsync(id, requireEditable: true, includeAttachments: true) is { } stop) return stop;
+        if (!CanDelete)
+        {
+            Input = CaseInput.From(Case, Version);
+            Error = "Rozpracovaný případ může smazat jen ten, kdo ho založil.";
+            return Page();
+        }
         if (Case.Attachments.Count > 0)
         {
             Input = CaseInput.From(Case, Version);

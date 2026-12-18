@@ -27,7 +27,11 @@ builder.Services.AddOptions<StorageOptions>().Bind(cfg.GetSection(StorageOptions
     .Validate(o => o.UnsupportedExtensions.Length == 0,
         $"Storage:AllowedExtensions obsahuje nepodporovanou příponu; podporované jsou {string.Join(", ", StorageOptions.SupportedExtensions)}.")
     .ValidateOnStart();
-builder.Services.Configure<AccessOptions>(cfg.GetSection(AccessOptions.Section));
+builder.Services.AddOptions<AccessOptions>().Bind(cfg.GetSection(AccessOptions.Section))
+    // Překlep v ACCESS_PCR_VISIBILITY nesmí tiše změnit viditelnost – aplikace nenastartuje.
+    .Validate(o => o.PcrVisibility is { } v && new[] { "Own", "Unit", "Organization" }.Contains(v, StringComparer.OrdinalIgnoreCase),
+        "Access:PcrVisibility musí být Own, Unit nebo Organization.")
+    .ValidateOnStart();
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
 builder.Services.AddOptions<ShredOptions>().Bind(cfg.GetSection(ShredOptions.Section))
@@ -71,6 +75,7 @@ builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
 builder.Services.AddScoped<MmchCaseService>();
 builder.Services.AddScoped<StorageVerifier>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.UserAdminService>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Admin.PcrUnitService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.RetentionService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.ShredJob>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.TestCasePurge>();
