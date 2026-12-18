@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 const APP = process.env.APP_URL ?? 'http://app:8080';
 const MAIL = process.env.MAILPIT_URL ?? 'http://mailpit:8025';
@@ -73,6 +74,30 @@ async function upload(page, file) {
   if (errors.length) throw new Error(`Nahrání selhalo: ${errors.join(' | ')}`);
   await page.waitForEvent('load', { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
+  await waitScanned(page);
+}
+// Antivir (0.12.0): po nahrání soubor „Kontroluje se“ – počkat, až kontrola doběhne (stránka bez [data-scan-pending]).
+async function waitScanned(page, timeoutS = 180) {
+  for (let i = 0; i < timeoutS / 3; i++) {
+    if (await page.locator('[data-scan-pending]').count() === 0) return;
+    await page.waitForTimeout(3000);
+    try { await page.reload(); await page.waitForLoadState('networkidle'); } catch { /* souběh s automatickým obnovením stránky */ }
+  }
+  throw new Error('Antivirová kontrola nedoběhla včas');
+}
+// Archiv ZIP bez komprese (stored) s testovacím vzorkem EICAR – skládá se až za běhu, v repozitáři není celý.
+function eicarZip() {
+  const data = Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}' + '$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!' + '$' + 'H+H*');
+  const name = Buffer.from('eicar.com');
+  const crc = zlib.crc32(data);
+  const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt32LE(crc, 14);
+  lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(name.length, 26);
+  const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt32LE(crc, 16);
+  cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(name.length, 28);
+  const cdOffset = lh.length + name.length + data.length;
+  const eocd = Buffer.alloc(22); eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cd.length + name.length, 12); eocd.writeUInt32LE(cdOffset, 16);
+  return Buffer.concat([lh, name, data, cd, name, eocd]);
 }
 async function download(page, locator) {
   const [d] = await Promise.all([page.waitForEvent('download'), locator.click()]);
@@ -242,6 +267,23 @@ async function run() {
     for (const f of Object.keys(hashes)) expect(body.includes(f), `${f} chybí v seznamu příloh`);
     await c.shot(pcr);
     return `2 videa nahrána (${Object.entries(hashes).map(([f, h]) => `${f} ${h.slice(0, 12)}…`).join(', ')})`;
+  });
+  await check('PC-04A', S, 'Antivir: ZIP s testovacím vzorkem EICAR je zachycen, zablokuje odeslání a jde odebrat', async c => {
+    const file = path.join(WORK, 'test-eicar.zip');
+    await fs.writeFile(file, eicarZip());
+    await upload(pcr, file);
+    const row = pcr.locator('.fileitem', { hasText: 'test-eicar.zip' });
+    const text = await row.innerText();
+    expect(/Zavirovaný/.test(text) && /Eicar/i.test(text), `ZIP s EICAR nebyl zachycen: ${text}`);
+    await c.shot(pcr);
+    await pcr.goto(`${st.pcrCaseUrl}/Review`);
+    const review = await pcr.locator('main').innerText();
+    expect(/zachytila antivirová kontrola/.test(review), 'rekapitulace neupozorňuje na zavirovaný soubor');
+    await pcr.goto(`${st.pcrCaseUrl}/Videos`);
+    await pcr.locator('.fileitem', { hasText: 'test-eicar.zip' }).getByRole('button', { name: 'Odebrat' }).click();
+    await pcr.waitForLoadState('networkidle');
+    expect(await pcr.locator('.fileitem', { hasText: 'test-eicar.zip' }).count() === 0, 'zavirovaný soubor nejde odebrat');
+    return `zachyceno: ${text.match(/Antivir: [^\n]*/)?.[0] ?? 'Zavirovaný'}; po odebrání lze pokračovat`;
   });
   await check('PC-05', S, 'Souběžné dvojí odeslání vytvoří jediné předání', async c => {
     const p2 = await pcr.context().newPage();

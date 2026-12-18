@@ -19,6 +19,8 @@ x-app: &app
     Smtp__Security: None
     Smtp__From: pcr-mmch-e2e@example.invalid
     Storage__MinFreeSpaceMb: "16"
+    Antivirus__Enabled: "true"
+    Antivirus__Host: clamav
   networks: [e2e]
   read_only: true
   tmpfs:
@@ -57,6 +59,24 @@ services:
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
     networks: [e2e]
 
+  # Antivir: stejný image a clamd.conf jako produkce, virová databáze z image (bez internetu, bez freshclam).
+  clamav:
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+    volumes:
+      - ../../clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks: [e2e]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 5m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+
   migrate:
     <<: *app
     profiles: [tools]
@@ -72,6 +92,8 @@ services:
     <<: *app
     depends_on:
       db:
+        condition: service_healthy
+      clamav:
         condition: service_healthy
       mailpit:
         condition: service_started

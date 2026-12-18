@@ -88,9 +88,15 @@
         </ol>
         <h4>Krok 2 – Videozáznamy</h4>
         <ol class="help-steps">
-            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.Storage.MaxFileSizeMb),
+            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Videozáznamy i archiv ZIP (např. snímky nebo dokumenty k případu, bez hesla). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.MaxFileSizeMb),
                 všechny soubory případu dohromady @IndexModel.Size(Model.Storage.MaxCaseSizeMb).</li>
             <li>Během nahrávání nechte stránku otevřenou a sledujte průběh. Přerušené nahrávání se označí jako neúspěšné; soubor odeberte a nahrajte znovu.</li>
+            @if (Model.AntivirusEnabled)
+            {
+                <li>Každý nahraný soubor zkontroluje antivir (u ZIP i jeho obsah). Soubor má nejdřív stav <b>Kontroluje se</b>, po kontrole <b>Čistý</b>;
+                    případ jde odeslat, až jsou všechny soubory čisté (stránka se obnoví sama). <b>Zavirovaný</b> soubor je zablokovaný a nikomu nepřístupný –
+                    odeberte ho a nahrajte čistou verzi; šifrovaný (zaheslovaný) archiv se zablokuje vždy. Při stavu <b>Chyba kontroly</b> kontaktujte @supportText.</li>
+            }
             <li>U každého videa můžete rozbalit <b>Údaje o záznamu (volitelné)</b> a doplnit <b>datum a čas pořízení</b>, <b>zdroj záznamu</b>
                 (např. kamera, místo) a <b>poznámku</b>. Délku videa aplikace zjistí sama; když to u některého formátu nejde, můžete ji zadat ručně
                 (např. 4:05 nebo 1:02:03). Údaje jdou do předávacího protokolu.</li>
@@ -143,7 +149,7 @@
         <ol class="help-steps">
             <li>V detailu jsou údaje od @b.SenderShort (přestupce jako „PŘÍJMENÍ Jméno“ a datum narození), druh přestupku, datum skartace a odkaz na <b>Předávací protokol PDF</b>.
                 QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci@(Model.SealEnabled ? "; vpravo dole je elektronická pečeť" : "").</li>
-            <li>Na záložce <b>Videozáznamy</b> video přehrajete (MP4, MOV) nebo stáhnete. Kontrolní součet SHA-256 v protokolu ověří,
+            <li>Na záložce <b>Soubory</b> video přehrajete (MP4, MOV) nebo stáhnete; archiv ZIP se jen stahuje (aplikace ho nerozbaluje).@if (Model.AntivirusEnabled) {<text> Přehrát a stáhnout jde jen soubor, který prošel antivirovou kontrolou (stav <b>Čistý</b>).</text>} Kontrolní součet SHA-256 v protokolu ověří,
                 že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
             <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
                 historie a auditu; samostatné PDF potvrzení se nevytváří. Potvrzení vytvořená ve starších verzích najdete ke stažení na záložce <b>Historie</b>.</li>
@@ -261,8 +267,16 @@
         <p>Samoobslužná obnova hesla není. Kontaktujte @supportText; správce aplikace vám heslo resetuje a předá nové dočasné heslo, které si při přihlášení změníte.
             Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>
         <h4>Jaké soubory a jak velké lze nahrát?</h4>
-        <p>Formáty @Model.Extensions. Nejvýše @IndexModel.Size(Model.Storage.MaxFileSizeMb) na jeden soubor a @IndexModel.Size(Model.Storage.MaxCaseSizeMb) na případ.
-            Aplikace kontroluje skutečný obsah souboru, nejen příponu. V prohlížeči lze přehrát MP4 a MOV; ostatní formáty si @b.RecipientShort stáhne.</p>
+        <p>Formáty @Model.Extensions. Nejvýše @IndexModel.Size(Model.MaxFileSizeMb) na jeden soubor a @IndexModel.Size(Model.Storage.MaxCaseSizeMb) na případ.
+            Aplikace kontroluje skutečný obsah souboru, nejen příponu (přejmenovaný soubor odmítne). V prohlížeči lze přehrát MP4 a MOV; ostatní formáty a archivy ZIP si @b.RecipientShort stáhne.</p>
+        @if (Model.AntivirusEnabled)
+        {
+            <h4 id="antivir">Co znamenají stavy Kontroluje se, Čistý, Zavirovaný a Chyba kontroly?</h4>
+            <p>Každý soubor po nahrání zkontroluje antivirový program. <b>Kontroluje se</b> – kontrola ještě běží (u velkých souborů i několik minut, při výpadku
+                antiviru déle); soubor zatím nejde odeslat ani stáhnout. <b>Čistý</b> – bez nálezu. <b>Zavirovaný</b> – antivir našel škodlivý nebo podezřelý obsah
+                (také šifrovaný, poškozený nebo podezřele velký archiv); soubor je v karanténě a správce dostal upozornění. <b>Chyba kontroly</b> – kontrolu
+                nešlo dokončit; správce ji může zopakovat.</p>
+        }
         <h4>Proč jsem byl(a) odhlášen(a)?</h4>
         <p>Po @s.SessionIdleMinutes minutách nečinnosti, po @s.SessionAbsoluteHours hodinách od přihlášení, nebo když správce změnil váš účet (role, skupiny, heslo). Přihlaste se znovu.</p>
         <h4>Proč nevidím případ, na který mám odkaz?</h4>
