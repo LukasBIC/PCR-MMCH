@@ -12,8 +12,12 @@ namespace PcrMmch.Web.Pages.Napoveda;
 public class IndexModel(
     IOptions<BrandingOptions> branding, IOptions<HelpOptions> help, IOptions<StorageOptions> storage,
     IOptions<SecurityOptions> security, IOptions<AccessOptions> access, IOptions<NotificationOptions> notifications,
-    IOptions<ShredOptions> shred, IOptions<SealOptions> seal) : PageModel
+    IOptions<ShredOptions> shred, IOptions<SealOptions> seal, IOptions<AntivirusOptions> antivirus) : PageModel
 {
+    /// <summary>Antivirová kontrola zapnutá (soubory se kontrolují, odeslat jde jen „Čistý“).</summary>
+    public bool AntivirusEnabled => antivirus.Value.Enabled;
+    /// <summary>Skutečný limit jednoho souboru (se zapnutým antivirem nejvýš jeho limit).</summary>
+    public long MaxFileSizeMb => AntivirusEnabled ? Math.Min(storage.Value.MaxFileSizeMb, antivirus.Value.MaxFileSizeMb) : storage.Value.MaxFileSizeMb;
     /// <summary>Protokoly se pečetí (nastaven certifikát pečeti).</summary>
     public bool SealEnabled => !string.IsNullOrWhiteSpace(seal.Value.PfxPath);
     public BrandingOptions B => branding.Value;

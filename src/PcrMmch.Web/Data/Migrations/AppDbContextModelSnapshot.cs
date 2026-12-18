@@ -369,6 +369,28 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("recording_source");
 
+                    b.Property<int>("ScanAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("scan_attempts");
+
+                    b.Property<string>("ScanEngine")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("scan_engine");
+
+                    b.Property<string>("ScanResult")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("scan_result");
+
+                    b.Property<int>("ScanStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("scan_status");
+
+                    b.Property<DateTimeOffset?>("ScannedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scanned_at");
+
                     b.Property<string>("Sha256")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -394,6 +416,9 @@ namespace PcrMmch.Web.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_attachments");
+
+                    b.HasIndex("ScanStatus")
+                        .HasDatabaseName("ix_attachments_scan_status");
 
                     b.HasIndex("StorageKey")
                         .IsUnique()

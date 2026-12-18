@@ -3,6 +3,39 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.12.0 – 18. 12. 2026
+
+### Přidáno
+- **Archiv ZIP od PČR** jako příloha případu (`.zip`, ověřuje se hlavička `PK\x03\x04`, stejné limity jako videa).
+  MMCH archiv nikdy nepřehrává ani nerozbaluje – jen „Stáhnout“ (`application/zip`, `Content-Disposition: attachment`,
+  audit). Protokol PDF i detail uvádějí archiv s názvem, velikostí a SHA-256; skartace ho maže jako videa.
+- **Antivirová kontrola ClamAV** každého nahraného souboru (videa i ZIP včetně obsahu): služba `clamav` v compose
+  (připnutý digest, clamd + freshclam, volume s databází, interní síť `scan` bez publikovaného portu, freshclam přes
+  samostatnou síť `clamav-update`, healthcheck). Klient clamd INSTREAM (TCP 3310), kontrola na pozadí.
+- Stavy souboru **Kontroluje se / Čistý / Zavirovaný / Chyba kontroly** (+ „Nekontrolováno“ při vypnutém antiviru).
+  Odeslat případ a stáhnout/přehrát soubor u MMCH jde jen u stavu „Čistý“ (jinak HTTP 409 a audit).
+- Kontrola archivu v aplikaci před clamd: šifrovaný, nečitelný, příliš velký po rozbalení (ZIP bomba), příliš mnoho
+  souborů nebo vnoření = nález (clamd ZIP64 bombu ani poškozený archiv neodhalil – ověřeno).
+- Nález: přesun do `DATA_DIR/quarantine/` (nepřístupné, popis `.json`), audit „Antivir: nález, karanténa“, avízo
+  na `NOTIFY_SECURITY_RECIPIENTS` (bez názvu souboru a údajů o přestupci).
+- Nedostupný clamd: soubor zůstává „Kontroluje se“ a kontrola se opakuje; nic nezkontrolovaného se neuvolní.
+- Přehled správce: stav antiviru (dostupnost, verze, stáří virové databáze, počty podle stavu, karanténa),
+  tlačítko „Znovu zkontrolovat soubory s chybou kontroly“ (audit).
+- Příkaz `antivirus-test` (verze, stáří databáze, EICAR jen v paměti = nález, čistá data = OK).
+- `.env`: `CLAMAV_ENABLED`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT`, `CLAMAV_MEM_LIMIT`, `CLAMAV_FRESHCLAM_CHECKS`,
+  `DOCKER_SCAN_SUBNET`, `DOCKER_CLAMAV_UPDATE_SUBNET`. Dokumentace docs/ANTIVIR.md.
+
+### Změněno
+- Migrace `Antivir`: sloupce `scan_*` v `attachments`; existující soubory = „Nekontrolováno“ a po zapnutí antiviru
+  se při startu zařadí ke kontrole (MMCH je do výsledku „Čistý“ nestáhne).
+- Se zapnutým antivirem je největší soubor 4000 MB (limit clamd INSTREAM).
+- Snímek předání schéma 4 (výsledek antivirové kontroly), protokol „Předané soubory“ při přiloženém archivu.
+- Záložka MMCH „Soubory“ (dříve „Videozáznamy“), texty „soubor“ místo „video“ tam, kde jde i o ZIP.
+- `scripts/test.sh` spouští i skutečný ClamAV (testy proti němu bez něj selžou, nepřeskakují se); E2E a návody
+  běží se zapnutým antivirem.
+- Nápověda, PDF návody, OPERATIONS, SERVER_REQUIREMENTS (ClamAV 2–3 GB RAM), KONFIGURACE, BEZPECNOST,
+  OTEVRENE_OTAZKY (otázka 8 vyřešena), DEPLOYMENT.
+
 ## 0.11.4 – 17. 12. 2026
 
 ### Přidáno

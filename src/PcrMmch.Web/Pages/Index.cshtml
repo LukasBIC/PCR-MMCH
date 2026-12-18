@@ -55,7 +55,8 @@
                         <span>Úložiště – zápis</span><b>@if (Model.StorageWritable) {<span class="tag green">@Icons.Get("check") OK</span>} else {<span class="tag red">@Icons.Get("warning") Chyba</span>}</b>
                         <span>Volné místo</span><b>@if (Model.FreeBytes >= Model.MinFreeBytes) {<span class="tag green">@AppTime.FormatSize(Model.FreeBytes)</span>} else {<span class="tag red">@AppTime.FormatSize(Model.FreeBytes) – pod limitem</span>}</b>
                         <span>Selhaná avíza</span><b>@if (Model.OutboxFailed == 0) {<span class="tag green">0</span>} else {<a class="tag red" href="/Admin/Outbox?stav=selhalo">@Model.OutboxFailed</a>}</b>
-                        <span>Antivirová kontrola</span><b><span class="tag amber">@Icons.Get("warning") Není k dispozici</span></b>
+                        @{ var av = Model.Antivirus!; var avBlocked = Model.ScanCounts.GetValueOrDefault(ScanStatus.Infected) + Model.ScanCounts.GetValueOrDefault(ScanStatus.Error); }
+                        <span>Antivirová kontrola</span><b>@if (!av.Enabled) {<span class="tag amber">@Icons.Get("warning") Vypnutá</span>} else if (!av.Reachable) {<a class="tag red" href="#antivir">@Icons.Get("warning") Nedostupná</a>} else if (av.DatabaseOutdated || avBlocked > 0) {<a class="tag amber" href="#antivir">@Icons.Get("warning") @(av.DatabaseOutdated ? "Stará databáze" : "Nálezy / chyby")</a>} else {<span class="tag green">@Icons.Get("check") OK</span>}</b>
                         <span>Elektronická pečeť</span><b>@if (Model.Seal!.Ready) {<span class="tag @(Model.SealExpiresSoon ? "amber" : "green")">@Icons.Get(Model.SealExpiresSoon ? "warning" : "check") do @AppTime.FormatDate(Model.Seal.NotAfter)</span>} else {<span class="tag red">@Icons.Get("warning") Chybí</span>}</b>
                     </div>
                     <div class="quick-list mt-18">
@@ -64,6 +65,47 @@
                         <a class="quick" href="/Admin/Outbox"><div class="iconbox">@Icons.Get("mail")</div><div><b>Fronta avíz</b><span>Stav doručování e-mailů</span></div><span class="chevron">›</span></a>
                     </div>
                 </div>
+            </div>
+        </div>
+        var avs = Model.Antivirus!;
+        <div class="card mt-18" id="antivir">
+            <div class="section-head"><h3>Antivirová kontrola souborů</h3></div>
+            <div class="body-pad">
+                @if (!avs.Enabled)
+                {
+                    <div class="retention-warning seal-warning" id="antivir-vypnuto"><strong>Antivirová kontrola je vypnutá.</strong>Nahrané soubory se nekontrolují (stav „Nekontrolováno“). Zapíná se v konfiguraci (CLAMAV_ENABLED=true) se službou clamav.</div>
+                }
+                else if (!avs.Reachable)
+                {
+                    <div class="retention-warning seal-warning" id="antivir-nedostupny"><strong>Antivir (clamd) neodpovídá: @avs.Error</strong>Nové soubory zůstávají ve stavu „Kontroluje se“ a nedají se odeslat ani stáhnout; kontrola se opakuje automaticky. Zkontrolujte kontejner clamav.</div>
+                }
+                else if (avs.DatabaseOutdated)
+                {
+                    <div class="retention-warning seal-warning" id="antivir-databaze"><strong>Virová databáze je stará (@AppTime.Format(avs.Version?.DatabaseDate)).</strong>Zkontrolujte aktualizace freshclam (přístup na database.clamav.net nebo privátní mirror).</div>
+                }
+                @if (Model.ScanCounts.GetValueOrDefault(ScanStatus.Infected) > 0)
+                {
+                    <div class="retention-warning seal-warning" id="antivir-nalezy"><strong>Zachycené soubory: @Model.ScanCounts[ScanStatus.Infected].</strong>Jsou v karanténě a nikomu nepřístupné; podrobnosti v auditním logu (Antivir: nález, karanténa).</div>
+                }
+                <div class="kv">
+                    <span>Stav</span><b>@(!avs.Enabled ? "vypnuto" : avs.Reachable ? "clamd odpovídá" : "nedostupný")</b>
+                    @if (avs.Version is { } v)
+                    {
+                        <span>Verze</span><b>@v.Engine</b>
+                        <span>Virová databáze</span><b>@(v.DatabaseVersion?.ToString() ?? "?") · @AppTime.Format(v.DatabaseDate)@(avs.DatabaseAge is { } age ? $" (stáří {(int)age.TotalHours} h)" : "")</b>
+                    }
+                    <span>Kontroluje se</span><b>@Model.ScanCounts.GetValueOrDefault(ScanStatus.Pending)</b>
+                    <span>Čisté</span><b>@Model.ScanCounts.GetValueOrDefault(ScanStatus.Clean)</b>
+                    <span>Zavirované (karanténa)</span><b>@Model.ScanCounts.GetValueOrDefault(ScanStatus.Infected) · souborů v karanténě @Model.QuarantineFiles</b>
+                    <span>Chyba kontroly</span><b>@Model.ScanCounts.GetValueOrDefault(ScanStatus.Error)</b>
+                    <span>Nekontrolováno</span><b>@Model.ScanCounts.GetValueOrDefault(ScanStatus.NotScanned)</b>
+                </div>
+                @if (avs.Enabled && Model.ScanCounts.GetValueOrDefault(ScanStatus.Error) > 0)
+                {
+                    <form method="post" asp-page-handler="Rescan" class="mt-18">
+                        <button type="submit" class="btn btn-secondary btn-sm" id="antivir-znovu">@Icons.Get("shield") Znovu zkontrolovat soubory s chybou kontroly</button>
+                    </form>
+                }
             </div>
         </div>
         var seal = Model.Seal!;

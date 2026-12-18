@@ -84,7 +84,8 @@ public class SubmissionService(
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,
-                outbox.HandoverShortUrlOrNull(number));
+                outbox.HandoverShortUrlOrNull(number),
+                AntivirusSummary(files));
 
             // PDF protokol: dočasný soubor → atomický přesun → jen pro čtení.
             // Zapečetěné PDF (je-li pečeť k dispozici); SHA-256 v záznamu se počítá z finálního souboru.
@@ -140,6 +141,19 @@ public class SubmissionService(
             if (protocolPath is not null && File.Exists(protocolPath))
                 File.Delete(protocolPath); // mazání závisí na právech adresáře, ne souboru
         }
+    }
+
+    /// <summary>Text do protokolu: „bez nálezu (ClamAV 1.5.5/28215)“ / „neprovedena – antivir je vypnutý“.</summary>
+    public static string AntivirusSummary(IReadOnlyList<Attachment> files)
+    {
+        if (files.Count > 0 && files.All(a => a.ScanStatus == ScanStatus.Clean))
+        {
+            var engines = files.Select(a => a.ScanEngine).OfType<string>().Distinct().ToList();
+            return "všechny soubory bez nálezu" + (engines.Count > 0 ? $" ({string.Join(", ", engines)})" : "");
+        }
+        return files.Any(a => a.ScanStatus == ScanStatus.Clean)
+            ? "část souborů nekontrolována (antivir vypnutý)"
+            : "neprovedena – antivirová kontrola je vypnutá";
     }
 
     /// <summary>Cesta k PDF protokolu po ověření SHA-256 (neměnnost). Null = soubor chybí nebo byl změněn.</summary>

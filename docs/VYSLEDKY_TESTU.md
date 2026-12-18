@@ -109,4 +109,18 @@ skupině `docker`). Image se skenoval z `docker save` archivu, nikoli přes `doc
   syntetické certifikáty a testovací TSA).
 - Velká videa přes produkční Apache (ověřeno dříve v izolovaném Apache: 2,54 GiB, viz DEPLOYMENT.md).
 - Obnova zálohy na jiném serveru, kopie záloh mimo server.
-- Antivirová kontrola (není k dispozici).
+- Antivirová kontrola: od 0.12.0 zavedena – viz doplněk níže (netestováno: soubory 4 GB přes produkční Apache, dlouhodobé aktualizace freshclam).
+
+## Doplněk – verze 0.12.0 (ZIP a antivir ClamAV), 18. 12. 2026
+
+Větev `feature/zip-antivir`, spuštěno na serveru jako vyvojar, jen syntetická data (EICAR = standardní neškodný testovací
+vzorek, skládaný až za běhu).
+
+| Položka | Výsledek |
+|---|---|
+| `scripts/test.sh` (xUnit + PostgreSQL 17 + **skutečný ClamAV 1.5.5** v dočasném kontejneru) | **482 / 482** úspěšných |
+| z toho antivir a ZIP (`AntivirusTests.cs`) | 28: EICAR v ZIP → karanténa, audit, avízo; šifrovaný ZIP; ZIP bomba; příliš mnoho souborů / vnoření; poškozený ZIP; podvržená přípona (MP4 jako .zip, EXE jako .zip, ZIP jako .mp4); nedostupný clamd → zůstává „Kontroluje se“; opakovaný timeout → „Chyba kontroly“ a nová kontrola správcem; MMCH 409 pro nečistý soubor; ZIP jen `application/zip` attachment s auditem; protokol PDF se ZIP; skartace karantény; `antivirus-test` |
+| E2E (`deploy/tools/e2e/run.sh`, Chromium, image `pcr-mmch:git-c059597b8120`, clamav v compose) | **31 kontrol, 0 chyb**, nový krok PC-04A (EICAR v ZIP zachycen v prohlížeči, odeslání zablokováno, soubor jde odebrat) |
+| freshclam ze serveru na `database.clamav.net:443` | funguje (daily 28215) – firewall bez úprav |
+| Přímé zkoušky clamd INSTREAM (docs/ANTIVIR.md, kap. 1) | clamd neodhalí ZIP64 bombu ani poškozený ZIP → kontrola archivu v aplikaci |
+| Kontejner clamav s `cap_drop: ALL` | potřebuje CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER (s menší sadou nenaběhne) |

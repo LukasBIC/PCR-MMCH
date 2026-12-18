@@ -18,7 +18,7 @@ public static class StorageInitializer
     public static void EnsureDirectories(StorageOptions o)
     {
         Directory.CreateDirectory(o.Root);
-        foreach (var dir in new[] { o.FilesDir, o.ProtocolsDir, o.ReceiptsDir, o.TempDir, o.MailDropDir })
+        foreach (var dir in new[] { o.FilesDir, o.ProtocolsDir, o.ReceiptsDir, o.TempDir, o.MailDropDir, o.QuarantineDir })
             Ensure(dir, Mode0750);
         Ensure(o.KeysDir, Mode0700);
     }

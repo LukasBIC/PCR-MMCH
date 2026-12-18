@@ -38,6 +38,7 @@ builder.Services.Configure<ProtocolOptions>(cfg.GetSection(ProtocolOptions.Secti
 builder.Services.Configure<SecurityOptions>(cfg.GetSection(SecurityOptions.Section));
 builder.Services.Configure<HelpOptions>(cfg.GetSection(HelpOptions.Section));
 builder.Services.Configure<SealOptions>(cfg.GetSection(SealOptions.Section));
+builder.Services.Configure<AntivirusOptions>(cfg.GetSection(AntivirusOptions.Section));
 
 var storage = cfg.GetSection(StorageOptions.Section).Get<StorageOptions>() ?? new StorageOptions();
 var security = cfg.GetSection(SecurityOptions.Section).Get<SecurityOptions>() ?? new SecurityOptions();
@@ -60,6 +61,12 @@ builder.Services.AddScoped<UploadService>();
 builder.Services.AddSingleton<IFreeSpaceProbe, DriveFreeSpaceProbe>();
 builder.Services.AddScoped<StorageUsageService>();
 builder.Services.AddHostedService<UploadCleanupService>();
+// Antivirová kontrola (ClamAV) – fronta „Kontroluje se“ zpracovávaná na pozadí (docs/ANTIVIR.md).
+builder.Services.AddSingleton<PcrMmch.Web.Services.Antivirus.ClamdClient>();
+builder.Services.AddSingleton<PcrMmch.Web.Services.Antivirus.AntivirusSignal>();
+builder.Services.AddSingleton<PcrMmch.Web.Services.Antivirus.AntivirusStatusService>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Antivirus.AntivirusScanner>();
+builder.Services.AddHostedService<PcrMmch.Web.Services.Antivirus.AntivirusWorker>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Handovers.SubmissionService>();
 builder.Services.AddScoped<MmchCaseService>();
 builder.Services.AddScoped<StorageVerifier>();
@@ -201,6 +208,21 @@ if (CliCommands.IsCliCommand(args))
 
 // Kontrola certifikátu pečeti hned při startu (chyba = hláška v logu bez hesla, aplikace běží dál bez pečeti).
 app.Services.GetRequiredService<PcrMmch.Web.Services.Handovers.SealService>();
+
+// Antivir zapnutý: soubory „Nekontrolováno“ (z doby bez antiviru) zařadit ke kontrole dřív, než aplikace začne obsluhovat
+// požadavky – nezkontrolovaný soubor se tak nikdy neuvolní ke stažení ani k odeslání.
+if (app.Services.GetRequiredService<IOptions<AntivirusOptions>>().Value.Enabled)
+{
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Services.Antivirus.AntivirusScanner>().RequeueNotScannedAsync();
+    }
+    catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+    {
+        app.Logger.LogError("Antivir: soubory „Nekontrolováno“ se při startu nepodařilo zařadit ke kontrole ({Error}); zkusí se na pozadí.", ex.Message);
+    }
+}
 
 // --- Pipeline ----------------------------------------------------------------------------------
 app.UseForwardedHeaders();

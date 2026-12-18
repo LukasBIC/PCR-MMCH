@@ -120,6 +120,17 @@ async function upload(page, file) {
   if (errors.length) throw new Error(`Nahrání selhalo: ${errors.join(' | ')}`);
   await page.waitForEvent('load', { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
+  await waitScanned(page);
+}
+
+// Antivir (0.12.0): po nahrání soubor „Kontroluje se“ – počkat, až kontrola doběhne (stránka bez [data-scan-pending]).
+async function waitScanned(page, timeoutS = 180) {
+  for (let i = 0; i < timeoutS / 3; i++) {
+    if (await page.locator('[data-scan-pending]').count() === 0) return;
+    await page.waitForTimeout(3000);
+    try { await page.reload(); await page.waitForLoadState('networkidle'); } catch { /* souběh s automatickým obnovením stránky */ }
+  }
+  throw new Error('Antivirová kontrola nedoběhla včas');
 }
 
 async function makeVideo(browser, label, seconds) {
@@ -327,9 +338,9 @@ async function run(browser, info) {
   await pcr.waitForURL(/\/Videos/);
   const caseUrl = pcr.url().replace(/\/Videos.*$/, '');
 
-  const s2 = chapter('pcr', 'Krok 2 – Videozáznamy', '');
-  s2('Vyberte videa', `Klikněte do <b>vyznačené oblasti</b> a vyberte jeden nebo více souborů, nebo je sem přetáhněte. Povolené formáty a limity
-    velikosti jsou uvedeny přímo v oblasti. Během nahrávání nechte stránku otevřenou.`, await shot(pcr, { mark: [pcr.locator('#dropzone')], area: pcr.locator('main') }));
+  const s2 = chapter('pcr', 'Krok 2 – Videozáznamy a přílohy', '');
+  s2('Vyberte soubory', `Klikněte do <b>vyznačené oblasti</b> a vyberte jeden nebo více souborů, nebo je sem přetáhněte – videozáznamy
+    nebo archiv ZIP (bez hesla). Povolené formáty a limity velikosti jsou uvedeny přímo v oblasti. Během nahrávání nechte stránku otevřenou.`, await shot(pcr, { mark: [pcr.locator('#dropzone')], area: pcr.locator('main') }));
   for (const f of ['ukazka-kamera-1.mp4', 'ukazka-kamera-2.mp4']) await upload(pcr, tmpVideo(f));
   await pcr.waitForLoadState('networkidle');
   const details = pcr.locator('details').first();
@@ -337,19 +348,20 @@ async function run(browser, info) {
   await details.locator('input[name="recordedAt"]').fill('2026-07-01T10:30');
   await details.locator('input[name="source"]').fill('Kamera 1, Ukázková ulice');
   await details.locator('textarea[name="note"], input[name="note"]').first().fill('Syntetická poznámka k záznamu');
-  s2('Doplňte údaje o záznamu (volitelné)', `Nahrané soubory se zkontrolují (typ, úplnost, SHA-256). U každého videa rozbalte <b>Údaje o záznamu</b>
+  s2('Doplňte údaje o záznamu (volitelné)', `Nahrané soubory se zkontrolují (typ, úplnost, SHA-256) a projdou antivirovou kontrolou:
+    stav <b>Kontroluje se</b> se po chvíli změní na <b>Čistý</b>. <b>Zavirovaný</b> soubor (i šifrovaný archiv) je zablokovaný – odeberte ho. U každého videa rozbalte <b>Údaje o záznamu</b>
     a doplňte <b>(1)</b> datum a čas pořízení, zdroj záznamu a poznámku. Délku aplikace zjistí sama; když to nejde, zadáte ji ručně.
     Údaje uložte tlačítkem <b>(2) Uložit údaje o záznamu</b> – objeví se v předávacím protokolu.`,
     await shot(pcr, { mark: [details.locator('.field').first(), details.getByRole('button', { name: /Uložit údaje o záznamu/ })], area: pcr.locator('main') }));
   await details.getByRole('button', { name: /Uložit údaje o záznamu/ }).click();
   await pcr.waitForLoadState('networkidle');
-  s2('Pokračujte na rekapitulaci', `Když jsou všechna videa nahraná, zvolte <b>Pokračovat na rekapitulaci</b>.`,
+  s2('Pokračujte na rekapitulaci', `Když jsou všechny soubory nahrané a ve stavu <b>Čistý</b>, zvolte <b>Pokračovat na rekapitulaci</b>.`,
     await shot(pcr, { mark: [pcr.getByRole('link', { name: /Pokračovat na rekapitulaci/ })] }));
 
   const s3 = chapter('pcr', 'Krok 3 – Kontrola a odeslání', '');
   await pcr.goto(`${caseUrl}/Review`);
   s3('Zkontrolujte a odešlete', `Zkontrolujte údaje, druh přestupku a seznam videí. <b>(1)</b> Potvrďte správnost údajů a souhlas s uzamčením případu a zvolte
-    <b>(2) Odeslat na ${R}</b> (aktivní, až jsou všechna videa nahraná).
+    <b>(2) Odeslat na ${R}</b> (aktivní, až jsou všechny soubory nahrané a zkontrolované antivirem).
     Odesláním vznikne předávací protokol (PDF) s číslem předání a kontrolními součty a ${R} dostane e-mailové avízo bez osobních údajů a bez videí.`,
     await shot(pcr, { mark: [pcr.locator('#Confirm'), pcr.getByRole('button', { name: `Odeslat na ${R}` })], area: pcr.locator('main') }));
   await pcr.locator('#Confirm').check();
@@ -417,14 +429,15 @@ async function run(browser, info) {
   const detailUrl = mmch.url().split('?')[0];
   m2('Detail případu', `V detailu jsou údaje od ${S} (přestupce jako „PŘÍJMENÍ Jméno“ s datem narození), <b>(1)</b> druh přestupku, datum skartace
     a <b>(2) předávací protokol PDF</b>. QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci; vpravo dole je elektronická
-    pečeť (pokud ji provozovatel nastavil). Videa najdete na záložce <b>Videozáznamy</b>.`,
+    pečeť (pokud ji provozovatel nastavil). Videa a přílohy najdete na záložce <b>Soubory</b>.`,
     await shot(mmch, { mark: [mmch.locator('.detail-head .tag', { hasText: 'Dopravní' }), mmch.getByRole('link', { name: /Předávací protokol/ }).first()] }));
   await mmch.goto(`${detailUrl}?tab=videa`);
   const play = mmch.getByRole('link', { name: 'Přehrát' }).first();
   await play.click();
   await mmch.waitForLoadState('networkidle');
   await mmch.locator('video').first().evaluate(v => new Promise(r => { v.muted = true; v.currentTime = 2; v.onseeked = r; setTimeout(r, 3000); }));
-  m2('Přehrání a stažení videa', `Video MP4 nebo MOV přehrajete přímo v prohlížeči (<b>Přehrát</b>), každý soubor můžete <b>(1) stáhnout</b>.
+  m2('Přehrání a stažení videa', `Video MP4 nebo MOV přehrajete přímo v prohlížeči (<b>Přehrát</b>), každý soubor můžete <b>(1) stáhnout</b>;
+    archiv ZIP se jen stahuje. Přehrát a stáhnout jde jen soubor ve stavu <b>Čistý</b> (po antivirové kontrole).
     Kontrolní součet SHA-256 v protokolu ověří, že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.`,
     await shot(mmch, { mark: [mmch.getByRole('link', { name: 'Stáhnout' }).first()] }));
   await mmch.goto(detailUrl);

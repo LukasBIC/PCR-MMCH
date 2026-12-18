@@ -98,7 +98,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     /// Bezpečnostní avízo o změně účtu (S1): kdo, komu, co a kdy. Nikdy heslo ani údaje o případech.
     /// Zakládá se v kontextu volajícího – uloží se spolu s auditní událostí.
     /// </summary>
-    public OutboxEmail EnqueueSecurityNotice(string what, string account, string? detail, string actor, string source)
+    public OutboxEmail EnqueueSecurityNotice(string what, string account, string? detail, string actor, string source, bool aboutFile = false)
     {
         var b = branding.Value;
         var now = time.GetUtcNow();
@@ -106,16 +106,16 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
         var body = $"""
             Dobrý den,
 
-            v aplikaci {b.AppTitle} došlo k bezpečnostně významné změně uživatelského účtu.
+            {(aboutFile ? $"antivirová kontrola v aplikaci {b.AppTitle} zachytila nahraný soubor." : $"v aplikaci {b.AppTitle} došlo k bezpečnostně významné změně uživatelského účtu.")}
 
             Akce: {what}
-            Účet: {account}
+            {(aboutFile ? "Nahrál" : "Účet")}: {account}
             Podrobnosti: {detailLine}
             Provedl: {actor} (zdroj: {source})
             Čas: {AppTime.Format(now)}
 
-            Pokud změnu neočekáváte, ověřte ji u správce aplikace a v auditním logu.
-            Zpráva neobsahuje hesla ani údaje o případech. Byla vygenerována automaticky, neodpovídejte na ni.
+            {(aboutFile ? "Soubor není nikomu přístupný. Postup: docs/ANTIVIR.md (karanténa), auditní log." : "Pokud změnu neočekáváte, ověřte ji u správce aplikace a v auditním logu.")}
+            {(aboutFile ? "Zpráva neobsahuje soubor, jeho název ani údaje o přestupci." : "Zpráva neobsahuje hesla ani údaje o případech.")} Byla vygenerována automaticky, neodpovídejte na ni.
             """;
         var recipients = SecurityRecipients();
         var mail = new OutboxEmail

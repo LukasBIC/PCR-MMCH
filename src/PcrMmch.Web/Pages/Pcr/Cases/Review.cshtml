@@ -35,10 +35,10 @@
                 <div class="review-row"><label>@r.Label</label><b>@r.Value</b></div>
             }
         </div>
-        <h4 class="review-section-title">Přiložené videozáznamy (@Model.Attachments.Count)</h4>
+        <h4 class="review-section-title">Přiložené soubory (@Model.Attachments.Count)</h4>
         @if (Model.Attachments.Count == 0)
         {
-            <p class="empty">Žádné videozáznamy.</p>
+            <p class="empty">Žádné soubory.</p>
         }
         else
         {
@@ -66,3 +66,6 @@
         </form>
     </div>
 </div>
+@section Scripts {
+    <script src="~/js/scan-refresh.js" asp-append-version="true"></script>
+}

@@ -113,16 +113,35 @@ Dále bez `.env`: `Seal:TsaTimeoutSeconds` (15), `Seal:WarnDays` (30).
 
 Dále bez `.env`: `Shred:DigestDay` (pondělí), `Shred:DigestEnabled` (`true`).
 
+## 8a. Antivirová kontrola (ClamAV, od 0.12.0)
+
+Podrobně docs/ANTIVIR.md.
+
+| Proměnná | Výchozí | Popis |
+|---|---|---|
+| `CLAMAV_ENABLED` | `true` | kontrola každého nahraného souboru; odeslat/stáhnout jen „Čistý“. `false` = bez kontroly |
+| `CLAMAV_HOST` / `CLAMAV_PORT` | `clamav` / `3310` | clamd (služba compose, jen interní síť) |
+| `CLAMAV_TIMEOUT` | `900` | max. doba kontroly jednoho souboru (s) |
+| `CLAMAV_MEM_LIMIT` | `3g` | paměťový limit kontejneru clamav |
+| `CLAMAV_FRESHCLAM_CHECKS` | `12` | kontrol aktualizací virové databáze denně |
+| `CLAMAV_IMAGE` | připnutý digest v compose | jen při aktualizaci image ClamAV |
+| `DOCKER_SCAN_SUBNET` / `DOCKER_CLAMAV_UPDATE_SUBNET` | `172.30.82.0/24` / `172.30.83.0/24` | pevné podsítě sítí antiviru |
+
 ## 9. Nastavení bez proměnné v `.env`
 
 Lze změnit v `docker-compose.override.yml` vedle `docker-compose.yml` (proměnné `Sekce__Klic`). Měnit jen s rozmyslem.
 
 | Klíč | Výchozí | Popis |
 |---|---|---|
-| `Storage:MaxFileSizeMb` | `4096` | max. velikost jednoho videa (MB) |
+| `Storage:MaxFileSizeMb` | `4096` | max. velikost jednoho souboru (MB); se zapnutým antivirem platí nejvýš `Antivirus:MaxFileSizeMb` (4000) |
 | `Storage:MaxCaseSizeMb` | `16384` | max. velikost všech videí případu (MB) |
 | `Storage:MinFreeSpaceMb` | `5120` | rezerva volného místa; pod ní se upload odmítne (507) a `/health/ready` hlásí `Degraded` |
-| `Storage:AllowedExtensions` | `.mp4 .mov .avi .mkv` | povolené přípony (konfigurace seznam nahrazuje; jiné než tyto čtyři nelze ověřit podle obsahu) |
+| `Storage:AllowedExtensions` | `.mp4 .mov .avi .mkv .zip` | povolené přípony (konfigurace seznam nahrazuje; jiné než těchto pět nelze ověřit podle obsahu) |
+| `Antivirus:RetrySeconds` | `60` | jak často zkoušet nedostupný clamd |
+| `Antivirus:MaxTimeouts` | `3` | po kolika vypršeních času je soubor „Chyba kontroly“ |
+| `Antivirus:MaxFileSizeMb` | `4000` | limit souboru pro clamd (musí odpovídat `StreamMaxLength` v `deploy/clamav/clamd.conf`) |
+| `Antivirus:ZipMaxUncompressedMb` / `ZipMaxEntries` / `ZipMaxDepth` | `4000` / `10000` / `8` | kontrola archivu v aplikaci (bomba, počet souborů, vnoření) |
+| `Antivirus:DatabaseMaxAgeHours` | `48` | varování „Stará databáze“ v přehledu správce |
 | `Storage:StaleUploadHours` | `24` | po kolika hodinách se nedokončený upload označí jako selhaný |
 | `Security:SessionIdleMinutes` | `30` | odhlášení po nečinnosti |
 | `Security:SessionAbsoluteHours` | `10` | maximální délka relace od přihlášení |

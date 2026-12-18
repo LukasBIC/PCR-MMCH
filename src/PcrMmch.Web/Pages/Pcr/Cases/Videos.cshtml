@@ -14,14 +14,16 @@
 <div class="wizard">
     <partial name="_WizardSteps" model="2" />
     <div class="card form-card">
-        <h3>Videozáznamy k případu</h3>
-        <p class="form-note">Přiložte jeden nebo více videosouborů. Každý soubor se při nahrání zkontroluje (typ, úplnost, SHA-256).</p>
+        <h3>Videozáznamy a přílohy k případu</h3>
+        <p class="form-note">Přiložte jeden nebo více videosouborů, případně další podklady zabalené do archivu ZIP. Každý soubor se při nahrání zkontroluje (typ podle obsahu, úplnost, SHA-256)@(Model.AntivirusEnabled ? " a poté antivirem" : "").</p>
 
         <div id="uploader" class="uploader"
              data-upload-url="@AttachmentEndpoints.UploadUrl(Model.Case.Id)"
              data-max-file="@Model.MaxFileBytes" data-max-case="@Model.MaxCaseBytes" data-used="@Model.UsedBytes"
              data-extensions="@accept">
             @Html.AntiForgeryToken()
+            @* Značka pro scan-refresh.js: jen když se některý soubor ještě kontroluje (atribut s null by Razor vykreslil prázdný). *@
+            @if (Model.ScanPending) { <span data-scan-pending="1" hidden></span> }
             <label class="dropzone" for="filesInput" id="dropzone">
                 @Icons.Get("upload")
                 <b>Klikněte pro výběr souborů nebo je sem přetáhněte</b>
@@ -35,13 +37,13 @@
         <h4 class="review-section-title">Přiložené soubory (@Model.Attachments.Count)</h4>
         @if (Model.Attachments.Count == 0)
         {
-            <p class="empty">K případu zatím nejsou přiloženy žádné videozáznamy.</p>
+            <p class="empty">K případu zatím nejsou přiloženy žádné soubory.</p>
         }
         @foreach (var a in Model.Attachments)
         {
             <div class="fileitem-wrap">
             <div class="fileitem">
-                <div class="fileicon">@Icons.Get("video")</div>
+                <div class="fileicon">@Icons.Get(CaseDisplay.FileIcon(a))</div>
                 <div class="meta">
                     <b>@a.OriginalFileName</b>
                     <small>
@@ -50,8 +52,11 @@
                         @if (a.DurationSeconds is not null) { <text> · délka @AppTime.FormatDuration(a.DurationSeconds)@(a.DurationManual ? " (ručně)" : "")</text> }
                         @if (a.FailureReason is not null) { <text> · @a.FailureReason</text> }
                     </small>
+                    @if (a.ScanStatus is ScanStatus.Infected) { <small class="scan-note">Antivir: @CaseDisplay.ScanFinding(a). Soubor je v karanténě – odeberte ho.</small> }
+                    else if (a.ScanStatus is ScanStatus.Error) { <small class="scan-note">Antivirová kontrola se nezdařila – odeberte soubor a nahrajte ho znovu.</small> }
                 </div>
                 @CaseDisplay.AttachmentTag(a)
+                @CaseDisplay.ScanTag(a)
                 <form method="post" asp-page-handler="Remove" asp-route-attachmentId="@a.Id">
                     <button type="submit" class="btn btn-sm btn-secondary">@(a.Status == AttachmentStatus.Uploading ? "Zrušit" : "Odebrat")</button>
                 </form>
@@ -66,6 +71,8 @@
                             <label for="rec-@a.Id">Datum a čas pořízení</label>
                             <input id="rec-@a.Id" name="recordedAt" type="datetime-local" value="@AppTime.ToLocalInput(a.RecordedAt)" />
                         </div>
+                        @if (!a.IsArchive)
+                        {
                         <div class="field">
                             <label for="dur-@a.Id">Délka videa</label>
                             @if (a.DurationSeconds is not null && !a.DurationManual)
@@ -79,6 +86,7 @@
                                 <small>Ze souboru ji nešlo zjistit – můžete ji zadat ručně.</small>
                             }
                         </div>
+                        }
                         <div class="field full">
                             <label for="src-@a.Id">Místo / zdroj záznamu</label>
                             <input id="src-@a.Id" name="source" value="@a.RecordingSource" maxlength="@PcrMmch.Web.Services.UploadService.RecordingSourceMax" placeholder="např. kamera MKDS, adresa, služební vozidlo" />
@@ -94,7 +102,16 @@
             </div>
         }
 
-        <div class="hint mt-18"><strong>Integrita přenášených souborů</strong>Server ověřuje skutečný typ souboru podle obsahu, dokončení nahrávání a počítá kontrolní součet SHA-256, který bude uveden v předávacím protokolu. Antivirová kontrola zatím není k dispozici.</div>
+        <div class="hint mt-18"><strong>Integrita a antivirová kontrola</strong>Server ověřuje skutečný typ souboru podle obsahu, dokončení nahrávání a počítá kontrolní součet SHA-256, který bude uveden v předávacím protokolu.
+            @if (Model.AntivirusEnabled)
+            {
+                <text>Každý soubor po nahrání zkontroluje antivirus (archiv ZIP včetně obsahu). Odeslat lze jen soubory ve stavu <b>Čistý</b>; šifrovaný, poškozený nebo zavirovaný archiv se zablokuje.</text>
+            }
+            else
+            {
+                <text>Antivirová kontrola je u tohoto nasazení vypnutá.</text>
+            }
+        </div>
         <div class="form-footer">
             <a class="btn btn-secondary" asp-page="/Pcr/Cases/Edit" asp-route-id="@Model.Case.Id">@Icons.Get("back") Zpět na údaje</a>
             <a class="btn btn-primary" asp-page="/Pcr/Cases/Review" asp-route-id="@Model.Case.Id">Pokračovat na rekapitulaci @Icons.Get("arrow")</a>
@@ -103,4 +120,5 @@
 </div>
 @section Scripts {
     <script src="~/js/upload.js" asp-append-version="true"></script>
+    <script src="~/js/scan-refresh.js" asp-append-version="true"></script>
 }

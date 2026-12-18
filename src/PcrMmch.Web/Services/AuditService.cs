@@ -45,6 +45,10 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string AttachmentPlayed = "attachment.played";
         public const string ProtocolDownloaded = "protocol.downloaded";
         public const string AttachmentDetailsUpdated = "attachment.details_updated";
+        public const string AttachmentScanClean = "attachment.scan_clean";
+        public const string AttachmentScanError = "attachment.scan_error";
+        public const string AttachmentInfected = "attachment.infected";
+        public const string AttachmentRescanRequested = "attachment.rescan_requested";
         /// <summary>Vytvoření potvrzení o převzetí (do 0.9.x) – jen pro zobrazení starých událostí.</summary>
         public const string ReceiptCreated = "receipt.created";
         public const string ReceiptDownloaded = "receipt.downloaded";

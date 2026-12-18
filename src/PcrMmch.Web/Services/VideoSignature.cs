@@ -9,7 +9,7 @@ public static class VideoSignature
     /// <summary>Kolik úvodních bajtů je potřeba k rozhodnutí.</summary>
     public const int HeaderLength = 12;
 
-    public enum Kind { Unknown, IsoBmff, QuickTime, Avi, Matroska }
+    public enum Kind { Unknown, IsoBmff, QuickTime, Avi, Matroska, Zip }
 
     public static Kind Detect(ReadOnlySpan<byte> h)
     {
@@ -25,6 +25,8 @@ public static class VideoSignature
         if (h[..4].SequenceEqual("RIFF"u8) && h.Slice(8, 4).SequenceEqual("AVI "u8)) return Kind.Avi;
         // Matroska / WebM: EBML hlavička 1A 45 DF A3
         if (h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3) return Kind.Matroska;
+        // ZIP: lokální hlavička prvního souboru „PK\x03\x04“ (prázdný archiv PK\x05\x06 ani dělený PK\x07\x08 se nepřijímá).
+        if (h[0] == 0x50 && h[1] == 0x4B && h[2] == 0x03 && h[3] == 0x04) return Kind.Zip;
         return Kind.Unknown;
     }
 
@@ -35,6 +37,7 @@ public static class VideoSignature
         (".mov", Kind.IsoBmff or Kind.QuickTime) => "video/quicktime",
         (".avi", Kind.Avi) => "video/x-msvideo",
         (".mkv", Kind.Matroska) => "video/x-matroska",
+        (".zip", Kind.Zip) => "application/zip",
         _ => null,
     };
 }

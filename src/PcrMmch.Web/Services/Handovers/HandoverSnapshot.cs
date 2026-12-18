@@ -13,6 +13,7 @@ namespace PcrMmch.Web.Services.Handovers;
 /// a jejich PDF se nepřegenerovává.
 /// Schéma 3 (v0.10): přestupce po částech (příjmení, jméno, datum narození; OffenderInfo = „PŘÍJMENÍ Jméno“ pro čtenáře
 /// starších schémat) a datum skartace = datum odeslání + výchozí lhůta (ShredYear = rok tohoto data).
+/// Schéma 4 (v0.12): výsledek antivirové kontroly příloh (Antivirus) a přílohy typu archiv ZIP (ContentType application/zip).
 /// </summary>
 public record HandoverSnapshot(
     int Schema,
@@ -24,9 +25,10 @@ public record HandoverSnapshot(
     SnapshotCase Case,
     IReadOnlyList<SnapshotAttachment> Attachments,
     string? Purpose = null,
-    string? DetailUrl = null)
+    string? DetailUrl = null,
+    string? Antivirus = null)
 {
-    public const int CurrentSchema = 3;
+    public const int CurrentSchema = 4;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -39,6 +41,10 @@ public record HandoverSnapshot(
 
     [JsonIgnore]
     public long TotalBytes => Attachments.Sum(a => a.SizeBytes);
+
+    /// <summary>„2 videozáznamy a 1 archiv ZIP“ (jen videa = dosavadní text „2 videozáznamy“).</summary>
+    [JsonIgnore]
+    public bool HasArchives => Attachments.Any(a => a.IsArchive);
 }
 
 public record SnapshotParty(string Name, string ShortName);
@@ -50,4 +56,8 @@ public record SnapshotCase(Guid Id, string CaseNumber, string Title, string Offe
     string? OffenderSurname = null, string? OffenderGivenName = null, DateOnly? OffenderBirthDate = null);
 public record SnapshotAttachment(Guid Id, string OriginalFileName, long SizeBytes, string Sha256, string ContentType, DateTimeOffset UploadedAt,
     double? DurationSeconds = null, bool DurationManual = false, DateTimeOffset? RecordedAt = null,
-    string? RecordingSource = null, string? Note = null);
+    string? RecordingSource = null, string? Note = null)
+{
+    [JsonIgnore]
+    public bool IsArchive => ContentType == "application/zip";
+}

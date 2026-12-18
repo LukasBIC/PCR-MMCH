@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
+using PcrMmch.Web.Infrastructure;
 using PcrMmch.Web.Services;
 using PcrMmch.Web.Services.Handovers;
 
@@ -67,7 +68,7 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
     public string? OffenseKindError { get; private set; }
     public IReadOnlyList<(OffenseKindChange Change, string? ByName)> OffenseKindChanges { get; private set; } = [];
 
-    public Attachment? Playing => Prehrat is { } p ? Attachments.FirstOrDefault(a => a.Id == p) : null;
+    public Attachment? Playing => Prehrat is { } p ? Attachments.FirstOrDefault(a => a.Id == p && MmchFileEndpoints.IsPlayable(a)) : null;
 
     public async Task<IActionResult> OnGetAsync(Guid id)
     {

@@ -41,9 +41,26 @@ public static class CaseRules
 
         var active = c.Attachments.Where(a => a.Status != AttachmentStatus.Failed).ToList();
         if (active.Count(a => a.Status == AttachmentStatus.Complete) == 0)
-            problems.Add("Přiložte alespoň jeden videozáznam.");
+            problems.Add("Přiložte alespoň jeden soubor (videozáznam nebo archiv ZIP).");
         if (active.Any(a => a.Status == AttachmentStatus.Uploading))
-            problems.Add("Některý videozáznam se ještě nahrává. Počkejte na dokončení nebo nahrávání zrušte.");
+            problems.Add("Některý soubor se ještě nahrává. Počkejte na dokončení nebo nahrávání zrušte.");
+        // Antivirová kontrola (0.12.0): odeslat jde jen soubory „Čistý“ (nebo „Nekontrolováno“ při vypnutém antiviru).
+        foreach (var a in active.Where(a => a.Status == AttachmentStatus.Complete).OrderBy(a => a.CreatedAt))
+        {
+            switch (a.ScanStatus)
+            {
+                case ScanStatus.Pending:
+                    problems.Add($"Soubor „{a.OriginalFileName}“ se ještě kontroluje antivirem. Počkejte na dokončení (stránka se obnoví sama).");
+                    break;
+                case ScanStatus.Infected:
+                    problems.Add($"Soubor „{a.OriginalFileName}“ zachytila antivirová kontrola ({Infrastructure.CaseDisplay.ScanFinding(a)}). " +
+                                 "Odeberte ho; soubor je v karanténě a správce byl upozorněn.");
+                    break;
+                case ScanStatus.Error:
+                    problems.Add($"Antivirová kontrola souboru „{a.OriginalFileName}“ se nezdařila. Odeberte ho a nahrajte znovu, případně kontaktujte správce.");
+                    break;
+            }
+        }
         return problems;
     }
 }

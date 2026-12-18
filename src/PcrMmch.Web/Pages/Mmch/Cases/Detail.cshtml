@@ -47,7 +47,7 @@
     <div class="card">
         <nav class="tabs" aria-label="Části detailu">
             <a class="@(tab == "udaje" ? "selected" : "")" href="@TabUrl("udaje")">Údaje o případu</a>
-            <a class="@(tab == "videa" ? "selected" : "")" href="@TabUrl("videa")">Videozáznamy (@Model.Attachments.Count)</a>
+            <a class="@(tab == "videa" ? "selected" : "")" href="@TabUrl("videa")">Soubory (@Model.Attachments.Count)</a>
             <a class="@(tab == "historie" ? "selected" : "")" href="@TabUrl("historie")">Historie</a>
         </nav>
         @if (tab == "udaje")
@@ -64,7 +64,7 @@
             <div class="body-pad">
                 @if (!Model.FilesAvailable)
                 {
-                    <div class="hint warn">@Icons.Get("lock")<strong>Videozáznamy nejsou k dispozici</strong>Soubory případu byly skartovány.</div>
+                    <div class="hint warn">@Icons.Get("lock")<strong>Soubory nejsou k dispozici</strong>Soubory případu byly skartovány.</div>
                 }
                 else
                 {
@@ -78,23 +78,30 @@
                     @foreach (var a in Model.Attachments)
                     {
                         <div class="fileitem">
-                            <div class="fileicon">@Icons.Get("video")</div>
+                            <div class="fileicon">@Icons.Get(CaseDisplay.FileIcon(a))</div>
                             <div class="meta">
                                 <b>@a.OriginalFileName</b>
-                                <small>@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
+                                <small>@(a.IsArchive ? "archiv ZIP · " : "")@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
                                 @if (AppTime.AttachmentDetails(a) is { Length: > 0 } d) { <small>@d</small> }
                                 @if (!string.IsNullOrWhiteSpace(a.Note)) { <small>Poznámka: @a.Note</small> }
+                                @if (a.ScanStatus is ScanStatus.Infected) { <small class="scan-note">Antivir: @CaseDisplay.ScanFinding(a). Soubor je v karanténě a není přístupný.</small> }
+                                else if (a.ScanStatus is ScanStatus.Error) { <small class="scan-note">Antivirová kontrola se nezdařila – soubor není přístupný. Kontaktujte správce.</small> }
+                                else if (a.ScanStatus is ScanStatus.Pending) { <small data-scan-pending="1">Soubor se kontroluje antivirem, zpřístupní se po dokončení kontroly.</small> }
                             </div>
+                            @CaseDisplay.ScanTag(a)
                             <div class="file-actions">
                                 @if (MmchFileEndpoints.IsPlayable(a))
                                 {
                                     <a class="btn btn-secondary btn-sm" href="/Mmch/Cases/@c.Id?tab=videa&amp;prehrat=@a.Id">@Icons.Get("play") Přehrát</a>
                                 }
-                                <a class="btn btn-secondary btn-sm" href="@MmchFileEndpoints.VideoUrl(c.Id, a.Id, download: true)">@Icons.Get("download") Stáhnout</a>
+                                @if (a.Released)
+                                {
+                                    <a class="btn btn-secondary btn-sm" href="@MmchFileEndpoints.VideoUrl(c.Id, a.Id, download: true)">@Icons.Get("download") Stáhnout</a>
+                                }
                             </div>
                         </div>
                     }
-                    <div class="alertline">@Icons.Get("info") Přehrát v prohlížeči lze MP4 a MOV; AVI a MKV stáhněte. Integritu originálu ověříte porovnáním SHA-256 s předávacím protokolem.</div>
+                    <div class="alertline">@Icons.Get("info") Přehrát v prohlížeči lze MP4 a MOV; AVI, MKV a archivy ZIP stáhněte (ZIP se v aplikaci nerozbaluje). Integritu originálu ověříte porovnáním SHA-256 s předávacím protokolem.</div>
                 }
             </div>
         }
@@ -247,7 +254,7 @@
                         <h4>Dokumenty a soubory</h4>
                         <div class="action-stack">
                             <a class="btn btn-secondary" href="/Mmch/Cases/@c.Id?handler=Protocol">@Icons.Get("file") Předávací protokol (PDF)</a>
-                            <a class="btn btn-secondary" href="@TabUrl("videa")">@Icons.Get("video") Videozáznamy (@Model.Attachments.Count)</a>
+                            <a class="btn btn-secondary" href="@TabUrl("videa")">@Icons.Get("video") Soubory (@Model.Attachments.Count)</a>
                         </div>
                     </div>
                 }
@@ -256,3 +263,6 @@
         <div class="hint aside-note"><strong>Audit a dohledatelnost</strong>Zobrazení případu, přehrání a stažení videí, stažení protokolu, převzetí i změny interní evidence a data skartace se zaznamenávají do auditu.</div>
     </div>
 </div>
+@section Scripts {
+    <script src="~/js/scan-refresh.js" asp-append-version="true"></script>
+}

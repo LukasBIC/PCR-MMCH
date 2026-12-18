@@ -75,10 +75,13 @@ docs/PECET.md.
 
 - Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB
   na případ), `Storage:MinFreeSpaceMb` (5120 – rezerva volného místa, pod ní se upload odmítne s chybou 507).
-- Povolené formáty: `Storage:AllowedExtensions` (výchozí `.mp4 .mov .avi .mkv`). Seznam z konfigurace výchozí
-  **nahrazuje** (od 0.8.0; dříve se k němu připojoval), např. jen MP4 a MOV v `docker-compose.override.yml`:
-  `Storage__AllowedExtensions__0: ".mp4"`, `Storage__AllowedExtensions__1: ".mov"`. Jiné přípony než tyto čtyři
-  aplikace neumí ověřit podle obsahu – start s nimi skončí chybou validace konfigurace.
+- Povolené formáty: `Storage:AllowedExtensions` (výchozí `.mp4 .mov .avi .mkv .zip`; ZIP od 0.12.0, ověřuje se
+  hlavička `PK\x03\x04`, MMCH ho jen stahuje).
+- Antivir (od 0.12.0): každý soubor po uploadu kontroluje clamd (služba `clamav`, docs/ANTIVIR.md); se zapnutým
+  antivirem je největší soubor 4000 MB (limit clamd INSTREAM).
+- Seznam přípon z konfigurace výchozí **nahrazuje** (od 0.8.0; dříve se k němu připojoval), např. jen MP4 a MOV
+  v `docker-compose.override.yml`: `Storage__AllowedExtensions__0: ".mp4"`, `Storage__AllowedExtensions__1: ".mov"`.
+  Jiné přípony než těchto pět aplikace neumí ověřit podle obsahu – start s nimi skončí chybou validace konfigurace.
 - Upload: `POST /Pcr/Cases/{id}/Attachments?name=…`, tělo = obsah souboru (`application/octet-stream`), token
   antiforgery v hlavičce. Aplikace zvedá limit těla jen pro tento endpoint; ostatní požadavky mají 30 MB.
 - Apache: pro upload `LimitRequestBody 0` (Apache neumí limit nad 2 GB, limity vynucuje aplikace), jinde
@@ -115,6 +118,8 @@ docs/PECET.md.
 
 ## Přehrávání a stažení videí (MMCH)
 
+- Přehrát a stáhnout jde jen soubor po antivirové kontrole ve stavu „Čistý“ (jinak HTTP 409 a audit „Přístup odepřen“).
+  Archiv ZIP se nikdy nepřehrává: vždy `Content-Type: application/zip` a `Content-Disposition: attachment`.
 - Videa se vydávají jen přes `/Mmch/Cases/{případ}/Videos/{příloha}` (role Mmch, odeslaný a neskartovaný
   případ); endpoint podporuje HTTP Range, takže přehrávač může přeskakovat. Reverzní proxy musí hlavičky
   `Range`/`Content-Range` propouštět beze změny (Apache mod_proxy to dělá ve výchozím stavu) a nesmí odpovědi

@@ -227,7 +227,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
 
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
-        Assert.Equal(3, snap.Schema);
+        Assert.Equal(HandoverSnapshot.CurrentSchema, snap.Schema);
         Assert.Equal(OffenseKind.General, snap.Case.OffenseKind);
         Assert.Contains("\"offenseKind\": \"General\"", h.SnapshotJson);   // jako text (jsonb formátuje s mezerou)
         using (var doc = UglyToad.PdfPig.PdfDocument.Open(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey))))

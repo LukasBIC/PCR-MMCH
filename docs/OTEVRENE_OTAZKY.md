@@ -11,7 +11,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 | 5 | HTTPS certifikát (interní PKI / jiná CA) a jeho obnova | **Částečně (15. 12. 2026):** certifikát z interní CA `SMCH-INT-CA`, platnost do 14. 12. 2028; otevřené: postup obnovy, distribuce `ca-root.cer` klientům PČR; HSTS zapnuté od 0.11.3 (1 den, zvýšit po ověření u klientů) |
 | 6 | Očekávaný počet a velikost videí, max. velikost souboru | `Storage:MaxFileSizeMb=4096`, `MaxCaseSizeMb=16384` – předběžně |
 | 7 | Cíl záloh mimo server a požadovaná doba obnovy | neurčeno |
-| 8 | Antivirová kontrola nahraných souborů | **není k dispozici** – SHA-256 ani kontrola typu ji nenahrazují |
+| 8 | ~~Antivirová kontrola nahraných souborů~~ **Zavedeno v 0.12.0:** ClamAV (clamd v compose), kontrola každého souboru včetně obsahu ZIP, odeslat/stáhnout jen „Čistý“, karanténa a avízo bezpečnosti (docs/ANTIVIR.md). Otevřené: kdo posuzuje nálezy a jak se informuje PČR | `CLAMAV_ENABLED=true`, `CLAMAV_*` |
 | 9 | Síťový přístup klientů PČR a MMCH (firewall, MAN) | neověřeno |
 
 ## Zjištění z kontroly 16. 12. 2026 (VYSLEDKY_TESTU.md, BEZPECNOST.md)

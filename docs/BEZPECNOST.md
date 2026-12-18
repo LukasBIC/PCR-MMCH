@@ -18,7 +18,7 @@ bezpečnosti a pověřenec pro ochranu osobních údajů MMCH – dokument je te
 | Minimalizace | avíza bez osobních údajů, logy bez hesel a údajů o přestupcích | zavedeno |
 | Retence | datum skartace, automatická skartace (dry-run do schválení), anonymizace účtů | zavedeno, zapnutí výmazu čeká na schválení |
 | Zranitelnosti | připnuté image, kontrola NuGet a skenování image | provedeno 16. 12. 2026 (viz kap. 10) |
-| Antivir | – | **není k dispozici** (otevřený bod) |
+| Antivir | ClamAV (clamd) na každý nahraný soubor včetně obsahu ZIP, kontrola archivu v aplikaci (šifrování, bomba), karanténa, avízo; nezkontrolovaný soubor nejde odeslat ani stáhnout | zavedeno v 0.12.0 (docs/ANTIVIR.md) |
 
 ## 2. Právní rámec (orientačně)
 
@@ -156,4 +156,5 @@ otevřené (otázka 7).
 Zbývající doporučení:
 
 - Nainstalovat kořenovou CA `SMCH-INT-CA` do úložiště serveru (monitoring certifikátu, kontroly `curl` bez `-k`).
-- Šifrování svazku `/srv` a záloh mimo server, rozhodnutí o retenci auditu a fronty avíz, antivirová kontrola.
+- Šifrování svazku `/srv` a záloh mimo server, rozhodnutí o retenci auditu a fronty avíz, postup při nálezu antiviru
+  (kdo posuzuje karanténu, informování PČR).

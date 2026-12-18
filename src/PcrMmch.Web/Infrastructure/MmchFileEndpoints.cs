@@ -6,8 +6,9 @@ using PcrMmch.Web.Services;
 namespace PcrMmch.Web.Infrastructure;
 
 /// <summary>
-/// Kontrolovaný přístup MMCH k videozáznamům (přehrání i stažení originálu). Soubory nejsou dostupné
-/// přes statické adresy; každé stažení a každé zahájení přehrávání se audituje.
+/// Kontrolovaný přístup MMCH k přílohám (přehrání videa i stažení originálu, archiv ZIP jen ke stažení). Soubory nejsou
+/// dostupné přes statické adresy; každé stažení a každé zahájení přehrávání se audituje. Od 0.12.0 jen soubory, které
+/// prošly antivirovou kontrolou (<see cref="Attachment.Released"/>).
 /// </summary>
 public static class MmchFileEndpoints
 {
@@ -15,7 +16,7 @@ public static class MmchFileEndpoints
         $"/Mmch/Cases/{caseId}/Videos/{attachmentId}" + (download ? "?download=1" : "");
 
     /// <summary>Typy, které běžné prohlížeče umí přehrát; ostatní (AVI, MKV) jen ke stažení.</summary>
-    public static bool IsPlayable(Attachment a) => a.ContentType is "video/mp4" or "video/quicktime";
+    public static bool IsPlayable(Attachment a) => a.ContentType is "video/mp4" or "video/quicktime" && a.Released;
 
     public static IEndpointRouteBuilder MapMmchFileEndpoints(this IEndpointRouteBuilder app)
     {
@@ -34,6 +35,14 @@ public static class MmchFileEndpoints
                 return Results.NotFound();
             }
 
+            if (!a.Released)
+            {
+                await audit.WriteAsync(AuditService.Actions.AccessDenied, caseId: id, target: $"attachment:{a.Id}",
+                    detail: $"antivir={a.ScanStatus}", success: false);
+                return Results.Problem(a.ScanStatus == ScanStatus.Pending
+                    ? "Soubor se ještě kontroluje antivirem." : "Soubor neprošel antivirovou kontrolou a není přístupný.", statusCode: 409);
+            }
+
             var path = uploads.FinalPath(a);
             if (!File.Exists(path))
             {
@@ -41,7 +50,8 @@ public static class MmchFileEndpoints
                 return Results.Problem("Soubor není v úložišti k dispozici.", statusCode: 500);
             }
 
-            var download = ctx.Request.Query["download"] == "1";
+            // Archiv ZIP se nikdy nezobrazuje v prohlížeči (ani se nerozbaluje) – vždy jen stažení jako příloha.
+            var download = ctx.Request.Query["download"] == "1" || a.IsArchive;
             // Přehrávač stahuje video po částech (Range); audituje se jen začátek přehrávání, ne každý požadavek.
             var range = ctx.Request.Headers.Range.ToString();
             if (download || range.Length == 0 || range.StartsWith("bytes=0-", StringComparison.Ordinal))
@@ -50,7 +60,7 @@ public static class MmchFileEndpoints
 
             var type = string.IsNullOrEmpty(a.ContentType) ? "application/octet-stream" : a.ContentType;
             return download
-                ? Results.File(path, "application/octet-stream", a.OriginalFileName, enableRangeProcessing: true)
+                ? Results.File(path, a.IsArchive ? "application/zip" : "application/octet-stream", a.OriginalFileName, enableRangeProcessing: true)
                 : Results.File(path, type, enableRangeProcessing: true);
         })
         .RequireAuthorization(Roles.Mmch);
