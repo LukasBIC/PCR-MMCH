@@ -9,7 +9,7 @@ bezpečnosti a pověřenec pro ochranu osobních údajů MMCH – dokument je te
 
 | Oblast | Opatření | Stav |
 |---|---|---|
-| Řízení přístupu | role Pcr / Mmch / Admin, skupiny MMCH, kontrola na serveru u každé stránky a souboru | zavedeno, pokryto testy (přístupová matice) a E2E |
+| Řízení přístupu | role Pcr / Mmch / Admin, skupiny MMCH, útvary PČR (od 0.12.1, `ACCESS_PCR_VISIBILITY=Unit`), kontrola na serveru u každé stránky a souboru | zavedeno, pokryto testy (přístupová matice, viditelnost útvaru) a E2E |
 | Autentizace | jméno + heslo, pravidla hesel, lockout, limit pokusů z IP, povinná změna dočasného hesla | zavedeno |
 | Audit | všechny bezpečnostně významné úkony, tabulka chráněná triggerem, export CSV | zavedeno |
 | Integrita | SHA-256 videí a protokolů, neměnný snímek předání, trigger proti změně předání, pečeť PAdES | zavedeno (pečeť podle konfigurace) |

@@ -20,6 +20,7 @@ x-app: &app
     Smtp__From: pcr-mmch-e2e@example.invalid
     Storage__MinFreeSpaceMb: "16"
     Antivirus__Enabled: "true"
+    Access__PcrVisibility: Unit
     Antivirus__Host: clamav
   networks: [e2e]
   read_only: true

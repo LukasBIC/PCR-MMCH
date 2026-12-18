@@ -250,14 +250,23 @@ async function run(browser, info) {
   admUsers('Seznam uživatelů', `V menu <b>Uživatelé a role</b> zvolte <b>Přidat uživatele</b>.`,
     await shot(admin, { mark: [admin.getByRole('link', { name: 'Přidat uživatele' })] }));
 
+  // Útvar PČR z číselníku (0.12.1) – založit, pokud ještě není.
+  async function ensureUnit(name) {
+    await admin.goto(`${APP}/Admin/Units`);
+    if (await admin.locator('input[name="Name"]').evaluateAll((els, n) => els.some(e => e.value === n), name)) return;
+    await admin.locator('#new-name').fill(name);
+    await admin.getByRole('button', { name: 'Přidat útvar' }).click();
+    await admin.waitForLoadState('networkidle');
+  }
   async function createUser(u) {
+    if (u.unit) await ensureUnit(u.unit);
     await admin.goto(`${APP}/Admin/Users/New`);
     await admin.getByLabel('Přihlašovací jméno').fill(u.userName);
     await admin.getByLabel('Celé jméno').fill(u.fullName);
     await admin.getByLabel('E-mail (volitelný)').fill(u.email);
     await admin.getByLabel('Role').selectOption(u.role);
     if (u.unit) {
-      await admin.getByLabel('Útvar (volitelný)').fill(u.unit);
+      await admin.getByLabel('Útvar', { exact: true }).selectOption({ label: u.unit });
       await admin.getByLabel('Služební číslo (volitelné)').fill(u.serviceNumber);
       await admin.getByLabel('Telefon (volitelný)').fill(u.phone);
     }
@@ -271,13 +280,19 @@ async function run(browser, info) {
     return { temp, formShot, doneShot };
   }
 
+  await ensureUnit('Obvodní oddělení Ukázkov (syntetické)');
+  admUsers(`Útvary ${S}`, `V menu <b>Útvary ${S}</b> vede administrátor číselník útvarů: <b>(1)</b> nový útvar přidá, existující přejmenuje nebo deaktivuje
+    (útvar se nemaže). Útvar se přiřazuje uživatelům ${S} a uvádí se v předávacím protokolu. Při zapnuté viditelnosti podle útvaru vidí uživatelé ${S}
+    rozpracované i odeslané případy celého svého útvaru (videozáznamy po odeslání nikdy); jiné útvary je nevidí. Upozornění ukáže uživatele ${S} bez útvaru.`,
+    await shot(admin, { mark: [admin.locator('#novy-utvar')], area: admin.locator('main') }));
+
   const pcrUser = { userName: 'pcr.ukazka', fullName: 'Petr Ukázkový', email: 'pcr.ukazka@example.invalid', role: 'Pcr',
     unit: 'Obvodní oddělení Ukázkov (syntetické)', serviceNumber: '000001', phone: '+420 000 000 001',
     shot: p => ({ mark: [p.getByLabel('Role'), p.locator('.form-subhead').first(), p.getByRole('button', { name: 'Založit uživatele' })], area: p.locator('main') }),
     shotDone: true };
   const pcrCreated = await createUser(pcrUser);
   admUsers(`Nový uživatel ${S} s profilem předávajícího`, `Vyplňte přihlašovací a celé jméno, e-mail a <b>(1)</b> roli. U uživatelů ${S} vyplňte
-    <b>(2) profil předávajícího</b> (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu. Uložte tlačítkem <b>(3) Založit uživatele</b>.`, pcrCreated.formShot);
+    <b>(2) profil předávajícího</b> (útvar z číselníku, služební číslo, telefon) – uvádí se v předávacím protokolu; útvar určuje i to, čí případy uživatel vidí. Uložte tlačítkem <b>(3) Založit uživatele</b>.`, pcrCreated.formShot);
   admUsers('Předejte dočasné heslo', `Po založení se <b>jednou</b> zobrazí dočasné heslo (na snímku zakryté). Předejte ho uživateli bezpečnou cestou;
     při prvním přihlášení si ho musí změnit. Založení účtu je bezpečnostně významná změna – odejde o něm avízo bezpečnostním příjemcům.`, pcrCreated.doneShot);
 
