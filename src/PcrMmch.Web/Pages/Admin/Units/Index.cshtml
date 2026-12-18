@@ -1,0 +1,70 @@
+@page
+@model PcrMmch.Web.Pages.Admin.Units.IndexModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = $"Útvary {b.SenderShort}";
+}
+<div class="page-title">
+    <div>
+        <p class="subtitle">Číselník útvarů @b.SenderShort. Útvar se přiřazuje uživatelům v Uživatelé a role a uvádí se v předávacím protokolu.</p>
+    </div>
+</div>
+@if (Model.UnitMode)
+{
+    <div class="hint" id="rezim-utvar"><strong>Viditelnost podle útvaru je zapnutá</strong>Uživatelé @b.SenderShort vidí a mohou upravovat rozpracované i odeslané případy svého útvaru (videozáznamy po odeslání nikdy). Jiné útvary případy nevidí. Případ patří útvaru autora v okamžiku založení. Uživatel bez útvaru vidí jen své případy.</div>
+}
+else
+{
+    <div class="hint" id="rezim-jiny"><strong>Viditelnost: @Model.Visibility</strong>Útvar se zatím uvádí jen v protokolu. Viditelnost podle útvaru se zapíná v konfiguraci: <code>ACCESS_PCR_VISIBILITY=Unit</code>.</div>
+}
+@if (Model.PcrWithoutUnit > 0)
+{
+    <div class="retention-warning seal-warning mt-18" id="bez-utvaru"><strong>Aktivní uživatelé @b.SenderShort bez útvaru: @Model.PcrWithoutUnit</strong>@(Model.UnitMode ? "Vidí jen případy, které sami založili. " : "")Útvar jim přiřaďte v Uživatelé a role.</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alertline error mt-18" role="alert">@Model.Error</div>
+}
+<div class="card mt-18">
+    <div class="section-head"><h3>Útvary</h3></div>
+    <div class="body-pad">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Název</th><th>Stav</th><th>Uživatelé</th><th>Případy</th><th>Akce</th></tr></thead>
+                <tbody>
+                @if (Model.Units.Count == 0)
+                {
+                    <tr><td colspan="5"><div class="empty">Zatím žádný útvar.</div></td></tr>
+                }
+                @foreach (var u in Model.Units)
+                {
+                    <tr>
+                        <td>
+                            <form method="post" asp-page-handler="Rename" asp-route-id="@u.Id" class="toolbar">
+                                <label class="sr-only" for="name-@u.Id">Název útvaru</label>
+                                <input id="name-@u.Id" name="Name" value="@u.Name" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.UnitMax" required />
+                                <button type="submit" class="btn btn-secondary btn-sm">Přejmenovat</button>
+                            </form>
+                        </td>
+                        <td><span class="tag @(u.IsActive ? "green" : "gray")">@(u.IsActive ? "Aktivní" : "Neaktivní")</span></td>
+                        <td>@u.Users</td>
+                        <td>@u.Cases</td>
+                        <td>
+                            <form method="post" asp-page-handler="Active" asp-route-id="@u.Id" asp-route-active="@(!u.IsActive)">
+                                <button type="submit" class="btn btn-secondary btn-sm">@(u.IsActive ? "Deaktivovat" : "Aktivovat")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <form method="post" asp-page-handler="Create" class="toolbar mt-18" id="novy-utvar">
+            <label class="sr-only" for="new-name">Název nového útvaru</label>
+            <input id="new-name" name="Name" placeholder="Např. OOP Chomutov venkov" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.UnitMax" required />
+            <button type="submit" class="btn btn-primary">@Icons.Get("plus") Přidat útvar</button>
+        </form>
+        <p class="form-note">Útvar nelze smazat (případy na něj odkazují) – jen deaktivovat: neaktivní útvar nejde přiřadit dalším uživatelům, viditelnost existujících případů se nemění. Přejmenování se promítne do nových protokolů, odeslané protokoly zůstávají beze změny. Změny se zapisují do auditu.</p>
+    </div>
+</div>

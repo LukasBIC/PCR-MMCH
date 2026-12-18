@@ -72,7 +72,9 @@
     <div class="body-pad">
         <p>Nový případ založíte v menu <b>Nové předání</b>. Průvodce má tři kroky; rozpracovaný případ se ukládá průběžně a můžete se k němu vrátit
             z <b>Přehledu případů</b>.
-            @(Model.Access.PcrVisibilityIsOrganization ? $"Vidíte rozpracované případy všech uživatelů {b.SenderShort}." : "Vidíte jen případy, které jste sami založili.")</p>
+            @(Model.Access.PcrVisibilityIsOrganization ? $"Vidíte rozpracované případy všech uživatelů {b.SenderShort}."
+              : Model.Access.PcrVisibilityIsUnit ? "Vidíte případy celého svého útvaru – i rozpracované případy kolegů, které můžete doplnit a odeslat (smazat je může jen autor). Kdo případ založil, ukazuje sloupec Založil. Případy jiných útvarů nevidíte; bez přiřazeného útvaru vidíte jen své případy."
+              : "Vidíte jen případy, které jste sami založili.")</p>
         <h4>Přehled případů</h4>
         <p>Po přihlášení vidíte čtyři dlaždice – <b>Rozpracované</b>, <b>Celkem odesláno</b>, <b>Převzato @b.RecipientShort</b> a <b>Dosud nepřevzato</b>;
             kliknutím na dlaždici otevřete seznam s filtrem. Pod dlaždicemi jsou poslední případy včetně data skartace (u odeslaných).</p>
@@ -196,7 +198,9 @@
         <h4>Uživatelé a role</h4>
         <ol class="help-steps">
             <li><b>Uživatelé a role → Nový uživatel</b>: přihlašovací jméno, celé jméno, e-mail a role (@b.SenderShort, @b.RecipientShort, administrátor).</li>
-            <li>U uživatelů @b.SenderShort vyplňte <b>profil předávajícího</b> (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu.</li>
+            <li>U uživatelů @b.SenderShort vyplňte <b>profil předávajícího</b> (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu. Útvar vyberete
+                z číselníku, který vedete v menu <b>Útvary @b.SenderShort</b> (přidat, přejmenovat, deaktivovat).@if (Model.Access.PcrVisibilityIsUnit) {<text> Útvar určuje,
+                čí případy uživatel vidí: všechny případy svého útvaru. Změna útvaru platí okamžitě, zapíše se do auditu a odejde o ní bezpečnostní avízo.</text>}</li>
             <li>U uživatelů @b.RecipientShort zaškrtněte <b>skupiny</b> Dopravní přestupky / Obecné a ostatní přestupky (i obě). Bez skupiny uživatel nevidí žádný případ.
                 Změna skupin uživatele do minuty odhlásí.</li>
             <li>Po uložení se jednou zobrazí <b>dočasné heslo</b>. Předejte ho uživateli bezpečnou cestou; při prvním přihlášení si ho musí změnit.</li>

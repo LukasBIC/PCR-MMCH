@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
 using PcrMmch.Web.Services;
@@ -26,6 +27,8 @@ public class NewModel(AppDbContext db, CaseAccessService access, AuditService au
             Id = Guid.NewGuid(),
             Status = CaseStatus.Draft,
             CreatedById = CurrentUserId,
+            // Případ patří útvaru autora v okamžiku založení (viditelnost v režimu Unit).
+            PcrUnitId = await Db.Users.Where(u => u.Id == CurrentUserId).Select(u => u.UnitId).FirstOrDefaultAsync(),
             CreatedAt = now,
             UpdatedAt = now,
         };

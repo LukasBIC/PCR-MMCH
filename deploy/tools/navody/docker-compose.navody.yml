@@ -17,6 +17,7 @@ x-app: &app
     # Úložiště je malý tmpfs – rezerva volného místa jen pro ukázková videa.
     Storage__MinFreeSpaceMb: "16"
     Antivirus__Enabled: "true"
+    Access__PcrVisibility: Unit
     Antivirus__Host: clamav
     Branding__LogoPath: ${NAVODY_LOGO_IN_CONTAINER:-}
   env_file:

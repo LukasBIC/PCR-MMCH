@@ -53,7 +53,7 @@ se nastaví v `docker-compose.override.yml` (DEPLOYMENT.md → Vzhled a texty pr
 
 | Proměnná | Výchozí | Klíč aplikace | Popis |
 |---|---|---|---|
-| `ACCESS_PCR_VISIBILITY` | `Own` | `Access:PcrVisibility` | `Own` = uživatel PČR vidí jen své případy; `Organization` = všechny případy PČR (otázka 1) |
+| `ACCESS_PCR_VISIBILITY` | `Own` | `Access:PcrVisibility` | `Own` = uživatel PČR vidí jen své případy; `Unit` (od 0.12.1) = i případy svého útvaru z číselníku Útvary PČR – rozpracované může upravit a odeslat, smazat jen autor; bez útvaru jen vlastní; `Organization` = všechny případy PČR (otázka 1). Jiná hodnota = aplikace nenastartuje |
 | `ACCESS_PCR_CAN_VIEW_AFTER_SUBMIT` | `true` | `Access:PcrCanViewAfterSubmit` | PČR smí po odeslání číst údaje a protokol (videa nikdy) (otázka 2) |
 
 ## 5. E-mail (SMTP) a avíza

@@ -58,6 +58,13 @@ se dohledává v **auditním logu** (administrace → Auditní log), ne v lozíc
 - Zakládání, role, deaktivace, reset hesla a odblokování: administrace → Uživatelé a role. Nové a resetované
   heslo je dočasné, zobrazí se jednou a při prvním přihlášení se musí změnit.
 - Lockout: po 5 neúspěšných pokusech na 15 minut (odblokovat lze ručně).
+- **Útvary PČR (od 0.12.1):** administrace → Útvary PČR (číselník: přidat, přejmenovat, deaktivovat; útvar se nemaže).
+  Útvar se přiřazuje v kartě uživatele PČR. Při `ACCESS_PCR_VISIBILITY=Unit` vidí uživatelé PČR všechny případy
+  svého útvaru (koncepty kolegů mohou doplnit a odeslat, smazat jen autor), jiné útvary nic; uživatel bez útvaru
+  vidí jen své případy (stránka Útvary PČR na ně upozorní). Případ patří útvaru autora v okamžiku založení –
+  po přeřazení uživatele zůstávají jeho starší případy původnímu útvaru (autor je vidí dál). Změna útvaru uživatele
+  platí okamžitě, je v auditu („Změna útvaru uživatele PČR“) a odchází o ní bezpečnostní avízo. Otevření konceptu
+  kolegy se zapisuje jako „Zobrazení případu“ s poznámkou „koncept jiného uživatele útvaru“.
 - První administrátor: `dc run --rm app create-admin --username <jmeno>`. Aplikace nedovolí deaktivovat
   posledního aktivního administrátora ani odebrat roli sám sobě.
 - Odchod pracovníka: účet **deaktivovat**, nebo **smazat** (od 0.11.0, karta uživatele → Smazat uživatele,

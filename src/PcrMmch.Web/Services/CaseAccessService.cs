@@ -19,8 +19,9 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("Uživatel není přihlášen."));
 
     /// <summary>
-    /// Případy viditelné pro uživatele PČR: rozpracované podle Access:PcrVisibility (Own / Organization),
-    /// odeslané jen při Access:PcrCanViewAfterSubmit (a ve stejném rozsahu viditelnosti).
+    /// Případy viditelné pro uživatele PČR podle Access:PcrVisibility: Own = jen vlastní; Unit = vlastní a případy
+    /// založené v útvaru uživatele (útvar se čte z DB při každém dotazu – přeřazení platí okamžitě); Organization = všechny.
+    /// Odeslané jen při Access:PcrCanViewAfterSubmit (ve stejném rozsahu). Soubory PČR nikdy nestahuje.
     /// </summary>
     public IQueryable<Case> VisibleToPcr(ClaimsPrincipal user)
     {
@@ -29,7 +30,12 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
 
         var uid = UserId(user);
         var q = db.Cases.AsQueryable();
-        if (!O.PcrVisibilityIsOrganization)
+        if (O.PcrVisibilityIsUnit)
+        {
+            var unit = db.Users.Where(u => u.Id == uid && u.IsActive && u.UnitId != null).Select(u => u.UnitId);
+            q = q.Where(c => c.CreatedById == uid || (c.PcrUnitId != null && unit.Contains(c.PcrUnitId)));
+        }
+        else if (!O.PcrVisibilityIsOrganization)
             q = q.Where(c => c.CreatedById == uid);
         if (!O.PcrCanViewAfterSubmit)
             q = q.Where(c => c.Status == CaseStatus.Draft);

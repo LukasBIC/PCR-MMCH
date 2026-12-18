@@ -24,8 +24,14 @@ public class AppUser : IdentityUser<Guid>
 
     // Profil předávajícího (uživatel PČR; vyplňuje administrátor). Telefon a e-mail jsou ve sloupcích Identity
     // (PhoneNumber, Email). Údaje se při odeslání zkopírují do neměnného snímku předání a do protokolu.
-    /// <summary>Útvar (např. obvodní oddělení).</summary>
+    /// <summary>
+    /// Název útvaru do protokolu (např. obvodní oddělení). Od 0.12.1 se plní z číselníku <see cref="PcrUnit"/>
+    /// (<see cref="UnitId"/>); u účtů bez útvaru z číselníku může zůstat starší text.
+    /// </summary>
     public string? Unit { get; set; }
+    /// <summary>Útvar PČR z číselníku – určuje viditelnost případů v režimu Access:PcrVisibility=Unit.</summary>
+    public Guid? UnitId { get; set; }
+    public PcrUnit? PcrUnit { get; set; }
     /// <summary>Služební číslo.</summary>
     public string? ServiceNumber { get; set; }
 
@@ -35,6 +41,16 @@ public class AppUser : IdentityUser<Guid>
     /// původní login drží ve vlastních záznamech a zobrazí „Smazaný uživatel (původně …)“.
     /// </summary>
     public DateTimeOffset? DeletedAt { get; set; }
+}
+
+/// <summary>Útvar PČR (číselník spravuje administrátor). Uživatelé PČR téhož útvaru vidí případy útvaru (režim Unit).</summary>
+public class PcrUnit
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>Neaktivní útvar nelze přiřadit dalším uživatelům; viditelnost existujících případů se nemění.</summary>
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>Historie hashů hesel (ZoKB: nové heslo nesmí být shodné s posledními 5). Jen hash, nikdy heslo.</summary>
@@ -95,6 +111,12 @@ public class Case
     public CaseStatus Status { get; set; }
     public Guid CreatedById { get; set; }
     public AppUser? CreatedBy { get; set; }
+    /// <summary>
+    /// Útvar PČR autora v okamžiku založení (0.12.1). Případ zůstává útvaru i po přeřazení autora; null = autor
+    /// neměl útvar (vidí ho jen autor).
+    /// </summary>
+    public Guid? PcrUnitId { get; set; }
+    public PcrUnit? PcrUnit { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

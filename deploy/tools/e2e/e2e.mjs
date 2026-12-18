@@ -184,14 +184,23 @@ async function run() {
     await c.shot(admin);
     return 'přesměrováno na změnu hesla, nové heslo uloženo';
   });
+  // Útvar PČR z číselníku (0.12.1) – založit, pokud ještě není.
+  async function ensureUnit(name) {
+    await admin.goto(`${APP}/Admin/Units`);
+    if (await admin.locator('input[name="Name"]').evaluateAll((els, n) => els.some(e => e.value === n), name)) return;
+    await admin.locator('#new-name').fill(name);
+    await admin.getByRole('button', { name: 'Přidat útvar' }).click();
+    await admin.waitForLoadState('networkidle');
+  }
   async function createUser(u) {
+    if (u.role === 'Pcr') await ensureUnit('Obvodní oddělení Zkušební (syntetické)');
     await admin.goto(`${APP}/Admin/Users/New`);
     await admin.getByLabel('Přihlašovací jméno').fill(u.userName);
     await admin.getByLabel('Celé jméno').fill(u.fullName);
     await admin.getByLabel('E-mail (volitelný)').fill(u.email);
     await admin.getByLabel('Role').selectOption(u.role);
     if (u.role === 'Pcr') {
-      await admin.getByLabel('Útvar (volitelný)').fill('Obvodní oddělení Zkušební (syntetické)');
+      await admin.getByLabel('Útvar', { exact: true }).selectOption({ label: 'Obvodní oddělení Zkušební (syntetické)' });
       await admin.getByLabel('Služební číslo (volitelné)').fill('000999');
       await admin.getByLabel('Telefon (volitelný)').fill('+420 000 000 999');
     }

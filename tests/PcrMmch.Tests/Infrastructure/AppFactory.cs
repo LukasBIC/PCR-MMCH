@@ -143,9 +143,11 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
         var now = DateTimeOffset.UtcNow;
+        var unitId = await db.Users.Where(u => u.Id == owner.Id).Select(u => u.UnitId).FirstOrDefaultAsync();
         var c = new Case
         {
             Id = Guid.NewGuid(),
+            PcrUnitId = unitId,
             CaseNumber = "KRPU-" + Random.Shared.Next(100000, 999999) + "/TČ-2026",
             Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
             // Jen číslice – „PŘÍJMENÍ Jméno“ v zobrazení je pak jednoznačně dohledatelné.
@@ -221,6 +223,26 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         using var scope = Services.CreateScope();
         return f(scope.ServiceProvider);
+    }
+
+    /// <summary>Útvar PČR v číselníku (syntetický název).</summary>
+    public async Task<PcrUnit> CreateUnitAsync(string name)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
+        var unit = new PcrUnit { Id = Guid.NewGuid(), Name = name, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        db.PcrUnits.Add(unit);
+        await db.SaveChangesAsync();
+        return unit;
+    }
+
+    /// <summary>Uživateli nastaví útvar (jako správce v administraci, bez auditu).</summary>
+    public async Task SetUnitAsync(AppUser user, PcrUnit? unit)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>();
+        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.UnitId, unit == null ? null : unit.Id).SetProperty(u => u.Unit, unit == null ? null : unit.Name));
     }
 
     /// <summary>Scope zůstane platný, dokud se asynchronní operace nedokončí.</summary>
@@ -326,6 +348,15 @@ public class OtherCityAppFactory : AppFactory
 }
 
 /// <summary>Skartace zapnutá (SHRED_ENABLED=true) v režimu jednoho účtu; úloha se v testech volá přímo.</summary>
+/// <summary>Viditelnost PČR podle útvaru (Access:PcrVisibility=Unit, 0.12.1).</summary>
+public class UnitVisibilityAppFactory : AppFactory
+{
+    protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>
+    {
+        ["Access:PcrVisibility"] = "Unit",
+    };
+}
+
 public class ShredAppFactory : AppFactory
 {
     protected override IDictionary<string, string?> ExtraSettings => new Dictionary<string, string?>

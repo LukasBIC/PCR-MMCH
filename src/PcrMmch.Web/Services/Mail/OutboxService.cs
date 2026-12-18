@@ -90,7 +90,7 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     public static readonly string[] SecurityActions =
     [
         AuditService.Actions.UserCreated, AuditService.Actions.AdminBootstrapped,
-        AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged, AuditService.Actions.UserGroupsChanged,
+        AuditService.Actions.PasswordReset, AuditService.Actions.UserRoleChanged, AuditService.Actions.UserGroupsChanged, AuditService.Actions.UserUnitChanged,
         AuditService.Actions.UserDeleted, AuditService.Actions.UserAnonymized,
     ];
 

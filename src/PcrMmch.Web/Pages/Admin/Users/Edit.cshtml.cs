@@ -30,7 +30,7 @@ public class EditModel(AppDbContext db, UserManager<AppUser> users, UserAdminSer
         Input = new UserInput
         {
             FullName = AppUser.FullName, Email = AppUser.Email,
-            Unit = AppUser.Unit, ServiceNumber = AppUser.ServiceNumber, Phone = AppUser.PhoneNumber,
+            UnitId = AppUser.UnitId, ServiceNumber = AppUser.ServiceNumber, Phone = AppUser.PhoneNumber,
             GroupTraffic = AppUser.MmchGroups.HasFlag(MmchGroups.Traffic), GroupGeneral = AppUser.MmchGroups.HasFlag(MmchGroups.General),
             Role = (await users.GetRolesAsync(AppUser)).FirstOrDefault() ?? Roles.Pcr,
         };

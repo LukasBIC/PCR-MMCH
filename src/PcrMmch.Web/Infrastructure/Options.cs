@@ -142,9 +142,11 @@ public class AccessOptions
     public const string Section = "Access";
     /// <summary>
     /// "Own" = uživatel PČR vidí jen případy, které sám založil.
+    /// "Unit" = vidí (a rozpracované může upravovat) i případy svého útvaru z číselníku (0.12.1); bez útvaru jen vlastní.
     /// "Organization" = vidí všechny případy PČR.
     /// </summary>
     public string PcrVisibility { get; set; } = "Own";
+    public bool PcrVisibilityIsUnit => string.Equals(PcrVisibility, "Unit", StringComparison.OrdinalIgnoreCase);
     /// <summary>Smí PČR po odeslání číst metadata a protokol (bez videí)?</summary>
     public bool PcrCanViewAfterSubmit { get; set; } = true;
     public bool PcrVisibilityIsOrganization => string.Equals(PcrVisibility, "Organization", StringComparison.OrdinalIgnoreCase);

@@ -3,6 +3,26 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.12.1 – 18. 12. 2026
+
+### Přidáno
+- **Viditelnost podle útvaru PČR** (`ACCESS_PCR_VISIBILITY=Unit`): uživatelé PČR vidí všechny případy svého útvaru,
+  včetně rozpracovaných konceptů kolegů (mohou je doplnit, nahrát soubory a odeslat; smazat jen autor). Jiné útvary
+  nevidí nic – přehled, detail, protokol PDF, úpravy, upload i odeslání vracejí 404 s auditem „Přístup odepřen“.
+  Uživatel bez útvaru vidí jen své případy. Videozáznamy po odeslání PČR nevidí nikdy (beze změny).
+- **Číselník útvarů PČR** (administrace → Útvary PČR): přidat, přejmenovat (promítne se do profilu uživatelů a nových
+  protokolů), deaktivovat; útvar se nemaže. V kartě uživatele výběr útvaru místo volného textu.
+- Případ si pamatuje útvar autora v okamžiku založení (`cases.pcr_unit_id`).
+- Sloupec **„Založil“** v přehledu a seznamu případů PČR; v průvodci upozornění „Rozpracovaný případ založil(a) …“.
+- Audit: otevření konceptu kolegy („Zobrazení případu“, koncept jiného uživatele útvaru), změna útvaru uživatele
+  (s bezpečnostním avízem), založení / přejmenování / (de)aktivace útvaru.
+
+### Změněno
+- Migrace `UtvaryPcr`: z dosavadního textu „Útvar“ uživatelů PČR vznikne číselník (sjednocené mezery a velikost
+  písmen), uživatelé a jejich případy se na něj napojí.
+- Neplatná hodnota `ACCESS_PCR_VISIBILITY` zastaví start aplikace (dříve tiše znamenala `Own`).
+- E2E a PDF návody běží s `ACCESS_PCR_VISIBILITY=Unit`; návod administrátora má kapitolu Útvary PČR.
+
 ## 0.12.0 – 18. 12. 2026
 
 ### Přidáno

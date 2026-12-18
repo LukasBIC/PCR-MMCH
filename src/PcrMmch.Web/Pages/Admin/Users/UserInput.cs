@@ -15,9 +15,9 @@ public class UserInput
     [Display(Name = "E-mail (volitelný)")]
     public string? Email { get; set; }
 
-    [StringLength(UserAdminService.UnitMax, ErrorMessage = "Útvar může mít nejvýše {1} znaků.")]
-    [Display(Name = "Útvar (volitelný)")]
-    public string? Unit { get; set; }
+    /// <summary>Útvar z číselníku (Útvary PČR). U uživatelů PČR určuje i viditelnost případů útvaru.</summary>
+    [Display(Name = "Útvar")]
+    public Guid? UnitId { get; set; }
 
     [StringLength(UserAdminService.ServiceNumberMax, ErrorMessage = "Služební číslo může mít nejvýše {1} znaků.")]
     [Display(Name = "Služební číslo (volitelné)")]
@@ -28,7 +28,7 @@ public class UserInput
     [Display(Name = "Telefon (volitelný)")]
     public string? Phone { get; set; }
 
-    public UserProfile Profile => new(Unit, ServiceNumber, Phone);
+    public UserProfile Profile => new(UnitId, ServiceNumber, Phone);
 
     /// <summary>Skupina MMCH „Dopravní přestupky“ (jen pro roli MMCH).</summary>
     public bool GroupTraffic { get; set; }

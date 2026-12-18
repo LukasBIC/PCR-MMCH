@@ -11,6 +11,7 @@
 </div>
 <div class="wizard">
     <partial name="_WizardSteps" model="1" />
+    <partial name="_ColleagueNote" model="Model.ColleagueName" />
     @if (Model.Error is not null)
     {
         <div class="alert alert-error" role="alert">@Model.Error</div>
@@ -27,7 +28,7 @@
             </div>
         </form>
     </div>
-    @if (Model.Case.Attachments.Count == 0)
+    @if (Model.Case.Attachments.Count == 0 && Model.CanDelete)
     {
         <details class="danger-zone">
             <summary>Smazat rozpracovaný případ</summary>

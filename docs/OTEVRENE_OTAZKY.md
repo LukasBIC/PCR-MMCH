@@ -4,7 +4,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 
 | # | Otázka | Konfigurace / výchozí stav |
 |---|---|---|
-| 1 | Viditelnost uvnitř PČR: jen vlastní případy, nebo celá skupina? | `Access:PcrVisibility` = `Own` |
+| 1 | ~~Viditelnost uvnitř PČR: jen vlastní případy, nebo celá skupina?~~ **Rozhodnuto 18. 12. 2026:** uživatelé PČR vidí všechny případy svého útvaru včetně rozpracovaných konceptů kolegů (mohou je doplnit a odeslat, smazat jen autor), jiné útvary nic; útvar z číselníku spravovaného administrátorem; bez útvaru jen vlastní | `ACCESS_PCR_VISIBILITY=Unit` (0.12.1; výchozí hodnota v kódu zůstává `Own`) |
 | 2 | Smí PČR po odeslání číst metadata a protokol? (prototyp: ano, videa ne) | `Access:PcrCanViewAfterSubmit` = `true` |
 | 3 | ~~Přesné pravidlo výmazu podle roku skartace, kdo výmaz schvaluje~~ **Rozhodnuto (0.10.0):** datum = datum odeslání + `SHRED_DEFAULT_YEARS` let (výchozí 3), MMCH může datum změnit, maže automaticky systém (jen převzaté, nepozastavené) | `SHRED_DEFAULT_YEARS`, `SHRED_ENABLED` (výchozí false = dry-run), `SHRED_DB_PASSWORD`, `SHRED_RUN_AT`, `SHRED_WARN_DAYS` |
 | 4 | SMTP server, odesílatel a příjemci avíz MMCH | `Smtp:*`, `Notifications:Recipients` – neurčeno |

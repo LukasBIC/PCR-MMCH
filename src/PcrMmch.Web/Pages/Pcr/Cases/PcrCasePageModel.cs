@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
 using PcrMmch.Web.Domain;
 using PcrMmch.Web.Services;
@@ -15,6 +16,11 @@ public abstract class PcrCasePageModel(AppDbContext db, CaseAccessService access
     protected Guid CurrentUserId => CaseAccessService.UserId(User);
 
     public Case Case { get; private set; } = null!;
+
+    /// <summary>Jméno autora, když případ založil jiný uživatel útvaru (null = vlastní případ).</summary>
+    public string? ColleagueName { get; private set; }
+    /// <summary>Smazat rozpracovaný případ smí jen jeho autor (kolegové z útvaru ho mohou upravovat a odeslat).</summary>
+    public bool CanDelete => ColleagueName is null;
 
     /// <summary>
     /// Načte případ viditelný pro uživatele. Nedostupný → 404 a audit pokusu.
@@ -32,6 +38,13 @@ public abstract class PcrCasePageModel(AppDbContext db, CaseAccessService access
         Case = c;
         if (requireEditable && !CaseAccessService.PcrCanEdit(c))
             return RedirectToPage("/Pcr/Cases/Detail", new { id });
+        if (c.CreatedById != CurrentUserId)
+        {
+            ColleagueName = await db.Users.Where(u => u.Id == c.CreatedById).Select(u => u.FullName).FirstOrDefaultAsync() ?? "";
+            // Otevření konceptu jiného uživatele (viditelnost podle útvaru) – audit přístupu. Změny se auditují samy.
+            if (requireEditable && HttpMethods.IsGet(Request.Method))
+                await audit.WriteAsync(AuditService.Actions.CaseViewed, caseId: id, target: c.CaseNumber, detail: "koncept jiného uživatele útvaru");
+        }
         return null;
     }
 
