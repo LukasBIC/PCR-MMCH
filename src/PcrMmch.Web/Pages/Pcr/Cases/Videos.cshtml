@@ -20,8 +20,10 @@
         <div id="uploader" class="uploader"
              data-upload-url="@AttachmentEndpoints.UploadUrl(Model.Case.Id)"
              data-max-file="@Model.MaxFileBytes" data-max-case="@Model.MaxCaseBytes" data-used="@Model.UsedBytes"
-             data-extensions="@accept" data-scan-pending="@(Model.ScanPending ? "1" : null)">
+             data-extensions="@accept">
             @Html.AntiForgeryToken()
+            @* Značka pro scan-refresh.js: jen když se některý soubor ještě kontroluje (atribut s null by Razor vykreslil prázdný). *@
+            @if (Model.ScanPending) { <span data-scan-pending="1" hidden></span> }
             <label class="dropzone" for="filesInput" id="dropzone">
                 @Icons.Get("upload")
                 <b>Klikněte pro výběr souborů nebo je sem přetáhněte</b>

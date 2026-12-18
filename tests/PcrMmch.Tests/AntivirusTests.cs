@@ -317,9 +317,13 @@ public class AntivirusTests(AntivirusAppFactory app) : IClassFixture<AntivirusAp
         Assert.Contains("se ještě kontroluje antivirem", await blocked.Content.ReadAsStringAsync());
         Assert.Contains("Kontroluje se", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Videos"));
 
+        Assert.Contains("data-scan-pending", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Videos"));
         Assert.Equal(ScanBatchOutcome.Worked, await ScanAsync());
         var a = await AttachmentAsync(c.Id, "kamera.mp4");
         Assert.Equal(ScanStatus.Clean, a.ScanStatus);
+        // Po kontrole se stránka přestane sama obnovovat (žádný [data-scan-pending]).
+        var videosPage = await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Videos");
+        Assert.DoesNotContain("data-scan-pending", videosPage);
         Assert.Equal("ClamAV 1.5.5/28215", a.ScanEngine);
         Assert.NotNull(a.ScannedAt);
         Assert.Contains(await app.AuditForCaseAsync(c.Id), e => e.Action == AuditService.Actions.AttachmentScanClean && e.UserName == "antivir");
