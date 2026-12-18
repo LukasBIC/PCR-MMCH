@@ -289,6 +289,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("unit");
 
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
                     b.Property<string>("UserName")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
@@ -303,6 +307,9 @@ namespace PcrMmch.Web.Data.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("user_name_index");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_users_unit_id");
 
                     b.ToTable("users", (string)null);
                 });
@@ -546,6 +553,10 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("offense_kind");
 
+                    b.Property<Guid?>("PcrUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pcr_unit_id");
+
                     b.Property<DateTimeOffset?>("PurgedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("purged_at");
@@ -603,6 +614,9 @@ namespace PcrMmch.Web.Data.Migrations
 
                     b.HasIndex("OffenseKind")
                         .HasDatabaseName("ix_cases_offense_kind");
+
+                    b.HasIndex("PcrUnitId")
+                        .HasDatabaseName("ix_cases_pcr_unit_id");
 
                     b.HasIndex("ReceivedById")
                         .HasDatabaseName("ix_cases_received_by_id");
@@ -897,6 +911,37 @@ namespace PcrMmch.Web.Data.Migrations
                     b.ToTable("password_history", (string)null);
                 });
 
+            modelBuilder.Entity("PcrMmch.Web.Domain.PcrUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pcr_units");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pcr_units_name");
+
+                    b.ToTable("pcr_units", (string)null);
+                });
+
             modelBuilder.Entity("PcrMmch.Web.Domain.ShredRun", b =>
                 {
                     b.Property<long>("Id")
@@ -1067,6 +1112,17 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasConstraintName("fk_user_tokens_users_user_id");
                 });
 
+            modelBuilder.Entity("PcrMmch.Web.Domain.AppUser", b =>
+                {
+                    b.HasOne("PcrMmch.Web.Domain.PcrUnit", "PcrUnit")
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_users_pcr_units_unit_id");
+
+                    b.Navigation("PcrUnit");
+                });
+
             modelBuilder.Entity("PcrMmch.Web.Domain.Attachment", b =>
                 {
                     b.HasOne("PcrMmch.Web.Domain.Case", "Case")
@@ -1095,6 +1151,12 @@ namespace PcrMmch.Web.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_cases_users_created_by_id");
 
+                    b.HasOne("PcrMmch.Web.Domain.PcrUnit", "PcrUnit")
+                        .WithMany()
+                        .HasForeignKey("PcrUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cases_pcr_units_pcr_unit_id");
+
                     b.HasOne("PcrMmch.Web.Domain.AppUser", "ReceivedBy")
                         .WithMany()
                         .HasForeignKey("ReceivedById")
@@ -1102,6 +1164,8 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasConstraintName("fk_cases_users_received_by_id");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("PcrUnit");
 
                     b.Navigation("ReceivedBy");
                 });

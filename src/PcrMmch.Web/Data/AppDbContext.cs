@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ShredRun> ShredRuns => Set<ShredRun>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
     public DbSet<PasswordHistory> PasswordHistory => Set<PasswordHistory>();
+    public DbSet<PcrUnit> PcrUnits => Set<PcrUnit>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -32,6 +33,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.FullName).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(Services.Admin.UserAdminService.UnitMax);
             e.Property(x => x.ServiceNumber).HasMaxLength(Services.Admin.UserAdminService.ServiceNumberMax);
+            e.HasIndex(x => x.UnitId);
+            e.HasOne(x => x.PcrUnit).WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<PcrUnit>(e =>
+        {
+            e.ToTable("pcr_units");
+            e.Property(x => x.Name).HasMaxLength(Services.Admin.UserAdminService.UnitMax).IsRequired();
+            e.HasIndex(x => x.Name).IsUnique();
         });
         b.Entity<AppRole>().ToTable("roles");
         b.Entity<IdentityUserRole<Guid>>().ToTable("user_roles");
@@ -54,6 +63,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(x => x.ShredDate);
             e.HasIndex(x => x.OffenseKind);
             e.HasIndex(x => x.CreatedById);
+            e.HasIndex(x => x.PcrUnitId);
+            e.HasOne(x => x.PcrUnit).WithMany().HasForeignKey(x => x.PcrUnitId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedById).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ReceivedBy).WithMany().HasForeignKey(x => x.ReceivedById).OnDelete(DeleteBehavior.Restrict);
             // Optimistická souběžnost přes systémový sloupec xmin.
