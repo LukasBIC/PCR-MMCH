@@ -553,30 +553,35 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
     public async Task Admin_vyplni_profil_predavajiciho_audit_bez_hodnot()
     {
         var (_, admin) = await app.AdminAsync();
+        var unitA = await app.CreateUnitAsync("Syntetický útvar " + Guid.NewGuid().ToString("N")[..6]);
+        var unitB = await app.CreateUnitAsync("Jiný syntetický útvar " + Guid.NewGuid().ToString("N")[..6]);
         var name = $"pcr.{Guid.NewGuid():N}"[..20];
         var res = await admin.PostFormAsync("/Admin/Users/New", new()
         {
             ["UserName"] = name, ["Input.FullName"] = "Syntetický Nový", ["Input.Role"] = Roles.Pcr,
-            ["Input.Unit"] = "Syntetický útvar", ["Input.ServiceNumber"] = "SYN-1", ["Input.Phone"] = "+420 111 222 333",
+            ["Input.UnitId"] = unitA.Id.ToString(), ["Input.ServiceNumber"] = "SYN-1", ["Input.Phone"] = "+420 111 222 333",
         });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var u = await app.Db(db => db.Users.AsNoTracking().SingleAsync(x => x.UserName == name));
-        Assert.Equal(("Syntetický útvar", "SYN-1", "+420 111 222 333"), (u.Unit!, u.ServiceNumber!, u.PhoneNumber!));
+        Assert.Equal((unitA.Name, unitA.Id, "SYN-1", "+420 111 222 333"), (u.Unit!, u.UnitId!.Value, u.ServiceNumber!, u.PhoneNumber!));
 
         var edit = $"/Admin/Users/{u.Id}";
         Assert.Contains("Profil předávajícího", await admin.GetStringAsync(edit));
         await admin.PostFormAsync(edit, new()
         {
             ["Input.FullName"] = "Syntetický Nový", ["Input.Role"] = Roles.Pcr, ["IsActive"] = "true",
-            ["Input.Unit"] = "Jiný syntetický útvar", ["Input.ServiceNumber"] = "", ["Input.Phone"] = "+420 111 222 333",
+            ["Input.UnitId"] = unitB.Id.ToString(), ["Input.ServiceNumber"] = "", ["Input.Phone"] = "+420 111 222 333",
         });
         u = await app.Db(db => db.Users.AsNoTracking().SingleAsync(x => x.UserName == name));
-        Assert.Equal("Jiný syntetický útvar", u.Unit);
+        Assert.Equal(unitB.Name, u.Unit);
         Assert.Null(u.ServiceNumber);
         var ev = await app.Db(db => db.AuditEvents.AsNoTracking()
             .Where(a => a.Action == AuditService.Actions.UserUpdated && a.Target == name).OrderBy(a => a.Id).ToListAsync());
         Assert.Contains(ev, a => a.Detail!.Contains("útvar") && a.Detail.Contains("služební číslo"));
-        Assert.All(ev, a => Assert.DoesNotContain("Jiný syntetický", a.Detail));
+        Assert.All(ev, a => Assert.DoesNotContain("SYN-1", a.Detail));
+        // Změna útvaru mění viditelnost případů – vlastní audit s názvy útvarů.
+        Assert.True(await app.Db(db => db.AuditEvents.AnyAsync(a => a.Action == AuditService.Actions.UserUnitChanged && a.Target == name
+            && a.Detail!.Contains(unitA.Name) && a.Detail.Contains(unitB.Name))));
 
         // Neplatný telefon se neuloží.
         await admin.PostFormAsync(edit, new()
