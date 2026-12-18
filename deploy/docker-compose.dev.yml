@@ -5,6 +5,7 @@
 # přednost před `name:` níže – bez -p by příkaz zasáhl produkční projekt (zastavení app/db, smazání sítě).
 # Migrace proběhnou jednorázovou službou `migrate` před startem aplikace (stejný příkaz jako v produkci).
 # Aplikace: http://127.0.0.1:8081   Mailpit (zachycená avíza): http://127.0.0.1:8025
+# Antivir: služba clamav (stejný image a clamd.conf jako produkce, ~1,5 GB RAM); databáze ve volume clamav-db.
 # Přístup z notebooku přes SSH tunel: ssh -L 8081:127.0.0.1:8081 -L 8025:127.0.0.1:8025 vyvojar@server
 name: pcr-mmch-dev
 
@@ -35,9 +36,11 @@ x-app: &app
     Smtp__Port: "1025"
     Smtp__Security: None
     Smtp__From: pcr-mmch-dev@example.invalid
+    Antivirus__Enabled: "true"
+    Antivirus__Host: clamav
   volumes:
     - app-data:/data
-  networks: [backend]
+  networks: [backend, scan]
   read_only: true
   tmpfs:
     - /tmp:size=64m,mode=1777
@@ -93,6 +96,27 @@ services:
     ports:
       - "127.0.0.1:8081:8080"
 
+  clamav:
+    image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    restart: unless-stopped
+    environment:
+      FRESHCLAM_CHECKS: "4"
+      CLAMD_STARTUP_TIMEOUT: "1800"
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks: [scan, clamav-update]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+    mem_limit: 3g
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+
   mailpit:
     image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     restart: unless-stopped
@@ -106,6 +130,10 @@ services:
 volumes:
   db-data:
   app-data:
+  # Naplněno předem (freshclam 18. 12. 2026) – external, aby ho `down` nesmazal a nestahoval se znovu.
+  clamav-db:
+    name: pcr-mmch-dev-clamav-db
+    external: true
 
 networks:
   backend:
@@ -114,3 +142,14 @@ networks:
       config:
         - subnet: 172.30.81.0/24
           gateway: 172.30.81.1
+  scan:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.84.0/24
+  clamav-update:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.85.0/24

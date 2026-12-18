@@ -107,16 +107,54 @@ services:
       Database__AppRole: pcrmmch_app
       Database__ShredRole: pcrmmch_shred
       Database__ShredRolePassword: ${SHRED_DB_PASSWORD:-}
+      # Antivirová kontrola (docs/ANTIVIR.md): každý nahraný soubor přes clamd (služba clamav níže). Odeslat a stáhnout
+      # jde jen soubor „Čistý“; když clamd neběží, soubor zůstává „Kontroluje se“. Při zapnutí je limit souboru 4000 MB.
+      Antivirus__Enabled: ${CLAMAV_ENABLED:-true}
+      Antivirus__Host: ${CLAMAV_HOST:-clamav}
+      Antivirus__Port: ${CLAMAV_PORT:-3310}
+      Antivirus__TimeoutSeconds: ${CLAMAV_TIMEOUT:-900}
     volumes:
       - ${DATA_DIR:?Nastavte DATA_DIR v .env}:/data
     ports:
       # Jen loopback – klienti přistupují přes Apache (HTTPS).
       - "127.0.0.1:${APP_HTTP_PORT:-8080}:8080"
-    networks: [backend]
+    # scan = jen aplikace ↔ clamd (interní síť bez přístupu ven).
+    networks: [backend, scan]
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
     cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging: *logging
+
+  # Antivir ClamAV: clamd (TCP 3310 jen v interní síti „scan“, port se nepublikuje) + freshclam (aktualizace virové
+  # databáze z database.clamav.net:443 přes samostatnou síť „clamav-update“, kde není nic jiného – clamd nevidí DB ani
+  # aplikaci kromě portu 3310). Konfigurace clamd: deploy/clamav/clamd.conf (limity musí odpovídat aplikaci).
+  # Paměť: ~1,2–1,5 GB (databáze v RAM), při kontrole velkých archivů víc – limit CLAMAV_MEM_LIMIT.
+  # Start s databází z volume trvá desítky sekund, první stažení databáze (~250 MB) několik minut.
+  clamav:
+    # Připnuto na digest (ClamAV 1.5.5, ověřeno 18. 12. 2026); tag je jen pro čitelnost.
+    image: ${CLAMAV_IMAGE:-clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd}
+    restart: unless-stopped
+    environment:
+      # Kontroly aktualizací za den (freshclam); 0 = jen při startu (např. s privátním mirrorem, docs/ANTIVIR.md).
+      FRESHCLAM_CHECKS: ${CLAMAV_FRESHCLAM_CHECKS:-12}
+      CLAMD_STARTUP_TIMEOUT: "1800"
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks: [scan, clamav-update]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+    mem_limit: ${CLAMAV_MEM_LIMIT:-3g}
+    # Init image běží jako root jen kvůli úpravě vlastníka /var/lib/clamav; clamd a freshclam běží jako uživatel clamav.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 30s
     logging: *logging
@@ -147,6 +185,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
+volumes:
+  # Virová databáze (obnovitelná – freshclam ji stáhne znovu); nezálohuje se.
+  clamav-db:
+
 networks:
   backend:
     driver: bridge
@@ -154,3 +196,16 @@ networks:
       config:
         - subnet: ${DOCKER_SUBNET:-172.30.80.0/24}
           gateway: ${DOCKER_GATEWAY:-172.30.80.1}
+  # Aplikace ↔ clamd; internal = bez přístupu ven a bez přístupu z hostitele.
+  scan:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DOCKER_SCAN_SUBNET:-172.30.82.0/24}
+  # Jen pro freshclam (odchozí HTTPS na database.clamav.net nebo privátní mirror).
+  clamav-update:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${DOCKER_CLAMAV_UPDATE_SUBNET:-172.30.83.0/24}
