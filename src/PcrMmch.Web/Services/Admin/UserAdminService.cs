@@ -6,10 +6,13 @@ using PcrMmch.Web.Domain;
 
 namespace PcrMmch.Web.Services.Admin;
 
-/// <summary>Profil předávajícího (útvar, služební číslo, telefon) – uvádí se v předávacím protokolu.</summary>
-public record UserProfile(string? Unit, string? ServiceNumber, string? Phone)
+/// <summary>
+/// Profil předávajícího (útvar z číselníku, služební číslo, telefon) – uvádí se v předávacím protokolu.
+/// Útvar zároveň určuje viditelnost případů PČR v režimu Access:PcrVisibility=Unit.
+/// </summary>
+public record UserProfile(Guid? UnitId, string? ServiceNumber, string? Phone)
 {
-    public UserProfile Normalized() => new(Clean(Unit), Clean(ServiceNumber), Clean(Phone));
+    public UserProfile Normalized() => new(UnitId == Guid.Empty ? null : UnitId, Clean(ServiceNumber), Clean(Phone));
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }
 
@@ -38,6 +41,9 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
     {
         profile = (profile ?? new(null, null, null)).Normalized();
         if (!Roles.All.Contains(role)) return UserAdminResult.Fail("Neplatná role.");
+        PcrUnit? unit = null;
+        if (profile.UnitId is { } unitId && (unit = await db.PcrUnits.FirstOrDefaultAsync(u => u.Id == unitId && u.IsActive)) is null)
+            return UserAdminResult.Fail("Zvolený útvar neexistuje nebo je neaktivní.");
         userName = userName.Trim();
         if (userName.StartsWith(DeletedPrefix, StringComparison.OrdinalIgnoreCase))
             return UserAdminResult.Fail($"Přihlašovací jméno nesmí začínat „{DeletedPrefix}“ (vyhrazeno pro smazané účty).");
@@ -54,7 +60,8 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             MustChangePassword = true,
             CreatedAt = time.GetUtcNow(),
             LockoutEnabled = true,
-            Unit = profile.Unit,
+            UnitId = unit?.Id,
+            Unit = unit?.Name,
             ServiceNumber = profile.ServiceNumber,
             PhoneNumber = profile.Phone,
             MmchGroups = groups & (MmchGroups.Traffic | MmchGroups.General),
@@ -63,7 +70,8 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         if (!res.Succeeded)
             return UserAdminResult.Fail(string.Join(" ", res.Errors.Select(e => e.Description)));
         await users.AddToRoleAsync(user, role);
-        var groupText = role == Roles.Mmch ? $"; skupiny {Infrastructure.CaseDisplay.GroupsLabel(user.MmchGroups)}" : "";
+        var groupText = role == Roles.Mmch ? $"; skupiny {Infrastructure.CaseDisplay.GroupsLabel(user.MmchGroups)}"
+            : unit is not null ? $"; útvar {unit.Name}" : "";
         outbox.EnqueueSecurityNotice("založení účtu", userName, $"role {role}{groupText}", Actor, "web");
         await audit.WriteAsync(AuditService.Actions.UserCreated, target: userName, detail: $"role={role}{groupText}; zdroj=web");
         signal.Notify();
@@ -94,10 +102,23 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         var changed = new List<string>();
         if (user.FullName != fullName.Trim()) { user.FullName = fullName.Trim(); changed.Add("jméno"); }
         if (user.Email != email) { user.Email = email; changed.Add("e-mail"); }
+        string? unitChange = null;
         if (profile?.Normalized() is { } p)
         {
-            // Do auditu jen názvy polí, ne hodnoty.
-            if (user.Unit != p.Unit) { user.Unit = p.Unit; changed.Add("útvar"); }
+            // Do auditu jen názvy polí, ne hodnoty – kromě útvaru (číselník, mění viditelnost případů).
+            if (user.UnitId != p.UnitId)
+            {
+                PcrUnit? unit = null;
+                if (p.UnitId is { } unitId && (unit = await db.PcrUnits.FirstOrDefaultAsync(u => u.Id == unitId)) is null)
+                    return UserAdminResult.Fail("Zvolený útvar neexistuje.");
+                if (unit is { IsActive: false })
+                    return UserAdminResult.Fail("Zvolený útvar je neaktivní.");
+                var oldName = user.UnitId is { } oldId ? await db.PcrUnits.Where(u => u.Id == oldId).Select(u => u.Name).FirstOrDefaultAsync() : null;
+                unitChange = $"{oldName ?? "bez útvaru"} → {unit?.Name ?? "bez útvaru"}";
+                user.UnitId = unit?.Id;
+                user.Unit = unit?.Name;
+                changed.Add("útvar");
+            }
             if (user.ServiceNumber != p.ServiceNumber) { user.ServiceNumber = p.ServiceNumber; changed.Add("služební číslo"); }
             if (user.PhoneNumber != p.Phone) { user.PhoneNumber = p.Phone; changed.Add("telefon"); }
         }
@@ -132,8 +153,14 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
             outbox.EnqueueSecurityNotice("změna skupin MMCH", user.UserName!, groupsChange, Actor, "web");
             audit.Add(AuditService.Actions.UserGroupsChanged, target: user.UserName, detail: groupsChange);
         }
+        if (unitChange is not null)
+        {
+            // Útvar mění, které případy PČR uživatel vidí (platí okamžitě – čte se z DB při každém dotazu).
+            outbox.EnqueueSecurityNotice("změna útvaru PČR", user.UserName!, unitChange, Actor, "web");
+            audit.Add(AuditService.Actions.UserUnitChanged, target: user.UserName, detail: unitChange);
+        }
         await audit.WriteAsync(AuditService.Actions.UserUpdated, target: user.UserName, detail: "změněno: " + string.Join(", ", changed));
-        if (currentRole != role || groupsChange is not null) signal.Notify();
+        if (currentRole != role || groupsChange is not null || unitChange is not null) signal.Notify();
         return new(true);
     }
 
@@ -235,6 +262,7 @@ public class UserAdminService(AppDbContext db, UserManager<AppUser> users, Audit
         user.EmailConfirmed = false;
         user.PhoneNumber = null;
         user.Unit = null;
+        user.UnitId = null;
         user.ServiceNumber = null;
         user.MmchGroups = MmchGroups.None;
         user.IsActive = false;

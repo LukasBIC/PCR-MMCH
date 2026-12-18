@@ -29,6 +29,11 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string ShredDateChanged = "case.shred_date_changed";
         public const string OffenseKindChanged = "case.offense_kind_changed";
         public const string UserGroupsChanged = "user.groups_changed";
+        public const string UserUnitChanged = "user.unit_changed";
+        public const string UnitCreated = "unit.created";
+        public const string UnitRenamed = "unit.renamed";
+        public const string UnitActivated = "unit.activated";
+        public const string UnitDeactivated = "unit.deactivated";
         public const string PasswordReset = "user.password_reset";
         public const string UserUnlocked = "user.unlocked";
         public const string AdminBootstrapped = "admin.bootstrapped";

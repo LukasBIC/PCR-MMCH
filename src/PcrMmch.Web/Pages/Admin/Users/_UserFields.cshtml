@@ -1,6 +1,12 @@
 @model PcrMmch.Web.Pages.Admin.Users.UserInput
 @inject IOptions<BrandingOptions> BrandingOpts
-@{ var b = BrandingOpts.Value; }
+@inject PcrMmch.Web.Data.AppDbContext Db
+@{
+    var b = BrandingOpts.Value;
+    // Aktivní útvary + případně současný (už neaktivní) útvar uživatele, aby se při uložení neztratil.
+    var units = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+        Db.PcrUnits.Where(u => u.IsActive || u.Id == Model.UnitId).OrderBy(u => u.Name));
+}
 <div class="field full">
     <label asp-for="FullName"></label>
     <input asp-for="FullName" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.FullNameMax" />
@@ -31,9 +37,15 @@
     <small>Vyplňte u uživatelů @b.SenderShort – údaje se uvádějí v předávacím protokolu (při odeslání se zkopírují do neměnného snímku).</small>
 </div>
 <div class="field">
-    <label asp-for="Unit"></label>
-    <input asp-for="Unit" maxlength="@PcrMmch.Web.Services.Admin.UserAdminService.UnitMax" placeholder="Např. Obvodní oddělení Chomutov" />
-    <span asp-validation-for="Unit" class="field-validation-error"></span>
+    <label asp-for="UnitId"></label>
+    <select asp-for="UnitId">
+        <option value="">— bez útvaru —</option>
+        @foreach (var u in units)
+        {
+            <option value="@u.Id">@u.Name@(u.IsActive ? "" : " (neaktivní)")</option>
+        }
+    </select>
+    <small>Číselník spravujete v <a href="/Admin/Units">Útvary @b.SenderShort</a>. U uživatelů @b.SenderShort útvar určuje, čí případy vidí (při viditelnosti podle útvaru); změna se zapisuje do auditu a odchází o ní bezpečnostní avízo.</small>
 </div>
 <div class="field">
     <label asp-for="ServiceNumber"></label>

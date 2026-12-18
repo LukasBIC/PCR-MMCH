@@ -29,6 +29,7 @@ public static class Navigation
         [
             new("/", "Správa systému", "dashboard"),
             new(AdminUsers, "Uživatelé a role", "users"),
+            new("/Admin/Units", $"Útvary {b.SenderShort}", "users"),
             new("/Admin/Audit", "Auditní log", "audit"),
             new("/Admin/Retention", "Skartační přehled", "archive"),
             new("/Admin/Outbox", "Fronta avíz", "mail"),
