@@ -100,7 +100,7 @@ public class StorageOptions
     /// <summary>Minimální volné místo, které musí po nahrání zůstat (MB).</summary>
     public long MinFreeSpaceMb { get; set; } = 5120;
     /// <summary>Formáty, které aplikace umí ověřit podle obsahu (magické bajty).</summary>
-    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv"];
+    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv", ".zip"];
 
     /// <summary>
     /// Seznam z konfigurace (Storage:AllowedExtensions:0, :1, …). Je to samostatná vlastnost bez výchozí hodnoty:
@@ -127,6 +127,8 @@ public class StorageOptions
     public int StaleUploadHours { get; set; } = 24;
 
     public string FilesDir => Path.Combine(Root, "files");
+    /// <summary>Karanténa zavirovaných / podezřelých souborů (soubor + popis .json); mimo dosah aplikace i uživatelů.</summary>
+    public string QuarantineDir => Path.Combine(Root, "quarantine");
     public string ProtocolsDir => Path.Combine(Root, "protocols");
     public string ReceiptsDir => Path.Combine(Root, "receipts");
     public string TempDir => Path.Combine(Root, "tmp");
@@ -298,4 +300,36 @@ public class SealOptions
     public override string ToString() => $"Seal(PfxPath={PfxPath}, Tsa={(SafeTsaUrl is null ? "vypnuto" : SafeTsaUrl.Host)}, TsaLogin={TsaLogin})";
 
     public bool TsaLogin => !string.IsNullOrWhiteSpace(TsaUsername);
+}
+
+/// <summary>Antivirová kontrola nahraných souborů přes clamd (ClamAV), od 0.12.0. Viz docs/ANTIVIR.md.</summary>
+public class AntivirusOptions
+{
+    public const string Section = "Antivirus";
+    /// <summary>Zapnuto: každý soubor se po nahrání kontroluje; odeslat a stáhnout jde jen „Čistý“. Vypnuto = stav „Nekontrolováno“.</summary>
+    public bool Enabled { get; set; }
+    public string Host { get; set; } = "clamav";
+    public int Port { get; set; } = 3310;
+    /// <summary>Nejdelší doba kontroly jednoho souboru (s) – včetně přenosu do clamd. 4 GB video trvá řádově minuty.</summary>
+    public int TimeoutSeconds { get; set; } = 900;
+    public int ConnectTimeoutSeconds { get; set; } = 5;
+    /// <summary>Po jaké době zkusit znovu, když clamd neodpovídá (s).</summary>
+    public int RetrySeconds { get; set; } = 60;
+    /// <summary>Po kolika vypršeních času se soubor označí „Chyba kontroly“ (nedostupný clamd se zkouší bez omezení).</summary>
+    public int MaxTimeouts { get; set; } = 3;
+    /// <summary>
+    /// Největší soubor, který clamd přijme (MB) – musí odpovídat StreamMaxLength v deploy/clamav/clamd.conf. Při zapnutém
+    /// antiviru je to zároveň horní mez velikosti souboru (větší by nešel zkontrolovat).
+    /// </summary>
+    public long MaxFileSizeMb { get; set; } = 4000;
+    /// <summary>ZIP: nejvýš rozbalených dat celkem včetně vnořených archivů (MB); víc = ZIP bomba.</summary>
+    public long ZipMaxUncompressedMb { get; set; } = 4000;
+    /// <summary>ZIP: nejvýš souborů celkem včetně vnořených archivů.</summary>
+    public int ZipMaxEntries { get; set; } = 10000;
+    /// <summary>ZIP: nejvýš úrovní vnořených archivů (archiv v archivu).</summary>
+    public int ZipMaxDepth { get; set; } = 8;
+    /// <summary>Upozornění v přehledu správce, když je virová databáze starší (hodiny).</summary>
+    public int DatabaseMaxAgeHours { get; set; } = 48;
+    /// <summary>False = pracovník na pozadí neběží (testy volají AntivirusScanner přímo).</summary>
+    public bool BackgroundWorker { get; set; } = true;
 }

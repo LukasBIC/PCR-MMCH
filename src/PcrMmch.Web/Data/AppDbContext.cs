@@ -70,6 +70,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.FailureReason).HasMaxLength(300);
             e.Property(x => x.RecordingSource).HasMaxLength(Services.UploadService.RecordingSourceMax);
             e.Property(x => x.Note).HasMaxLength(Services.UploadService.AttachmentNoteMax);
+            e.Property(x => x.ScanResult).HasMaxLength(500);
+            e.Property(x => x.ScanEngine).HasMaxLength(100);
+            e.Ignore(x => x.IsArchive);
+            e.Ignore(x => x.Released);
+            e.HasIndex(x => x.ScanStatus);
             e.HasIndex(x => x.StorageKey).IsUnique();
             e.HasOne(x => x.Case).WithMany(x => x.Attachments).HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UploadedById).OnDelete(DeleteBehavior.Restrict);

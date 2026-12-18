@@ -199,6 +199,22 @@ public enum AttachmentStatus
     Failed = 2,
 }
 
+/// <summary>Výsledek antivirové kontroly přílohy (od 0.12.0). Odeslat ani stáhnout lze jen soubor, který je <see cref="Attachment.Released"/>.</summary>
+public enum ScanStatus
+{
+    /// <summary>Kontroluje se – čeká na antivir (i když clamd neběží; zkouší se znovu).</summary>
+    Pending = 0,
+    /// <summary>Bez nálezu.</summary>
+    Clean = 1,
+    /// <summary>Zavirovaný nebo podezřelý (šifrovaný / nečitelný archiv, ZIP bomba) – soubor je v karanténě.</summary>
+    Infected = 2,
+    /// <summary>Kontrolu nešlo dokončit (chyba clamd, opakovaně vypršel čas) – blokováno.</summary>
+    Error = 3,
+    /// <summary>Nekontrolováno: soubor z doby bez antiviru nebo antivir vypnutý (Antivirus:Enabled=false).
+    /// Po zapnutí antiviru se vrátí do stavu Pending.</summary>
+    NotScanned = 4,
+}
+
 public class Attachment
 {
     public Guid Id { get; set; }
@@ -229,6 +245,22 @@ public class Attachment
     /// <summary>Místo nebo zdroj záznamu (např. kamera, adresa).</summary>
     public string? RecordingSource { get; set; }
     public string? Note { get; set; }
+
+    // Antivirová kontrola (0.12.0).
+    public ScanStatus ScanStatus { get; set; } = ScanStatus.NotScanned;
+    /// <summary>Název nálezu (např. Eicar-Test-Signature, Heuristics.Encrypted.Zip) nebo popis chyby kontroly.</summary>
+    public string? ScanResult { get; set; }
+    /// <summary>Kdo kontroloval: „ClamAV 1.5.5/28215“ (verze a číslo virové databáze).</summary>
+    public string? ScanEngine { get; set; }
+    public DateTimeOffset? ScannedAt { get; set; }
+    /// <summary>Neúspěšné pokusy (antivir nedostupný / vypršel čas) – pro informaci a omezení opakování po vypršení času.</summary>
+    public int ScanAttempts { get; set; }
+
+    /// <summary>ZIP archiv (ne video) – jen ke stažení, nikdy se nepřehrává ani nerozbaluje.</summary>
+    public bool IsArchive => ContentType == "application/zip";
+
+    /// <summary>Smí se odeslat a stáhnout: kontrola bez nálezu, nebo antivir vypnutý (NotScanned).</summary>
+    public bool Released => Status == AttachmentStatus.Complete && ScanStatus is ScanStatus.Clean or ScanStatus.NotScanned;
 }
 
 /// <summary>Neměnný záznam o předání. Vzniká právě jednou pro případ.</summary>
