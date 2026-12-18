@@ -137,7 +137,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
 
         var empty = await app.SeedCaseAsync(user);
         var res = await client.SubmitAsync(empty.Id);
-        Assert.Contains("Přiložte alespoň jeden videozáznam.", await res.Content.ReadAsStringAsync());
+        Assert.Contains("Přiložte alespoň jeden soubor (videozáznam nebo archiv ZIP).", await res.Content.ReadAsStringAsync());
 
         // Nahrávání stále probíhá.
         var uploading = await app.SeedCaseAsync(user, CaseStatus.Draft, AttachmentStatus.Uploading);

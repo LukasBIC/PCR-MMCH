@@ -186,7 +186,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
 
         var detail = await client.GetStringAsync($"/Pcr/Cases/{c.Id}");
         Assert.Contains("Pouze ke čtení", detail);
-        Assert.Contains("Videozáznamy po odeslání nepřístupné", detail);
+        Assert.Contains("Soubory po odeslání nepřístupné", detail);
         Assert.Contains(c.Handover!.Number, detail);
         Assert.DoesNotContain("<form method=\"post\" action=\"/Pcr", detail);
         Assert.Contains(await app.AuditForCaseAsync(c.Id), a => a.Action == AuditService.Actions.CaseViewed && a.UserId == user.Id);
@@ -199,7 +199,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         var client = await app.LoggedInAsync(user);
 
         var empty = await app.SeedCaseAsync(user);
-        Assert.Contains("Přiložte alespoň jeden videozáznam.", await client.GetStringAsync($"/Pcr/Cases/{empty.Id}/Review"));
+        Assert.Contains("Přiložte alespoň jeden soubor (videozáznam nebo archiv ZIP).", await client.GetStringAsync($"/Pcr/Cases/{empty.Id}/Review"));
 
         var uploading = await app.SeedCaseAsync(user, CaseStatus.Draft, AttachmentStatus.Complete, AttachmentStatus.Uploading);
         var html = await client.GetStringAsync($"/Pcr/Cases/{uploading.Id}/Review");
@@ -209,7 +209,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         var ready = await app.SeedCaseAsync(user, CaseStatus.Draft, AttachmentStatus.Complete, AttachmentStatus.Failed);
         html = await client.GetStringAsync($"/Pcr/Cases/{ready.Id}/Review");
         Assert.DoesNotContain("Případ zatím nelze odeslat", html);
-        Assert.Contains("Přiložené videozáznamy (1)", html); // selhaný upload se nepočítá
+        Assert.Contains("Přiložené soubory (1)", html); // selhaný upload se nepočítá
         Assert.Contains(ready.OffenderName, html);
     }
 

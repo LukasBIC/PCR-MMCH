@@ -286,7 +286,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
 
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
         var json = System.Text.Json.Nodes.JsonNode.Parse(h.SnapshotJson)!;
-        Assert.Equal(3, (int)json["schema"]!);
+        Assert.Equal(HandoverSnapshot.CurrentSchema, (int)json["schema"]!);
         Assert.NotNull(json["case"]!["offenderSurname"]);                                          // schéma 3 (0.10.0)
         Assert.NotNull(json["case"]!["shredDate"]);
         Assert.Equal("General", (string)json["case"]!["offenseKind"]!);                         // druh přestupku
@@ -360,7 +360,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
 
         // Snímek schématu 3.
         var snap = HandoverSnapshot.FromJson(h.SnapshotJson);
-        Assert.Equal(3, snap.Schema);
+        Assert.Equal(HandoverSnapshot.CurrentSchema, snap.Schema);
         Assert.Equal("Syntetické obvodní oddělení", snap.SubmittedBy.Unit);
         Assert.Equal("SYN-123456", snap.SubmittedBy.ServiceNumber);
         Assert.Equal("+420 000 000 111", snap.SubmittedBy.Phone);

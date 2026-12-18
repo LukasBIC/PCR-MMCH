@@ -18,7 +18,7 @@ public class StorageOptionsTests
 
     [Fact]
     public void Bez_konfigurace_plati_vychozi_seznam() =>
-        Assert.Equal([".mp4", ".mov", ".avi", ".mkv"], Bind(("Storage:MaxFileSizeMb", "10")).AllowedExtensions);
+        Assert.Equal([".mp4", ".mov", ".avi", ".mkv", ".zip"], Bind(("Storage:MaxFileSizeMb", "10")).AllowedExtensions);
 
     [Fact]
     public void Konfigurace_vychozi_seznam_nahradi()
