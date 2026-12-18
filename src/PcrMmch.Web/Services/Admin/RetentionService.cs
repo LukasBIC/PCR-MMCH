@@ -268,7 +268,12 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
                 cmd.Parameters.AddWithValue("id", id);
                 await using var r = await cmd.ExecuteReaderAsync(ct);
                 while (await r.ReadAsync(ct))
-                    if (!r.IsDBNull(0) && r.GetString(0).Length > 0) files.Add(r.GetString(0));
+                    if (!r.IsDBNull(0) && r.GetString(0).Length > 0)
+                    {
+                        files.Add(r.GetString(0));
+                        // Zavirovaný soubor v karanténě má vedle sebe popis (.json) – maže se s ním.
+                        if (r.GetString(0).StartsWith("quarantine/", StringComparison.Ordinal)) files.Add(r.GetString(0) + ".json");
+                    }
             }
             d = d with { Files = files.Count };
 

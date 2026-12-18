@@ -25,10 +25,13 @@ namespace PcrMmch.Web.Services;
 ///   tsa-test                        – zkušební časové razítko z SEAL_TSA_URL (stejné přihlášení a důvěra TLS jako při
 ///                                     pečetění); nic neukládá, nepotřebuje DB ani .pfx. Vypíše čas razítka a vydavatele TSA.
 ///                                     Exit 0 = razítko získáno, 2 = TSA nenastavená, 7 = spojení/HTTP/TLS, 8 = neplatná odpověď.
+///   antivirus-test                  – ověří clamd: verze a stáří virové databáze, testovací vzorek EICAR (vytvořený jen
+///                                     v paměti) musí být zachycen a čistá data ne. Nic neukládá, nepotřebuje DB.
+///                                     Exit 0 = v pořádku, 2 = antivir vypnutý, 7 = clamd nedostupný, 8 = nečekaný výsledek.
 /// </summary>
 public static class CliCommands
 {
-    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review", "purge-test-cases", "tsa-test"];
+    public static readonly string[] Names = ["migrate", "create-admin", "create-user", "healthcheck", "verify-storage", "retention-report", "offender-review", "purge-test-cases", "tsa-test", "antivirus-test"];
 
     public static bool IsCliCommand(string[] args) => args.Length > 0 && Names.Contains(args[0]);
 
@@ -104,11 +107,51 @@ public static class CliCommands
             case "purge-test-cases":
                 if (await PendingMigrationsAsync(sp, stderr)) return 3;
                 return await PurgeTestCasesAsync(sp.GetRequiredService<Admin.TestCasePurge>(), args, stdout, stderr);
+            case "antivirus-test":
+                return await AntivirusTestAsync(sp.GetRequiredService<Antivirus.ClamdClient>(),
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Infrastructure.AntivirusOptions>>().Value, stdout, stderr);
             case "tsa-test":
                 return await TsaTestAsync(sp.GetRequiredService<Handovers.SealService>(), stdout, stderr);
             default:
                 await stderr.WriteLineAsync($"Neznámý příkaz '{args[0]}'. Dostupné: {string.Join(", ", Names)}");
                 return 1;
+        }
+    }
+
+    /// <summary>Testovací řetězec EICAR (standardní neškodný vzorek) – skládá se z částí, aby ho v binárce ani ve zdroji
+    /// nehlásily antiviry jako nález.</summary>
+    public static byte[] EicarSample() => System.Text.Encoding.ASCII.GetBytes(
+        "X5O!P%@AP[4\\PZX54(P^)7CC)7}" + "$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!" + "$" + "H+H*");
+
+    private static async Task<int> AntivirusTestAsync(Antivirus.ClamdClient clamd, Infrastructure.AntivirusOptions o, TextWriter stdout, TextWriter stderr)
+    {
+        if (!o.Enabled)
+        {
+            await stderr.WriteLineAsync("Antivirová kontrola je vypnutá (CLAMAV_ENABLED=false).");
+            return 2;
+        }
+        await stdout.WriteLineAsync($"Antivir: {o.Host}:{o.Port}, limit souboru {o.MaxFileSizeMb} MB, časový limit {o.TimeoutSeconds} s.");
+        try
+        {
+            var v = await clamd.VersionAsync();
+            var age = v.DatabaseDate is { } d ? DateTimeOffset.UtcNow - d : (TimeSpan?)null;
+            await stdout.WriteLineAsync($"Verze:              {v.Engine}");
+            await stdout.WriteLineAsync($"Virová databáze:    {v.DatabaseVersion?.ToString() ?? "?"} z {Infrastructure.AppTime.Format(v.DatabaseDate)}" +
+                                        (age is { } a ? $" (stáří {(int)a.TotalHours} h{(a.TotalHours > o.DatabaseMaxAgeHours ? " – STARÁ, zkontrolujte freshclam" : "")})" : ""));
+            using var eicar = new MemoryStream(EicarSample());
+            var r1 = await clamd.ScanAsync(eicar);
+            await stdout.WriteLineAsync($"Vzorek EICAR:       {r1.Verdict}{(r1.Detail is null ? "" : " – " + r1.Detail)}");
+            using var clean = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("Syntetický čistý obsah – test PČR → MMCH.\n"));
+            var r2 = await clamd.ScanAsync(clean);
+            await stdout.WriteLineAsync($"Čistá data:         {r2.Verdict}");
+            var ok = r1.Verdict == Antivirus.ClamdVerdict.Found && r2.Verdict == Antivirus.ClamdVerdict.Clean;
+            await stdout.WriteLineAsync(ok ? "Výsledek: antivir funguje." : "Výsledek: NEČEKANÁ odpověď antiviru.");
+            return ok ? 0 : 8;
+        }
+        catch (Antivirus.ClamdUnavailableException ex)
+        {
+            await stderr.WriteLineAsync("CHYBA: " + ex.Message);
+            return 7;
         }
     }
 
