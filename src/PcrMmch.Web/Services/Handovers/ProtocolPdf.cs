@@ -38,7 +38,9 @@ public static class ProtocolPdf
         w.KeyValue("Odesláno", AppTime.FormatWithZone(s.SubmittedAt));
         w.KeyValue("Předává", s.Sender.Name);
         w.KeyValue("Přebírá", s.Recipient.Name);
-        w.KeyValue("Přílohy", $"{PdfTexts.Videos(s.Attachments.Count)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
+        w.KeyValue("Přílohy", $"{PdfTexts.Files(s.Attachments)} ({AppTime.FormatSize(s.TotalBytes)}), seznam níže");
+        if (!string.IsNullOrWhiteSpace(s.Antivirus))
+            w.KeyValue("Antivirová kontrola", s.Antivirus);
         if (pageCount > 1) w.KeyValue("Počet stran", pageCount.ToString());
 
         var u = s.SubmittedBy;
@@ -73,7 +75,7 @@ public static class ProtocolPdf
         if (!string.IsNullOrWhiteSpace(s.Purpose))
             w.KeyValue("Účel a právní základ", s.Purpose.Trim());
 
-        w.Section($"Předané videozáznamy ({s.Attachments.Count}, celkem {AppTime.FormatSize(s.TotalBytes)})", keepWith: 90);
+        w.Section($"{(s.HasArchives ? "Předané soubory" : "Předané videozáznamy")} ({s.Attachments.Count}, celkem {AppTime.FormatSize(s.TotalBytes)})", keepWith: 90);
         var rows = s.Attachments.Select((a, i) =>
         {
             var name = new List<PdfLayout.Run>
@@ -87,7 +89,7 @@ public static class ProtocolPdf
                 string.IsNullOrWhiteSpace(a.Note) ? null : $"Poznámka: {a.Note.Trim()}",
             }.OfType<string>());
             if (extra.Length > 0) name.Add(new(extra, PdfLayout.Small));
-            var duration = s.Schema < 2 || a.DurationSeconds is null ? "—"
+            var duration = a.IsArchive ? "ZIP" : s.Schema < 2 || a.DurationSeconds is null ? "—"
                 : AppTime.FormatDuration(a.DurationSeconds) + (a.DurationManual ? " (ručně)" : "");
             return (IReadOnlyList<IReadOnlyList<PdfLayout.Run>>)
             [
@@ -144,6 +146,16 @@ internal static class PdfTexts
         }
         var last = compose(pages);
         return new(last.Build(), last.SealArea, last.QrArea, last.QrPage);
+    }
+
+    /// <summary>„2 videozáznamy“, „1 videozáznam a 1 archiv ZIP“, „3 archivy ZIP“.</summary>
+    public static string Files(IReadOnlyList<SnapshotAttachment> files)
+    {
+        var zips = files.Count(a => a.IsArchive);
+        var videos = files.Count - zips;
+        if (zips == 0) return Videos(videos);
+        var z = zips switch { 1 => "1 archiv ZIP", >= 2 and <= 4 => $"{zips} archivy ZIP", _ => $"{zips} archivů ZIP" };
+        return videos == 0 ? z : $"{Videos(videos)} a {z}";
     }
 
     public static string Videos(int n) => n switch

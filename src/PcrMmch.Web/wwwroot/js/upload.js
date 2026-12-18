@@ -87,6 +87,7 @@
     if (busy) return;
     var entry = pending.find(function (p) { return !p.done; });
     if (!entry) {
+      delete document.body.dataset.uploading;
       if (pending.length > 0) {
         // Všechny soubory zpracovány – načíst stránku znovu se stavem ze serveru.
         queue.appendChild(el('p', 'alertline', 'Hotovo, aktualizuji seznam…'));
@@ -95,6 +96,7 @@
       return;
     }
     busy = true;
+    document.body.dataset.uploading = '1';
     current = entry;
     var xhr = new XMLHttpRequest();
     entry.xhr = xhr;

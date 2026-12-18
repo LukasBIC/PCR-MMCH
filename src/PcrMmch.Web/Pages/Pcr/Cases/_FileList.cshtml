@@ -2,13 +2,16 @@
 @foreach (var a in Model)
 {
     <div class="fileitem">
-        <div class="fileicon">@Icons.Get("video")</div>
+        <div class="fileicon">@Icons.Get(CaseDisplay.FileIcon(a))</div>
         <div class="meta">
             <b>@a.OriginalFileName</b>
             <small>@AppTime.FormatSize(a.Status == AttachmentStatus.Complete ? a.SizeBytes : a.DeclaredSize)@(a.Sha256 is null ? "" : " · SHA-256 " + a.Sha256[..8] + "…" + a.Sha256[^8..])</small>
             @if (AppTime.AttachmentDetails(a) is { Length: > 0 } d) { <small>@d</small> }
             @if (!string.IsNullOrWhiteSpace(a.Note)) { <small>Poznámka: @a.Note</small> }
+            @if (a.ScanStatus is ScanStatus.Infected) { <small class="scan-note">Antivir: @CaseDisplay.ScanFinding(a)</small> }
         </div>
         @CaseDisplay.AttachmentTag(a)
+        @CaseDisplay.ScanTag(a)
+        @if (a.Status == AttachmentStatus.Complete && a.ScanStatus == ScanStatus.Pending) { <span data-scan-pending="1" hidden></span> }
     </div>
 }

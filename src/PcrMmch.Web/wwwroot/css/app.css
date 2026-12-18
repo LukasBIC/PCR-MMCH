@@ -260,3 +260,4 @@ a.mini-stat:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
 .notice-list li { margin: 4px 0; }
 .notice-list li.text-warn { color: var(--amber); }
 .text-warn { color: var(--amber); }
+.scan-note{display:block;color:var(--red);font-weight:650;margin-top:4px}

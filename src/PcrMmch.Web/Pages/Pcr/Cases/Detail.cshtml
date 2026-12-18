@@ -40,8 +40,8 @@
     </div>
     <div class="card detail-side">
         <div class="body-pad">
-            <h4>Videozáznamy (@Model.Attachments.Count)</h4>
-            <div class="hint warn"><strong>@Icons.Get("lock") Videozáznamy po odeslání nepřístupné</strong>Uživatel @b.SenderShort může prohlížet historii předání a protokol, nikoliv přehrát či stáhnout videozáznamy.</div>
+            <h4>Videozáznamy a přílohy (@Model.Attachments.Count)</h4>
+            <div class="hint warn"><strong>@Icons.Get("lock") Soubory po odeslání nepřístupné</strong>Uživatel @b.SenderShort může prohlížet historii předání a protokol, nikoliv přehrát či stáhnout videozáznamy a přílohy.</div>
             <partial name="_FileList" model="Model.Attachments" />
             @if (Model.Handover is not null && c.PurgedAt is null)
             {

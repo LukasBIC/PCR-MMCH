@@ -28,6 +28,25 @@ public static class CaseDisplay
     });
 
     /// <summary>Název druhu přestupku pro UI, PDF a export.</summary>
+    /// <summary>Stav antivirové kontroly (jen u dokončeného nahrání).</summary>
+    public static IHtmlContent ScanTag(Attachment a) => a.Status != AttachmentStatus.Complete ? HtmlString.Empty : Tag(ScanState(a));
+
+    public static (string Text, string Css, string Icon) ScanState(Attachment a) => a.ScanStatus switch
+    {
+        ScanStatus.Pending => ("Kontroluje se", "amber", "shield"),
+        ScanStatus.Clean => ("Čistý", "green", "shield"),
+        ScanStatus.Infected => ("Zavirovaný", "red", "warning"),
+        ScanStatus.Error => ("Chyba kontroly", "red", "warning"),
+        _ => ("Nekontrolováno", "gray", "shield"),
+    };
+
+    /// <summary>Nález srozumitelně: „Eicar-Test-Signature“ / „šifrovaný archiv – obsah nejde zkontrolovat (Heuristics.Encrypted.Zip)“.</summary>
+    public static string ScanFinding(Attachment a) =>
+        a.ScanResult is not { Length: > 0 } r ? "nález"
+        : Services.Antivirus.ZipInspector.Describe(r) is { } d ? $"{d} – {r}" : r;
+
+    public static string FileIcon(Attachment a) => a.IsArchive ? "archive" : "video";
+
     public static string KindLabel(OffenseKind k) => k switch
     {
         OffenseKind.Traffic => "Dopravní",

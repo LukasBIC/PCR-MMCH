@@ -9,7 +9,7 @@ namespace PcrMmch.Web.Pages.Pcr.Cases;
 
 /// <summary>Krok 2 průvodce – nahrávání (přes AttachmentEndpoints + upload.js) a odebírání příloh.</summary>
 public class VideosModel(AppDbContext db, CaseAccessService access, AuditService audit, TimeProvider time,
-    UploadService uploads, IOptions<StorageOptions> storage)
+    UploadService uploads, IOptions<StorageOptions> storage, IOptions<AntivirusOptions> antivirus)
     : PcrCasePageModel(db, access, audit, time)
 {
     public IReadOnlyList<Attachment> Attachments { get; private set; } = [];
@@ -17,6 +17,9 @@ public class VideosModel(AppDbContext db, CaseAccessService access, AuditService
     public long MaxFileBytes => uploads.MaxFileBytes;
     public long MaxCaseBytes => uploads.MaxCaseBytes;
     public string[] Extensions => storage.Value.AllowedExtensions;
+    public bool AntivirusEnabled => antivirus.Value.Enabled;
+    /// <summary>Některý soubor čeká na antivir – stránka se sama obnovuje (scan-refresh.js).</summary>
+    public bool ScanPending => Attachments.Any(a => a.Status == AttachmentStatus.Complete && a.ScanStatus == ScanStatus.Pending);
 
     public async Task<IActionResult> OnGetAsync(Guid id)
     {

@@ -15,17 +15,19 @@ public record UploadResult(int StatusCode, string Message, Guid? AttachmentId = 
 }
 
 /// <summary>
-/// Streamované nahrání jednoho videa do rozpracovaného případu.
+/// Streamované nahrání jednoho souboru (video nebo ZIP) do rozpracovaného případu.
 /// Tělo požadavku = obsah souboru; nikdy se nedrží celé v paměti. Postup:
 ///  1) kontrola názvu, přípony, velikosti, limitu případu a volného místa (pod zámkem řádku případu),
 ///  2) záznam přílohy ve stavu Uploading,
 ///  3) zápis do dočasného souboru ve stejném oddílu se současným výpočtem SHA-256 a kontrolou magických bajtů,
-///  4) fsync, atomický přesun do files/, stav Complete (opět pod zámkem případu).
+///  4) fsync, atomický přesun do files/, stav Complete (opět pod zámkem případu),
+///  5) antivir zapnutý → stav kontroly „Kontroluje se“ a probuzení kontroly na pozadí; vypnutý → „Nekontrolováno“.
 /// Jakékoli selhání → stav Failed s důvodem, dočasný soubor se smaže.
 /// </summary>
 public class UploadService(
     AppDbContext db, CaseAccessService access, AuditService audit, IOptions<StorageOptions> options,
-    TimeProvider time, ILogger<UploadService> log, IFreeSpaceProbe freeSpace)
+    TimeProvider time, ILogger<UploadService> log, IFreeSpaceProbe freeSpace,
+    IOptions<AntivirusOptions> antivirus, Antivirus.AntivirusSignal scanSignal)
 {
     /// <summary>Klíč transakčního advisory zámku: rezervace místa pro uploady napříč všemi případy se serializuje.</summary>
     private const long SpaceReservationLockKey = 0x50434D4D_0001; // "PCMM" + 1
@@ -33,7 +35,8 @@ public class UploadService(
     private const UnixFileMode FileMode0640 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
 
     private StorageOptions O => options.Value;
-    public long MaxFileBytes => O.MaxFileSizeMb * 1024 * 1024;
+    /// <summary>Limit souboru; se zapnutým antivirem nejvýš to, co clamd přijme (Antivirus:MaxFileSizeMb).</summary>
+    public long MaxFileBytes => Math.Min(O.MaxFileSizeMb, antivirus.Value.Enabled ? antivirus.Value.MaxFileSizeMb : long.MaxValue) * 1024 * 1024;
     public long MaxCaseBytes => O.MaxCaseSizeMb * 1024 * 1024;
 
     public const int RecordingSourceMax = 300;
@@ -149,8 +152,9 @@ public class UploadService(
                         {
                             contentType = VideoSignature.ContentTypeFor(ext, VideoSignature.Detect(header)) ?? "";
                             if (contentType == "")
-                                return await FailAsync(attachment, temp, 415,
-                                    $"Obsah souboru neodpovídá videu typu {ext.TrimStart('.').ToUpperInvariant()}.");
+                                return await FailAsync(attachment, temp, 415, ext == ".zip"
+                                    ? "Obsah souboru neodpovídá archivu ZIP."
+                                    : $"Obsah souboru neodpovídá videu typu {ext.TrimStart('.').ToUpperInvariant()}.");
                         }
                     }
 
@@ -161,7 +165,7 @@ public class UploadService(
                 if (written != size)
                     return await FailAsync(attachment, temp, 400, "Nahrávání nebylo dokončeno (přijata jen část souboru).");
                 if (contentType == "")
-                    return await FailAsync(attachment, temp, 415, "Soubor je příliš krátký na to, aby šlo o video.");
+                    return await FailAsync(attachment, temp, 415, "Soubor je příliš krátký na to, aby šlo o video nebo archiv ZIP.");
 
                 await fs.FlushAsync(ct);
                 fs.Flush(flushToDisk: true);
@@ -194,7 +198,7 @@ public class UploadService(
         }
 
         // Délka z hlavičky kontejneru (čte jen strukturu souboru; neznámá → PČR ji může zadat ručně).
-        var duration = VideoDuration.TryRead(final);
+        var duration = contentType == "application/zip" ? null : VideoDuration.TryRead(final);
 
         await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
@@ -218,11 +222,17 @@ public class UploadService(
             current.CompletedAt = time.GetUtcNow();
             current.DurationSeconds = duration;
             current.DurationManual = false;
+            current.ScanStatus = antivirus.Value.Enabled ? ScanStatus.Pending : ScanStatus.NotScanned;
             // Do auditu ne původní název (může obsahovat osobní údaje) – jen identifikátor, velikost a otisk.
             audit.Add(AuditService.Actions.AttachmentUploaded, caseId: caseId, target: $"attachment:{current.Id}",
                 detail: $"size={written}; sha256={sha256}; type={contentType}");
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
+        }
+        if (antivirus.Value.Enabled)
+        {
+            scanSignal.Notify();
+            return new(201, "Soubor byl nahrán, probíhá antivirová kontrola.", attachment.Id);
         }
         return new(201, "Soubor byl nahrán.", attachment.Id);
     }
@@ -260,7 +270,7 @@ public class UploadService(
         if (a.RecordedAt != recordedAt) { a.RecordedAt = recordedAt; changed.Add("čas pořízení"); }
         if (a.RecordingSource != source) { a.RecordingSource = source; changed.Add("místo/zdroj"); }
         if (a.Note != note) { a.Note = note; changed.Add("poznámka"); }
-        if (a.DurationSeconds is null || a.DurationManual)
+        if (!a.IsArchive && (a.DurationSeconds is null || a.DurationManual))
         {
             var d = manualDuration is null ? (double?)null : Math.Round(manualDuration.Value);
             if (a.DurationSeconds != d) { a.DurationSeconds = d; a.DurationManual = d is not null; changed.Add("délka"); }
@@ -297,8 +307,10 @@ public class UploadService(
             await tx.CommitAsync(ct);
         }
         // Soubory až po commitu: když smazání selže, zůstane jen osiřelý soubor (úklid), ne záznam bez souboru.
-        TryDelete(FinalPath(a));
         TryDelete(TempPath(a.Id));
+        if (a.ScanStatus == ScanStatus.Infected)
+            return new(200, "Příloha byla odebrána. Zachycený soubor zůstává v karanténě pro správce.", a.Id);
+        TryDelete(FinalPath(a));
         return new(200, "Příloha byla odebrána.", a.Id);
     }
 

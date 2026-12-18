@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using PcrMmch.Web.Data;
@@ -9,10 +10,15 @@ namespace PcrMmch.Web.Pages;
 
 /// <summary>Rozcestník podle role. Funkce případů přibudou v dalších krocích (CLAUDE.md bod 7.4–7.8).</summary>
 public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider time, Microsoft.Extensions.Options.IOptions<StorageOptions> storage, PcrMmch.Web.Services.Admin.RetentionService retention,
-    IFreeSpaceProbe freeSpace, PcrMmch.Web.Services.Mail.OutboxService outbox, PcrMmch.Web.Services.Handovers.SealService sealService) : PageModel
+    IFreeSpaceProbe freeSpace, PcrMmch.Web.Services.Mail.OutboxService outbox, PcrMmch.Web.Services.Handovers.SealService sealService,
+    PcrMmch.Web.Services.Antivirus.AntivirusStatusService antivirusStatus, PcrMmch.Web.Services.Antivirus.AntivirusScanner antivirusScanner) : PageModel
 {
     public PcrMmch.Web.Services.Handovers.SealStatus? Seal { get; private set; }
     public bool SealExpiresSoon { get; private set; }
+    public PcrMmch.Web.Services.Antivirus.AntivirusStatus? Antivirus { get; private set; }
+    /// <summary>Počty souborů podle stavu antivirové kontroly (jen počty, bez obsahu).</summary>
+    public Dictionary<ScanStatus, int> ScanCounts { get; private set; } = [];
+    public int QuarantineFiles { get; private set; }
     public string? Role { get; private set; }
     public Dictionary<string, int> UsersByRole { get; private set; } = [];
     public int ActiveUsers { get; private set; }
@@ -49,6 +55,16 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
     public int ShredNotReceived { get; private set; }
     public int ShredWarnDays => retention.Options.WarnDays;
 
+    /// <summary>Správce: soubory ve stavu „Chyba kontroly“ znovu ke kontrole (auditováno).</summary>
+    public async Task<IActionResult> OnPostRescanAsync()
+    {
+        if (!User.IsInRole(Roles.Admin)) return Forbid();
+        var n = await antivirusScanner.RequeueErrorsAsync();
+        HttpContext.RequestServices.GetRequiredService<PcrMmch.Web.Services.Antivirus.AntivirusSignal>().Notify();
+        TempData["Message"] = n == 0 ? "Žádný soubor s chybou kontroly." : $"Znovu ke kontrole: {n} souborů.";
+        return RedirectToPage(null, null, "antivir");
+    }
+
     public async Task OnGetAsync()
     {
         Role = Roles.All.FirstOrDefault(User.IsInRole);
@@ -80,6 +96,12 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             NoticeGroups = [await outbox.GroupRecipientsAsync(MmchGroups.Traffic), await outbox.GroupRecipientsAsync(MmchGroups.General)];
             Seal = sealService.Status();
             SealExpiresSoon = Seal.Ready && sealService.ExpiresSoon(Seal);
+            Antivirus = await antivirusStatus.GetAsync();
+            ScanCounts = (await db.Attachments.Where(a => a.Status == AttachmentStatus.Complete)
+                    .GroupBy(a => a.ScanStatus).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
+                .ToDictionary(x => x.Key, x => x.Count);
+            QuarantineFiles = Directory.Exists(st.QuarantineDir)
+                ? Directory.EnumerateFiles(st.QuarantineDir).Count(f => !f.EndsWith(".json", StringComparison.Ordinal)) : 0;
         }
         else if (Role == Roles.Pcr)
         {
