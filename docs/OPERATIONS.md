@@ -10,7 +10,8 @@ Zkratka `dc` = `docker compose -p pcr-mmch` (produkční projekt; vývoj má vla
 
 | Co | Kde |
 |---|---|
-| Stav kontejnerů | `dc ps` – `app` i `db` musí být `healthy` |
+| Stav kontejnerů | `dc ps` – `app`, `db` i `clamav` musí být `healthy` |
+| Antivir (dostupnost, stáří databáze, nálezy, fronta) | administrace → Správa systému → Antivirová kontrola; `dc run --rm --no-deps app antivirus-test` |
 | Zdraví aplikace | `curl -s http://127.0.0.1:8080/health/ready` |
 | Verze | `curl -s http://127.0.0.1:8080/health/live` (`{"status","version","revision","display"}`), patička aplikace |
 | Provozní stav, volné místo, fronta avíz | administrace → Správa systému (dashboard) |
@@ -360,9 +361,25 @@ select status, count(*) from cases group by status;                         -- p
 select action, count(*) from audit_events where at > now() - interval '1 day' group by action order by 2 desc;
 ```
 
+## Antivirová kontrola (od 0.12.0)
+
+Podrobný popis, nález a karanténa, výpadek clamd, aktualizace databáze: **docs/ANTIVIR.md**. Stručně:
+
+- Každý nahraný soubor (videa i ZIP včetně obsahu) kontroluje clamd ze služby `clamav`. Odeslat a stáhnout jde jen
+  soubor „Čistý“; když clamd neběží, soubory čekají „Kontroluje se“ a nic nezkontrolovaného se neuvolní.
+- Nález = soubor v `DATA_DIR/quarantine/`, audit „Antivir: nález, karanténa“, avízo na `NOTIFY_SECURITY_RECIPIENTS`.
+- „Chyba kontroly“ → přehled správce → „Znovu zkontrolovat soubory s chybou kontroly“.
+- `dc run --rm --no-deps app antivirus-test` – ověření po nasazení i při potížích (EICAR jen v paměti).
+- Virová databáze ve volume `pcr-mmch_clamav-db` se nezálohuje (stáhne se znovu); karanténa je v `DATA_DIR`
+  a zálohuje se se soubory.
+
+```sql
+select scan_status, count(*) from attachments where status = 2 group by scan_status;  -- 0 kontroluje se, 1 čistý, 2 zavirovaný, 3 chyba, 4 nekontrolováno
+```
+
 ## Otevřené provozní body
 
-- **Antivirová kontrola nahraných souborů není k dispozici** (otázka 8). SHA-256 ani kontrola přípony a
-  magických bajtů ji nenahrazují. MMCH by měla stažená videa otevírat jen na stanicích s aktuálním antivirem.
+- Antivirová kontrola (otázka 8) je od 0.12.0 zavedená (ClamAV, docs/ANTIVIR.md). Otevřené: kdo posuzuje nálezy
+  v karanténě a jak se informuje PČR; MMCH by i tak měla stažené soubory otevírat jen na stanicích s aktuálním antivirem.
 - Cíl záloh mimo server a RTO/RPO (otázka 7), HTTPS certifikát a jeho obnova (otázka 5), SMTP (otázka 4),
   firewall a síťový přístup klientů (otázka 9).
