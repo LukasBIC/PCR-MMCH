@@ -309,15 +309,17 @@ Návrat na předchozí image: jen pokud nová verze nepřinesla migrace (jinak o
 
 ### Aktualizace základních image (bezpečnostní opravy) – server jako vyvojar
 
-Image `dotnet/sdk`, `dotnet/aspnet` a `postgres` jsou připnuté na digest, takže se samy neaktualizují.
+Image `dotnet/sdk`, `dotnet/aspnet`, `postgres` a `clamav/clamav` jsou připnuté na digest, takže se samy neaktualizují.
 Jednou měsíčně (a při oznámené zranitelnosti .NET nebo PostgreSQL) je třeba digesty obnovit:
 
 ```bash
-for i in mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 postgres:17; do
+for i in mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 postgres:17 clamav/clamav:stable; do
   docker pull -q "$i" >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' "$i"
 done
 # nové digesty zapsat do: Dockerfile (2× FROM), deploy/docker-compose.yml + .env (POSTGRES_IMAGE),
 # deploy/docker-compose.dev.yml, scripts/dotnet.sh, scripts/test.sh → testy (scripts/test.sh) → commit → nový image
+# ClamAV: digest v deploy/docker-compose.yml (CLAMAV_IMAGE), docker-compose.dev.yml, tools/e2e, tools/navody a scripts/test.sh;
+# virová databáze se aktualizuje sama (freshclam), image jen kvůli opravám programu ClamAV.
 ```
 
 Aktualizace PostgreSQL v rámci řady 17 (17.x → 17.y) nevyžaduje převod dat: záloha → nový `POSTGRES_IMAGE`
