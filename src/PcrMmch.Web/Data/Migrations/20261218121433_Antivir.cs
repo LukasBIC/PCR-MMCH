@@ -33,15 +33,14 @@ namespace PcrMmch.Web.Data.Migrations
                 nullable: true);
 
             // Existující přílohy (z doby bez antiviru) = 4 „Nekontrolováno“. Po zapnutí antiviru je aplikace při startu
-            // zařadí ke kontrole (Kontroluje se) a do té doby je nejde odeslat ani stáhnout. Výchozí hodnota se pak
-            // zruší – stav vždy nastavuje aplikace.
+            // zařadí ke kontrole (Kontroluje se) a do té doby je nejde odeslat ani stáhnout. Výchozí hodnota 4 v DB
+            // zůstává kvůli návratu na 0.11.x (ta sloupec nezná); aplikace 0.12 stav vždy zapisuje sama.
             migrationBuilder.AddColumn<int>(
                 name: "scan_status",
                 table: "attachments",
                 type: "integer",
                 nullable: false,
                 defaultValue: 4);
-            migrationBuilder.Sql("ALTER TABLE attachments ALTER COLUMN scan_status DROP DEFAULT;");
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "scanned_at",

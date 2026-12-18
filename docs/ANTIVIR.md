@@ -152,6 +152,11 @@ Po obnovení se fronta zpracuje sama. Soubory „Chyba kontroly“ vrátí do fr
 `CLAMAV_ENABLED=false` a `dc up -d app` – nové soubory budou „Nekontrolováno“ a půjdou odeslat i stáhnout. Jen
 v nouzi a po dohodě s bezpečnostním manažerem; po opětovném zapnutí se tyto soubory automaticky zkontrolují.
 
+### Návrat na 0.11.x
+
+Jen **obnovou zálohy z doby před nasazením 0.12.0** (OPERATIONS.md → Aktualizace aplikace). Verze 0.11.x nezná stav
+kontroly ani karanténu – vydala by i soubor, který antivir zachytil, a nepoznala by ZIP. Samotná výměna image zpět nestačí.
+
 ## 5. Omezení
 
 - ClamAV je signaturový antivir s heuristikami – nenahrazuje antivir na stanicích MMCH, které soubory otevírají.
