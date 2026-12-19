@@ -15,8 +15,11 @@ namespace PcrMmch.Web.Pages.Mmch.Cases;
 /// o převzetí ke stažení), potvrzení převzetí a interní evidence MMCH. Sem vede odkaz z e-mailového avíza.
 /// </summary>
 public class DetailModel(AppDbContext db, CaseAccessService access, AuditService audit, MmchCaseService mmch,
-    SubmissionService submission) : PageModel
+    SubmissionService submission, Services.Mail.FilingService filing) : PageModel
 {
+    /// <summary>Odeslání protokolu do podatelny (0.13.0); null = neodesílalo se (odesílání bylo vypnuté).</summary>
+    public Services.Mail.FilingStatus? Filing { get; private set; }
+
     public Case Case { get; private set; } = null!;
     public IReadOnlyList<Attachment> Attachments { get; private set; } = [];
     public string? ReceivedByName { get; private set; }
@@ -242,6 +245,7 @@ public class DetailModel(AppDbContext db, CaseAccessService access, AuditService
         ReceivedByName = c.ReceivedById is { } r ? names.GetValueOrDefault(r) : null;
         InfoUpdatedByName = c.MmchInfo is { } i ? names.GetValueOrDefault(i.UpdatedById) : null;
         CreatedByName = names.GetValueOrDefault(c.CreatedById);
+        Filing = await filing.StatusForCaseAsync(c.Id);
 
         var changes = await db.ShredYearChanges.AsNoTracking().Where(x => x.CaseId == c.Id).OrderByDescending(x => x.Id).ToListAsync();
         var kindChanges = await db.OffenseKindChanges.AsNoTracking().Where(x => x.CaseId == c.Id).OrderByDescending(x => x.Id).ToListAsync();

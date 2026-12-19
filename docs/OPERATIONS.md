@@ -164,10 +164,29 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
 - Předání nezávisí na doručení avíza – MMCH vidí nové případy v přehledu i bez e-mailu.
 - Změna SMTP nebo příjemců: upravit `.env` a `dc up -d app`.
 - Druhy avíz (`outbox_emails.kind`): 0 = nové předání (členové skupin MMCH, záložně `NOTIFY_*`), 1 = bezpečnostní avízo
-  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`), 2 = souhrn ke skartaci, 3 = upozornění uživateli („Vaše heslo bylo změněno“).
+  o změně účtu (`NOTIFY_SECURITY_RECIPIENTS`), 2 = souhrn ke skartaci, 3 = upozornění uživateli („Vaše heslo bylo změněno“),
+  4 = PDF protokol do podatelny (0.13.0).
 - Odkaz v avízu o předání se skládá **až při odeslání** z aktuální `APP_PUBLIC_URL` (v uložené zprávě je jen
   zástupný text). Po změně adresy aplikace dostanou novou adresu i avíza, která čekají nebo se zařadí znovu –
   včetně avíz uložených verzí ≤ 0.5.0, kde byl odkaz v textu přímo (řádek s odkazem se při odeslání nahradí).
+
+## Podatelna – PDF protokol e-mailem (od 0.13.0)
+
+- Administrace → **Nastavení**: přepínač „Odesílat protokoly do podatelny“ a adresa (výchozí `FILING_DEFAULT_ADDRESS`,
+  tj. podatelna@chomutov.cz). Ukládá se v DB (`app_settings`), platí hned bez restartu. **Výchozí stav i po migraci: vypnuto.**
+- Zapnuto: odeslání případu zařadí do outboxu (ve stejné transakci) e-mail s předmětem `Předávací protokol PRE-… – ČJ …`,
+  krátkým textem a jedinou přílohou – uloženým zapečetěným PDF protokolem (`PRE-….pdf`, ověřené SHA-256). Žádná videa ani ZIP.
+  Odesílatel `SMTP_FROM`, server `SMTP_HOST:SMTP_PORT`.
+- Případy odeslané při vypnutí se **nedoposílají** (ani po zapnutí). Zpráva zařazená při zapnutí se doručí i po pozdějším
+  vypnutí; adresa se bere v okamžiku zařazení.
+- Výpadek SMTP: opakování s rostoucím odstupem (1, 2, 4 … 60 min, `NOTIFY_MAX_ATTEMPTS`), pak „Selhalo“; znovu zařadit
+  ve Frontě avíz. Trvalé chyby bez opakování: protokol větší než `FILING_MAX_ATTACHMENT_MB` (výchozí 10 MB) nebo nad limit
+  SIZE hlášený SMTP serverem, protokol chybí (skartace) nebo nesouhlasí SHA-256.
+- Audit: `filing.settings_changed` (kdo, kdy, staré → nové hodnoty), `filing.queued`, `filing.sent`,
+  `filing.attempt_failed`, `filing.failed`, `filing.test_queued`. Stav vidí MMCH v detailu případu (karta Zpracování).
+- Ověření: tlačítko „Odeslat testovací e-mail do podatelny“ (předmět `TEST – …`, testovací PDF bez údajů; funguje i při
+  vypnutém odesílání). Výsledek v seznamu na stránce Nastavení a v auditu.
+- Kontrola SQL (bez obsahu): `SELECT status, count(*) FROM outbox_emails WHERE kind = 4 GROUP BY status;`
 
 ## Přestupce (od 0.10.0)
 

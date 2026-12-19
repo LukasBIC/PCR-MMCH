@@ -499,6 +499,13 @@ async function run(browser, info) {
     Skupina bez takových uživatelů použije záložní adresy z konfigurace a přehled správy systému na to upozorní.
     Selhané avízo po opravě nastavení odešlete znovu tlačítkem <b>Zkusit znovu</b>.`,
     await shot(admin, { mark: [admin.locator('.card').filter({ hasText: 'Příjemci avíz o předání' }).first()] }));
+  await admin.goto(`${APP}/Admin/Settings`);
+  admOps('Nastavení – podatelna', `V menu <b>Nastavení</b> zapnete <b>(1) odesílání předávacích protokolů do podatelny</b> a zadáte její e-mailovou adresu.
+    Po odeslání případu ${S} pak odejde na tuto adresu e-mail se <b>zapečetěným PDF protokolem</b> (předmět s číslem předání a ČJ) – bez videí.
+    Výchozí stav je <b>vypnuto</b>; případy odeslané v době vypnutí se nedoposílají. E-mail jde přes frontu avíz s opakováním, výsledek
+    (odesláno / chyba) je v auditu, v seznamu na této stránce a v detailu případu u ${R}. Tlačítkem <b>(2) Odeslat testovací e-mail do podatelny</b>
+    ověříte doručení bez skutečného případu (předmět „TEST –“, testovací PDF). Každá změna nastavení se zapíše do auditu.`,
+    await shot(admin, { mark: [admin.getByLabel('Odesílat protokoly do podatelny'), admin.locator('#podatelna-test')], area: admin.locator('main') }));
   await admin.context().close();
 }
 

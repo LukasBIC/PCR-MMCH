@@ -34,6 +34,8 @@ builder.Services.AddOptions<AccessOptions>().Bind(cfg.GetSection(AccessOptions.S
     .ValidateOnStart();
 builder.Services.Configure<NotificationOptions>(cfg.GetSection(NotificationOptions.Section));
 builder.Services.Configure<SmtpOptions>(cfg.GetSection(SmtpOptions.Section));
+builder.Services.AddOptions<FilingOptions>().Bind(cfg.GetSection(FilingOptions.Section))
+    .Validate(f => f.MaxAttachmentMb is >= 1 and <= 100, "Filing:MaxAttachmentMb musí být 1–100.").ValidateOnStart();
 builder.Services.AddOptions<ShredOptions>().Bind(cfg.GetSection(ShredOptions.Section))
     .Validate(o => o.DefaultYears is >= 1 and <= ShredOptions.MaxDefaultYears,
         $"Shred:DefaultYears (SHRED_DEFAULT_YEARS) musí být 1–{ShredOptions.MaxDefaultYears} let.")
@@ -76,6 +78,7 @@ builder.Services.AddScoped<MmchCaseService>();
 builder.Services.AddScoped<StorageVerifier>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.UserAdminService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.PcrUnitService>();
+builder.Services.AddScoped<PcrMmch.Web.Services.Mail.FilingService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.RetentionService>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.ShredJob>();
 builder.Services.AddScoped<PcrMmch.Web.Services.Admin.TestCasePurge>();

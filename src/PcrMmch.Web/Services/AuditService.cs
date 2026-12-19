@@ -66,6 +66,13 @@ public class AuditService(AppDbContext db, IHttpContextAccessor http, TimeProvid
         public const string TestCasePurged = "case.test_purged";
         public const string NumberingReset = "handover.numbering_reset";
         public const string OutboxRetried = "outbox.retried";
+        // Podatelna (0.13.0): nastavení, zařazení protokolu, výsledek doručení, testovací e-mail.
+        public const string FilingSettingsChanged = "filing.settings_changed";
+        public const string FilingQueued = "filing.queued";
+        public const string FilingSent = "filing.sent";
+        public const string FilingAttemptFailed = "filing.attempt_failed";
+        public const string FilingFailed = "filing.failed";
+        public const string FilingTestQueued = "filing.test_queued";
         public const string AuditExported = "audit.exported";
         public const string AuditPrinted = "audit.printed";
     }

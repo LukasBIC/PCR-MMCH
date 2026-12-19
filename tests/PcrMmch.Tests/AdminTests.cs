@@ -42,7 +42,7 @@ public static class AdminHelpers
 
 public class AdminAccessTests(AppFactory app) : IClassFixture<AppFactory>
 {
-    public static readonly string[] AdminPages = ["/Admin/Users", "/Admin/Users/New", "/Admin/Audit", "/Admin/Retention", "/Admin/Outbox"];
+    public static readonly string[] AdminPages = ["/Admin/Users", "/Admin/Users/New", "/Admin/Audit", "/Admin/Retention", "/Admin/Outbox", "/Admin/Settings"];
 
     [Fact]
     public async Task Administrace_je_jen_pro_admina()

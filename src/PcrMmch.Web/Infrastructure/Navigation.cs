@@ -33,6 +33,7 @@ public static class Navigation
             new("/Admin/Audit", "Auditní log", "audit"),
             new("/Admin/Retention", "Skartační přehled", "archive"),
             new("/Admin/Outbox", "Fronta avíz", "mail"),
+            new("/Admin/Settings", "Nastavení", "gear"),
         ],
         Roles.Pcr =>
         [

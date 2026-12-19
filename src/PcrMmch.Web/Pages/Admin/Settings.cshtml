@@ -1,0 +1,80 @@
+@page
+@model PcrMmch.Web.Pages.Admin.SettingsModel
+@inject IOptions<BrandingOptions> BrandingOpts
+@{
+    var b = BrandingOpts.Value;
+    ViewData["Title"] = "Nastavení";
+    var cur = Model.Current;
+}
+<div class="page-title">
+    <div>
+        <p class="subtitle">Nastavení, která správce mění za běhu bez restartu aplikace. Každá změna se zapisuje do auditu.</p>
+    </div>
+</div>
+@if (Model.Error is not null)
+{
+    <div class="alertline error" role="alert">@Model.Error</div>
+}
+<div class="card mt-18" id="podatelna">
+    <div class="section-head">
+        <h3>Podatelna – odesílání předávacích protokolů</h3>
+        <span class="tag @(cur.Enabled ? "green" : "gray")" id="podatelna-stav">@(cur.Enabled ? "Zapnuto" : "Vypnuto")</span>
+    </div>
+    <div class="body-pad">
+        <p>Je-li zapnuto, po odeslání případu @b.SenderShort odejde na adresu podatelny e-mail se <b>zapečetěným PDF protokolem</b> v příloze
+            (předmět s číslem předání a ČJ). Videozáznamy ani ZIP se neposílají. E-mail jde přes frontu avíz s opakováním – výpadek
+            pošty odeslání případu neblokuje. Protokoly případů odeslaných v době, kdy bylo odesílání vypnuté, se <b>nedoposílají</b>.</p>
+        <form method="post" asp-page-handler="Filing" class="mt-13">
+            <div class="form-grid">
+                <div class="field full">
+                    <label class="check-row"><input type="checkbox" asp-for="FilingEnabled" /> <span>Odesílat protokoly do podatelny</span></label>
+                </div>
+                <div class="field full">
+                    <label asp-for="FilingAddress">E-mailová adresa podatelny</label>
+                    <input asp-for="FilingAddress" type="email" maxlength="@PcrMmch.Web.Services.Mail.FilingService.AddressMax" required placeholder="@Model.Options.DefaultAddress" />
+                    <small>Jedna adresa. Výchozí: @Model.Options.DefaultAddress.</small>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-13">@Icons.Get("check") Uložit nastavení podatelny</button>
+        </form>
+        <div class="mini-section">
+            <h4>Ověření doručení</h4>
+            <p class="form-note">Odešle na uloženou adresu (@cur.Address) zprávu s předmětem začínajícím „TEST –“ a testovacím PDF bez údajů o případech.
+                Funguje i při vypnutém odesílání.</p>
+            <form method="post" asp-page-handler="Test">
+                <button type="submit" class="btn btn-secondary" id="podatelna-test">@Icons.Get("mail") Odeslat testovací e-mail do podatelny</button>
+            </form>
+        </div>
+        <dl class="kv mt-18">
+            <dt>Odesílatel</dt><dd>@Model.Smtp.From</dd>
+            <dt>Poštovní server</dt><dd>@(Model.DeliveryEnabled ? $"{Model.Smtp.Mode}{(string.IsNullOrEmpty(Model.Smtp.Host) ? "" : $" · {Model.Smtp.Host}:{Model.Smtp.Port}")}" : "odesílání e-mailů je vypnuté (SMTP_MODE=None) – zprávy zůstanou ve frontě")</dd>
+            <dt>Limit přílohy</dt><dd>@Model.Options.MaxAttachmentMb MB (FILING_MAX_ATTACHMENT_MB); větší protokol se neodešle a zpráva skončí jako selhaná</dd>
+            <dt>Naposledy změněno</dt><dd>@(cur.UpdatedAt is null ? "zatím neuloženo (výchozí stav: vypnuto)" : $"{AppTime.Format(cur.UpdatedAt)}{(cur.UpdatedBy is null ? "" : " · " + cur.UpdatedBy)}")</dd>
+        </dl>
+        <h4 class="mt-18">Poslední zprávy do podatelny</h4>
+        <div class="table-wrap">
+            <table id="podatelna-zpravy">
+                <thead><tr><th>Zařazeno</th><th>Zpráva</th><th>Adresa</th><th>Stav</th><th>Pokusy</th><th>Poslední chyba</th></tr></thead>
+                <tbody>
+                @if (Model.Recent.Count == 0)
+                {
+                    <tr><td colspan="6"><div class="empty">Zatím žádná zpráva.</div></td></tr>
+                }
+                @foreach (var m in Model.Recent)
+                {
+                    var tag = PcrMmch.Web.Pages.Admin.OutboxModel.StatusTag(m.Status);
+                    <tr>
+                        <td>@AppTime.Format(m.CreatedAt)</td>
+                        <td class="wrap">@PcrMmch.Web.Services.Mail.FilingService.AdminSubject(m)</td>
+                        <td class="wrap">@m.To</td>
+                        <td><span class="tag @tag.Css">@tag.Text</span><small>@(m.Status == OutboxStatus.Sent ? AppTime.Format(m.SentAt) : m.Status == OutboxStatus.Pending ? "další pokus " + AppTime.Format(m.NextAttemptAt) : "")</small></td>
+                        <td>@m.Attempts</td>
+                        <td class="wrap"><small>@m.LastError</small></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="form-note">Selhané zprávy lze znovu zařadit ve <a href="/Admin/Outbox?stav=selhalo">Frontě avíz</a>.</p>
+    </div>
+</div>

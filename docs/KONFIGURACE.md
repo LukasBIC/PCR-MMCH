@@ -68,6 +68,8 @@ se nastaví v `docker-compose.override.yml` (DEPLOYMENT.md → Vzhled a texty pr
 | `SMTP_FROM_NAME` | prázdné (= „Předávání videozáznamů“) | `Smtp:FromName` | jméno odesílatele |
 | `SMTP_USERNAME` | prázdné | `Smtp:UserName` | přihlášení k SMTP, vyžaduje-li ho server |
 | `SMTP_PASSWORD` **T** | prázdné | `Smtp:Password` | heslo k SMTP |
+| `FILING_DEFAULT_ADDRESS` | `podatelna@chomutov.cz` | `Filing:DefaultAddress` | adresa podatelny předvyplněná v administraci (Nastavení), dokud ji správce neuloží. **Zapnutí a skutečná adresa se ukládají v DB**, ne v `.env` (0.13.0) |
+| `FILING_MAX_ATTACHMENT_MB` | `10` | `Filing:MaxAttachmentMb` | největší PDF protokol poslaný do podatelny (1–100 MB); větší → zpráva selže bez opakování. Hlásí-li SMTP server limit (SIZE), kontroluje se i ten |
 | `NOTIFY_RECIPIENTS` | prázdné | `Notifications:Recipients` | **záložní** příjemci avíz o předání (čárkou) pro skupinu bez uživatelů s e-mailem |
 | `NOTIFY_TRAFFIC_RECIPIENTS` | prázdné (= `NOTIFY_RECIPIENTS`) | `Notifications:TrafficRecipients` | záložní příjemci pro „Dopravní přestupky“ |
 | `NOTIFY_GENERAL_RECIPIENTS` | prázdné (= `NOTIFY_RECIPIENTS`) | `Notifications:GeneralRecipients` | záložní příjemci pro „Obecné a ostatní přestupky“ |

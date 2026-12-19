@@ -18,13 +18,15 @@ public record SubmitResult(SubmitStatus Status, string? HandoverNumber = null, I
 /// <summary>
 /// Odeslání případu na MMCH (CLAUDE.md bod 3 – Předání). Vše v jedné transakci:
 /// zámek řádku případu (FOR UPDATE) → kontrola připravenosti a souborů → číslo ze sekvence →
-/// neměnný JSON snímek → PDF protokol (SHA-256) → záznam předání → zamčení případu → avízo do outboxu → audit.
+/// neměnný JSON snímek → PDF protokol (SHA-256) → záznam předání → zamčení případu → avízo do outboxu
+/// (+ protokol do podatelny, je-li zapnuto) → audit.
 /// Duplicitní odeslání brání zámek; druhou pojistkou je unikátní index handovers(case_id).
 /// </summary>
 public class SubmissionService(
     AppDbContext db, CaseAccessService access, AuditService audit, OutboxService outbox, OutboxSignal outboxSignal,
     UploadService uploads, IOptions<StorageOptions> storage, IOptions<BrandingOptions> branding, SealService seal,
-    IOptions<ProtocolOptions> protocol, IOptions<ShredOptions> shred, TimeProvider time, ILogger<SubmissionService> log)
+    IOptions<ProtocolOptions> protocol, IOptions<ShredOptions> shred, TimeProvider time, ILogger<SubmissionService> log,
+    FilingService filing)
 {
     private const UnixFileMode ReadOnly0440 = UnixFileMode.UserRead | UnixFileMode.GroupRead;
 
@@ -119,6 +121,8 @@ public class SubmissionService(
             c.UpdatedAt = now;
             await outbox.EnqueueHandoverNoticesAsync(c.Id, number, now, snapshot.Attachments.Count,
                 snapshot.Case.OffenseKind ?? OffenseKind.Unspecified, ct: ct);
+            // Podatelna (0.13.0): jen při zapnutém odesílání; PDF se přiloží až při doručení z úložiště.
+            await filing.EnqueueProtocolAsync(c.Id, number, c.CaseNumber, now, ct);
             audit.Add(AuditService.Actions.CaseSubmitted, caseId: c.Id, target: number,
                 detail: $"files={files.Count}; bytes={snapshot.TotalBytes}");
 

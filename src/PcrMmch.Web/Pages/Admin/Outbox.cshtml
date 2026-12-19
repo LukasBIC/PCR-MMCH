@@ -61,7 +61,7 @@
                     var tag = PcrMmch.Web.Pages.Admin.OutboxModel.StatusTag(m.Status);
                     <tr>
                         <td>@AppTime.Format(m.CreatedAt)</td>
-                        <td class="wrap"><strong>@m.Subject</strong></td>
+                        <td class="wrap"><strong>@PcrMmch.Web.Services.Mail.FilingService.AdminSubject(m)</strong>@if (m.Kind == OutboxKind.Filing) {<small>podatelna · příloha PDF</small>}</td>
                         <td class="wrap">@(string.IsNullOrEmpty(m.To) ? "—" : m.To)</td>
                         <td><span class="tag @tag.Css">@tag.Text</span><small>@(m.Status == OutboxStatus.Sent ? AppTime.Format(m.SentAt) : m.Status == OutboxStatus.Pending ? "další pokus " + AppTime.Format(m.NextAttemptAt) : "")</small></td>
                         <td>@m.Attempts</td>
@@ -91,6 +91,6 @@
                 <a class="btn btn-secondary btn-sm show-all" id="vse-avize" href="@Model.ListUrl(true)">@ListPreview.ShowAllText @Icons.Get("arrow")</a>
             }
         </div>
-        <div class="alertline">@Icons.Get("info") Avíza neobsahují osobní údaje ani videozáznamy.</div>
+        <div class="alertline">@Icons.Get("info") Avíza neobsahují osobní údaje ani videozáznamy. Výjimkou jsou zprávy do podatelny (Nastavení): obsahují zapečetěný PDF protokol (bez videí); jejich předmět je zde zkrácený bez ČJ.</div>
     </div>
 </div>
