@@ -169,6 +169,28 @@
                 {
                     <span class="tag green">@Icons.Get("check") Převzato @AppTime.Format(c.ReceivedAt)@(Model.ReceivedByName is null ? "" : " · " + Model.ReceivedByName)</span>
                 }
+                <div class="mini-section" id="podatelna">
+                    <h4>Podatelna (protokol e-mailem)</h4>
+                    @if (Model.Filing is not { } f)
+                    {
+                        <p class="form-note">Protokol se do podatelny neodesílal (odesílání bylo při odeslání případu vypnuté).</p>
+                    }
+                    else if (f.Status == OutboxStatus.Sent)
+                    {
+                        <span class="tag green" id="podatelna-stav">@Icons.Get("check") Odesláno @AppTime.Format(f.SentAt)</span>
+                        <p class="form-note">Na adresu @f.To · zapečetěný PDF protokol v příloze.</p>
+                    }
+                    else if (f.Status == OutboxStatus.Pending)
+                    {
+                        <span class="tag amber" id="podatelna-stav">Čeká na odeslání</span>
+                        <p class="form-note">Na adresu @f.To · pokusů @f.Attempts@(f.Attempts > 0 ? $", další {AppTime.Format(f.NextAttemptAt)}" : "").@if (f.LastError is not null) {<br /><small>Poslední chyba: @f.LastError</small>}</p>
+                    }
+                    else
+                    {
+                        <span class="tag red" id="podatelna-stav">@Icons.Get("warning") Chyba odeslání</span>
+                        <p class="form-note">Na adresu @f.To · pokusů @f.Attempts. @f.LastError<br />Administrátor ji může znovu zařadit ve Frontě avíz; jinak protokol do podatelny doručte ručně.</p>
+                    }
+                </div>
                 <div class="mini-section">
                     <h4>Interní evidence @b.RecipientShort</h4>
                     @if (c.PurgedAt is not null)
