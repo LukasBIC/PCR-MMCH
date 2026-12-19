@@ -49,6 +49,17 @@ public class ConfiguredMailTransport(IOptions<SmtpOptions> smtp, IOptions<Storag
                     await client.ConnectAsync(O.Host ?? throw new InvalidOperationException("Není nastaven poštovní (SMTP) server."), O.Port, security, ct);
                     if (!string.IsNullOrEmpty(O.UserName))
                         await client.AuthenticateAsync(O.UserName, O.Password ?? "", ct);
+                    // Server hlásí limit velikosti (ESMTP SIZE) – větší zprávu ani nezkoušet, opakování nepomůže.
+                    if (client.MaxSize > 0)   // 0 = server SIZE nehlásí
+                    {
+                        using var measure = new MimeKit.IO.MeasuringStream();
+                        await message.WriteToAsync(measure, ct);
+                        if (measure.Length > (long)client.MaxSize)
+                        {
+                            await client.DisconnectAsync(quit: true, ct);
+                            throw new PermanentMailException($"Zpráva má {measure.Length / 1024} KB, SMTP server přijme nejvýše {client.MaxSize / 1024} KB.");
+                        }
+                    }
                     await client.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(message), ct);
                     await client.DisconnectAsync(quit: true, ct);
                 }

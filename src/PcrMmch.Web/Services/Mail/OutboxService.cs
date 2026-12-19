@@ -14,7 +14,7 @@ namespace PcrMmch.Web.Services.Mail;
 /// </summary>
 public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<NotificationOptions> notifications,
     IOptions<SmtpOptions> smtp, IOptions<BrandingOptions> branding, TimeProvider time, ILogger<OutboxService> log,
-    AuditService audit, OutboxSignal signal)
+    AuditService audit, OutboxSignal signal, IOptions<StorageOptions> storage, IOptions<FilingOptions> filing, FilingService filingService)
 {
     public bool DeliveryEnabled => transport.Enabled;
 
@@ -418,17 +418,21 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             mail.Attempts++;
             try
             {
-                await transport.SendAsync(BuildMessage(mail), ct);
+                await transport.SendAsync(await BuildMessageAsync(mail, ct), ct);
                 mail.Status = OutboxStatus.Sent;
                 mail.SentAt = time.GetUtcNow();
                 mail.LastError = null;
                 sent++;
+                AuditFiling(mail, AuditService.Actions.FilingSent, true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                var error = $"{ex.GetType().Name}: {ex.Message}";
+                var error = ex is PermanentMailException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
                 mail.LastError = error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
-                if (mail.Attempts >= maxAttempts)
+                // Trvalá chyba (příloha nad limit, chybějící protokol) – opakování nepomůže.
+                var final = mail.Attempts >= maxAttempts || ex is PermanentMailException;
+                AuditFiling(mail, final ? AuditService.Actions.FilingFailed : AuditService.Actions.FilingAttemptFailed, false);
+                if (final)
                 {
                     mail.Status = OutboxStatus.Failed;
                     log.LogError("Avízo {MailId} se nepodařilo doručit ani po {Attempts} pokusech: {Error}", mail.Id, mail.Attempts, mail.LastError);
@@ -449,7 +453,51 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
     /// <summary>1, 2, 4, … minut, nejvýše 60 minut mezi pokusy.</summary>
     public static TimeSpan Backoff(int attempts) => TimeSpan.FromMinutes(Math.Min(60, Math.Pow(2, Math.Max(0, attempts - 1))));
 
-    private MimeMessage BuildMessage(OutboxEmail mail)
+    /// <summary>Výsledek doručení zprávy do podatelny do auditu (kdo = system, adresa, pokus, chyba).</summary>
+    private void AuditFiling(OutboxEmail mail, string action, bool success)
+    {
+        if (mail.Kind != OutboxKind.Filing) return;
+        var detail = $"adresa: {mail.To}; pokus {mail.Attempts}" + (mail.CaseId is null ? "; testovací e-mail" : "")
+            + (success ? "" : $"; chyba: {mail.LastError}");
+        audit.Add(action, caseId: mail.CaseId, target: $"outbox:{mail.Id}", detail: detail.Length > 2000 ? detail[..2000] : detail, success: success,
+            userName: "system");
+    }
+
+    /// <summary>
+    /// PDF pro zprávu do podatelny: protokol případu z úložiště (ověřené SHA-256), u testu testovací PDF.
+    /// Chybějící / změněný protokol nebo překročený limit = trvalá chyba.
+    /// </summary>
+    private async Task<(string FileName, byte[] Bytes)> FilingAttachmentAsync(OutboxEmail mail, CancellationToken ct)
+    {
+        string name;
+        byte[] bytes;
+        if (mail.CaseId is not { } caseId)
+        {
+            name = "TEST-podatelna.pdf";
+            bytes = filingService.TestPdf();
+        }
+        else
+        {
+            var h = await db.Handovers.AsNoTracking().Where(x => x.CaseId == caseId)
+                .Select(x => new { x.Number, x.ProtocolStorageKey, x.ProtocolSha256 }).FirstOrDefaultAsync(ct)
+                ?? throw new PermanentMailException("Případ nemá předávací protokol.");
+            var path = Path.Combine(storage.Value.Root, h.ProtocolStorageKey);
+            if (string.IsNullOrEmpty(h.ProtocolStorageKey) || !File.Exists(path))
+                throw new PermanentMailException($"Protokol {h.Number} není v úložišti (případ mohl být skartován).");
+            var size = new FileInfo(path).Length;
+            if (size > filing.Value.MaxAttachmentBytes)
+                throw new PermanentMailException($"Protokol {h.Number} má {size / 1024} KB, limit přílohy je {filing.Value.MaxAttachmentMb} MB (FILING_MAX_ATTACHMENT_MB).");
+            bytes = await File.ReadAllBytesAsync(path, ct);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != h.ProtocolSha256)
+                throw new PermanentMailException($"Protokol {h.Number} nesouhlasí s uloženým SHA-256 – neodesílá se.");
+            name = $"{h.Number}.pdf";
+        }
+        if (bytes.Length > filing.Value.MaxAttachmentBytes)
+            throw new PermanentMailException($"Příloha má {bytes.Length / 1024} KB, limit je {filing.Value.MaxAttachmentMb} MB.");
+        return (name, bytes);
+    }
+
+    private async Task<MimeMessage> BuildMessageAsync(OutboxEmail mail, CancellationToken ct)
     {
         var o = smtp.Value;
         var m = new MimeMessage();
@@ -460,10 +508,22 @@ public class OutboxService(AppDbContext db, IMailTransport transport, IOptions<N
             throw new InvalidOperationException("Zpráva nemá příjemce.");
         m.Subject = mail.Subject;
         m.MessageId = $"{mail.Id:N}@pcr-mmch";
-        m.Body = new TextPart("plain") { Text = BodyForSending(mail) };
+        var text = new TextPart("plain") { Text = BodyForSending(mail) };
+        if (mail.Kind == OutboxKind.Filing)
+        {
+            var (fileName, pdf) = await FilingAttachmentAsync(mail, ct);
+            var builder = new BodyBuilder { TextBody = text.Text };
+            builder.Attachments.Add(fileName, pdf, new ContentType("application", "pdf"));
+            m.Body = builder.ToMessageBody();
+        }
+        else
+            m.Body = text;
         return m;
     }
 }
+
+/// <summary>Chyba doručení, kterou opakování nevyřeší (zpráva hned přejde do stavu Selhalo).</summary>
+public class PermanentMailException(string message) : Exception(message);
 
 /// <summary>Probuzení workeru hned po odeslání případu (jinak běží v intervalu).</summary>
 public class OutboxSignal
