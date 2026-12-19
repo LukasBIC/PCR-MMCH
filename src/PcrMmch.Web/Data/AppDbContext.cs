@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ShredRun> ShredRuns => Set<ShredRun>();
     public DbSet<OutboxEmail> OutboxEmails => Set<OutboxEmail>();
     public DbSet<PasswordHistory> PasswordHistory => Set<PasswordHistory>();
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<PcrUnit> PcrUnits => Set<PcrUnit>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -41,6 +42,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.ToTable("pcr_units");
             e.Property(x => x.Name).HasMaxLength(Services.Admin.UserAdminService.UnitMax).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
+        });
+        b.Entity<AppSetting>(e =>
+        {
+            e.ToTable("app_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(100);
+            e.Property(x => x.Value).HasMaxLength(1000).IsRequired();
         });
         b.Entity<AppRole>().ToTable("roles");
         b.Entity<IdentityUserRole<Guid>>().ToTable("user_roles");

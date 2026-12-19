@@ -375,6 +375,23 @@ public enum OutboxKind
     ShredDigest = 2,
     /// <summary>Upozornění přímo uživateli na jeho účet („Vaše heslo bylo změněno“).</summary>
     UserNotice = 3,
+    /// <summary>
+    /// Zapečetěný PDF protokol do podatelny / spisové služby (0.13.0). PDF se přikládá až při doručení z úložiště
+    /// (ověřené SHA-256); CaseId null = testovací e-mail z administrace s testovacím PDF.
+    /// </summary>
+    Filing = 4,
+}
+
+/// <summary>
+/// Nastavení měnitelné administrátorem za běhu (bez restartu), klíč → hodnota (0.13.0). Chybějící záznam = výchozí hodnota
+/// v kódu. Změny se auditují.
+/// </summary>
+public class AppSetting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Guid? UpdatedById { get; set; }
 }
 
 public class OutboxEmail

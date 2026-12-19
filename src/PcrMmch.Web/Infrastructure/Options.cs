@@ -192,6 +192,23 @@ public class SmtpOptions
 /// Skartace (od 0.10.0): datum skartace = datum odeslání na MMCH + <see cref="DefaultYears"/> let (MMCH ho může změnit).
 /// Výmaz provádí jen denní úloha (žádné tlačítko). Bez <see cref="Enabled"/> běží úloha v režimu dry-run (jen výpis do logu).
 /// </summary>
+/// <summary>
+/// Odesílání PDF protokolů do podatelny (0.13.0). Zapnutí a adresu mění administrátor v aplikaci (tabulka app_settings);
+/// zde jen výchozí adresa pro formulář a limit velikosti přílohy.
+/// </summary>
+public class FilingOptions
+{
+    public const string Section = "Filing";
+    /// <summary>Adresa předvyplněná v nastavení, dokud ji administrátor neuloží.</summary>
+    public string DefaultAddress { get; set; } = "podatelna@chomutov.cz";
+    /// <summary>
+    /// Největší PDF, které se pošle (MB). Větší se neodešle (trvalá chyba, bez opakování) – zpráva s přílohou je v base64
+    /// o ~37 % větší, proto drž limit pod limitem SMTP serveru. Pokud server hlásí SIZE, kontroluje se i ten.
+    /// </summary>
+    public int MaxAttachmentMb { get; set; } = 10;
+    public long MaxAttachmentBytes => (long)MaxAttachmentMb * 1024 * 1024;
+}
+
 public class ShredOptions
 {
     public const string Section = "Shred";
