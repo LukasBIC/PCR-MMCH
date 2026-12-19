@@ -120,13 +120,20 @@ Pokud ho bude ZoKB pro tento systém vyžadovat, je to otevřený bod.
 | Pracovníci PČR | jméno, login, e-mail, útvar, služební číslo, telefon | `users`, protokol (předávající) | administrátor; v protokolu MMCH | účet do smazání/anonymizace; v protokolu do skartace případu |
 | Pracovníci MMCH | jméno, login, e-mail, skupiny | `users` | administrátor; jméno přebírajícího v případu | dtto |
 | Všichni uživatelé | login, IP adresa, čas a úkon | `audit_events` | administrátor | **nestanoveno** (audit se nemaže) |
+| Přestupce, předávající (PČR) | celý PDF protokol (jméno, datum narození, ČJ, popis, předávající) | e-mail do podatelny (0.13.0, jen je-li zapnuto), poštovní server, spisová služba | podatelna / spisová služba MMCH | podle spisového a skartačního řádu MMCH – **výmaz v aplikaci e-mail ani záznam ve spisové službě nemaže** |
 | Všichni uživatelé | e-mailová adresa, text avíza | `outbox_emails` | administrátor (fronta avíz) | fronta se nečistí (avíza neobsahují údaje o přestupci) – doporučeno stanovit |
 | Všichni uživatelé | hash hesla, historie hashů | `users`, `password_history` | nikdo | do změny / smazání účtu |
 | Návštěvníci | IP, čas, URL bez query stringu | log Apache | správce serveru | podle logrotate (výchozí Debian 14 dní) |
 | – | logy kontejnerů (loginy, ID případů) | Docker | správce serveru | rotace 10 × 20 MB |
 
-Minimalizace: avízo neobsahuje jméno přestupce, ČJ, název případu ani video; logy neobsahují údaje o přestupcích ani
+Minimalizace: avízo neobsahuje jméno přestupce, ČJ, název případu ani video (výjimka: e-mail do podatelny, viz níže); logy neobsahují údaje o přestupcích ani
 původní názvy souborů; přístupový log je bez vyhledávacích dotazů. Testy, E2E a návody používají jen syntetická data.
+
+**Podatelna (0.13.0, výchozí stav vypnuto):** po zapnutí administrátorem odchází zapečetěný PDF protokol s osobními údaji
+přestupce e-mailem (`SMTP_HOST`, port 25) na adresu podatelny. Přenos v MAN je chráněn jen tím, co podporuje SMTP server
+(`SMTP_SECURITY`; bez STARTTLS jde zpráva nešifrovaně) – před zapnutím ověřit u správce pošty, že spojení zůstává v interní síti
+a podatelna je oprávněným příjemcem. Videa ani ZIP se neposílají. Zapnutí, adresa a výsledek každého pokusu jsou v auditu;
+administrátor vidí ve frontě jen číslo předání (předmět bez ČJ), ne obsah protokolu.
 
 Práva subjektů (přístup, výmaz, oprava) se vyřizují mimo aplikaci podle postupů MMCH; aplikace umožňuje dohledat
 případ podle jména (MMCH) a opravu údajů jen u rozpracovaného případu (PČR). Odeslaný snímek a protokol jsou neměnné.

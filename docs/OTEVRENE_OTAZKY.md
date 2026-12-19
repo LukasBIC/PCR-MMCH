@@ -13,6 +13,7 @@ Neschválené body jsou v aplikaci konfigurovatelné s restriktivním výchozím
 | 7 | Cíl záloh mimo server a požadovaná doba obnovy | neurčeno |
 | 8 | ~~Antivirová kontrola nahraných souborů~~ **Zavedeno v 0.12.0:** ClamAV (clamd v compose), kontrola každého souboru včetně obsahu ZIP, odeslat/stáhnout jen „Čistý“, karanténa a avízo bezpečnosti (docs/ANTIVIR.md). Otevřené: kdo posuzuje nálezy a jak se informuje PČR | `CLAMAV_ENABLED=true`, `CLAMAV_*` |
 | 9 | Síťový přístup klientů PČR a MMCH (firewall, MAN) | neověřeno |
+| 10 | Podatelna (0.13.0): šifrování SMTP na CVSA018:25 (STARTTLS?), limit velikosti zprávy na serveru, souhlas s posíláním osobních údajů v PDF e-mailem a zpracování ve spisové službě (zakládání, skartace) | odesílání vypnuto, dokud ho administrátor nezapne; limit `FILING_MAX_ATTACHMENT_MB=10` |
 
 ## Zjištění z kontroly 16. 12. 2026 (VYSLEDKY_TESTU.md, BEZPECNOST.md)
 

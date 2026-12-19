@@ -78,6 +78,9 @@ services:
       Smtp__FromName: ${SMTP_FROM_NAME:-}
       Smtp__UserName: ${SMTP_USERNAME:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
+      # Podatelna (0.13.0): zapnutí a adresu mění administrátor v aplikaci; zde jen výchozí adresa a limit přílohy.
+      Filing__DefaultAddress: ${FILING_DEFAULT_ADDRESS:-podatelna@chomutov.cz}
+      Filing__MaxAttachmentMb: ${FILING_MAX_ATTACHMENT_MB:-10}
       Notifications__Recipients__0: ${NOTIFY_RECIPIENTS:-}
       Notifications__TrafficRecipients__0: ${NOTIFY_TRAFFIC_RECIPIENTS:-}
       Notifications__GeneralRecipients__0: ${NOTIFY_GENERAL_RECIPIENTS:-}

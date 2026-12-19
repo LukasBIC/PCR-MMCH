@@ -3,6 +3,26 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.13.0 – 19. 12. 2026
+
+### Přidáno
+- **Podatelna:** po odeslání případu PČR může odejít zapečetěný PDF protokol e-mailem na adresu podatelny / spisové služby
+  (předmět `Předávací protokol PRE-… – ČJ …`, krátký text, jediná příloha – uložený protokol ověřený SHA-256; bez videí a ZIP).
+- Administrace → **Nastavení**: přepínač „Odesílat protokoly do podatelny“ a adresa (výchozí `podatelna@chomutov.cz`,
+  `FILING_DEFAULT_ADDRESS`). Ukládá se v DB (`app_settings`), mění se bez restartu. **Výchozí stav vypnuto, i po migraci.**
+  Případy odeslané v době vypnutí se nedoposílají.
+- Tlačítko **„Odeslat testovací e-mail do podatelny“** (předmět `TEST – …`, testovací PDF bez údajů, i při vypnutém odesílání).
+- Doručení přes stávající outbox s opakováním (nový druh zprávy 4); výpadek SMTP odeslání případu neblokuje. Výsledek
+  v auditu (`filing.*`), na stránce Nastavení a v detailu případu u MMCH (karta Zpracování → Podatelna).
+- Limit přílohy `FILING_MAX_ATTACHMENT_MB` (výchozí 10 MB) a kontrola limitu SIZE hlášeného SMTP serverem; překročení,
+  chybějící nebo změněný protokol = chyba bez opakování.
+- Audit změn nastavení (kdo, kdy, staré → nové hodnoty) a každého pokusu o doručení.
+
+### Změněno
+- Fronta avíz ukazuje u zpráv do podatelny předmět bez ČJ (administrátor nevidí údaje případů).
+- Nápověda, návod administrátora (kapitola Nastavení – podatelna), OPERATIONS, BEZPECNOST, KONFIGURACE, `.env.example`.
+- E2E: kontroly AD-03A (výchozí vypnuto, zapnutí, testovací e-mail s PDF v Mailpitu) a AD-08A (protokol do podatelny).
+
 ## 0.12.1 – 18. 12. 2026
 
 ### Přidáno

@@ -156,6 +156,10 @@
             <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
                 historie a auditu; samostatné PDF potvrzení se nevytváří. Potvrzení vytvořená ve starších verzích najdete ke stažení na záložce <b>Historie</b>.</li>
         </ol>
+        <h4>Podatelna</h4>
+        <p>Pokud administrátor zapnul odesílání do podatelny, ukazuje karta <b>Zpracování @b.RecipientShort</b> v detailu případu, zda byl zapečetěný
+            PDF protokol odeslán e-mailem do podatelny (<b>Odesláno</b> s časem a adresou, <b>Čeká na odeslání</b>, nebo <b>Chyba odeslání</b>).
+            Při chybě, kterou nevyřeší ani opakování, požádejte administrátora o nové zařazení, nebo protokol doručte do podatelny ručně.</p>
         <h4>Interní evidence @b.RecipientShort</h4>
         <ol class="help-steps">
             <li>Číslo <b>eSPIS</b> a <b>poznámka</b> jsou jen pro @b.RecipientShort; @b.SenderShort je nevidí. Uložíte je tlačítkem <b>Uložit interní údaje</b>.</li>
@@ -222,6 +226,12 @@
             <li><b>Fronta avíz</b>: stav e-mailových avíz, příjemci podle skupin @b.RecipientShort a opakování selhaných zpráv tlačítkem <b>Zkusit znovu</b>.
                 Avíza o předání dostávají aktivní uživatelé @b.RecipientShort s e-mailem ve skupině podle druhu přestupku. Má-li skupina nikoho,
                 použijí se záložní adresy z konfigurace a přehled správy systému na to upozorní.</li>
+            <li><b>Nastavení – podatelna</b>: přepínač <b>Odesílat protokoly do podatelny</b> a e-mailová adresa podatelny (výchozí stav vypnuto).
+                Je-li zapnuto, po odeslání případu @b.SenderShort odejde na adresu podatelny e-mail se zapečetěným PDF protokolem v příloze
+                (předmět s číslem předání a ČJ, bez videí a ZIP). Případy odeslané při vypnutí se nedoposílají. E-mail jde přes frontu avíz
+                s opakováním; výsledek je v auditu, v seznamu na stránce Nastavení a v detailu případu u @b.RecipientShort. Protokol větší než
+                limit přílohy se neodešle (chyba bez opakování). Tlačítko <b>Odeslat testovací e-mail do podatelny</b> pošle zprávu označenou
+                „TEST –“ s testovacím PDF. Každá změna nastavení se zapisuje do auditu (kdo, kdy, staré a nové hodnoty).</li>
         </ol>
     </div>
 </section>

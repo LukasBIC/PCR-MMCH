@@ -230,6 +230,34 @@ async function run() {
     await admin.locator('#pristup-odepren').waitFor();
     return '/Pcr/Cases/New i /Mmch/Cases → stránka Přístup odepřen';
   });
+  // Podatelna (0.13.0): výchozí stav vypnuto, zapnutí s auditem, testovací e-mail s PDF do Mailpitu.
+  const FILING = 'podatelna-e2e@example.invalid';
+  async function mailpitWait(pred, what) {
+    for (let i = 0; i < 45; i++) {
+      const msgs = (await (await fetch(`${MAIL}/api/v1/messages?limit=200`)).json()).messages ?? [];
+      const m = msgs.find(pred);
+      if (m) return await (await fetch(`${MAIL}/api/v1/message/${m.ID}`)).json();
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    throw new Error(`${what} nedorazil(o) do Mailpitu`);
+  }
+  await check('AD-03A', 'Administrátor', 'Podatelna: výchozí stav vypnuto, zapnutí a testovací e-mail s PDF (Mailpit)', async c => {
+    await admin.goto(`${APP}/Admin/Settings`);
+    expect((await admin.locator('#podatelna-stav').innerText()).includes('Vypnuto'), 'podatelna není ve výchozím stavu vypnutá');
+    await admin.getByLabel('E-mailová adresa podatelny').fill(FILING);
+    await admin.getByLabel('Odesílat protokoly do podatelny').check();
+    await admin.getByRole('button', { name: 'Uložit nastavení podatelny' }).click();
+    await admin.locator('#podatelna-stav', { hasText: 'Zapnuto' }).waitFor();
+    await admin.getByRole('button', { name: 'Odeslat testovací e-mail do podatelny' }).click();
+    const full = await mailpitWait(m => (m.Subject ?? '').startsWith('TEST – ') && (m.To ?? []).some(t => t.Address === FILING), 'testovací e-mail');
+    const pdf = (full.Attachments ?? []).filter(a => a.ContentType === 'application/pdf');
+    expect(pdf.length === 1 && (full.Attachments ?? []).length === 1, `testovací e-mail má ${(full.Attachments ?? []).length} příloh`);
+    await admin.goto(`${APP}/Admin/Audit`);
+    expect((await admin.locator('main').innerText()).includes('Změna nastavení podatelny'), 'změna nastavení podatelny není v auditu');
+    await admin.goto(`${APP}/Admin/Settings`);
+    await c.shot(admin);
+    return `zapnuto na ${FILING}; „${full.Subject}“ s přílohou ${pdf[0].FileName}; změna v auditu`;
+  });
 
   // ---------- PČR ----------
   const pcr = await newSession();
@@ -528,10 +556,10 @@ async function run() {
     let msgs = [];
     for (let i = 0; i < 45; i++) {
       msgs = (await (await fetch(`${MAIL}/api/v1/messages?limit=200`)).json()).messages ?? [];
-      if (msgs.some(m => (m.Subject ?? '').includes(st.handover))) break;
+      if (msgs.some(m => (m.Subject ?? '').startsWith('Nové předání') && (m.Subject ?? '').includes(st.handover))) break;
       await new Promise(r => setTimeout(r, 2000));
     }
-    const av = msgs.find(m => (m.Subject ?? '').includes(st.handover));
+    const av = msgs.find(m => (m.Subject ?? '').startsWith('Nové předání') && (m.Subject ?? '').includes(st.handover));
     expect(av, `avízo s ${st.handover} nedorazilo (zpráv v Mailpitu: ${msgs.length})`);
     const full = await (await fetch(`${MAIL}/api/v1/message/${av.ID}`)).json();
     const body = `${full.Subject}\n${full.Text}\n${full.HTML}`;
@@ -541,6 +569,22 @@ async function run() {
     await admin.goto(`${APP}/Admin/Outbox`);
     await c.shot(admin);
     return `${msgs.length} e-mailů v Mailpitu; avízo „${full.Subject}“ → ${to}; bez přílohy a bez jména přestupce`;
+  });
+  await check('AD-08A', 'Administrátor', `Podatelna: zapečetěný PDF protokol bez videí, stav v detailu ${R}`, async c => {
+    const full = await mailpitWait(m => (m.Subject ?? '').startsWith('Předávací protokol ' + st.handover) && (m.To ?? []).some(t => t.Address === FILING), 'protokol do podatelny');
+    const atts = full.Attachments ?? [];
+    expect(atts.length === 1 && atts[0].ContentType === 'application/pdf' && atts[0].FileName === `${st.handover}.pdf`,
+      `příloha: ${atts.map(a => `${a.FileName} (${a.ContentType})`).join(', ') || 'žádná'}`);
+    expect(full.Subject.includes(' – ČJ '), 'předmět bez ČJ');
+    await mmch.goto(st.mmchDetail);
+    await mmch.locator('#podatelna-stav', { hasText: 'Odesláno' }).waitFor();
+    await mmch.locator('#podatelna').scrollIntoViewIfNeeded();
+    await c.shot(mmch);
+    await admin.goto(`${APP}/Admin/Settings`);
+    await admin.getByLabel('Odesílat protokoly do podatelny').uncheck();
+    await admin.getByRole('button', { name: 'Uložit nastavení podatelny' }).click();
+    await admin.locator('#podatelna-stav', { hasText: 'Vypnuto' }).waitFor();
+    return `„${full.Subject}“ → ${FILING}, jediná příloha ${atts[0].FileName} (${atts[0].Size} B); detail ${R}: Odesláno; podatelna opět vypnuta`;
   });
   await check('SK-01', 'Skartace', 'Skartační přehled administrátora v režimu dry-run', async c => {
     await admin.goto(`${APP}/Admin/Retention`);
