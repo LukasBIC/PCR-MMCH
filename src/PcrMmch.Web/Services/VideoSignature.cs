@@ -9,7 +9,12 @@ public static class VideoSignature
     /// <summary>Kolik úvodních bajtů je potřeba k rozhodnutí.</summary>
     public const int HeaderLength = 12;
 
-    public enum Kind { Unknown, IsoBmff, QuickTime, Avi, Matroska, Zip }
+    public enum Kind { Unknown, IsoBmff, QuickTime, Avi, Matroska, Zip, Dav }
+
+    /// <summary>
+    /// Záznam z kamer / DVR Dahua (.dav, 0.14.0): prohlížeč ho neumí přehrát, ukládá a stahuje se jako obecná binární data.
+    /// </summary>
+    public const string DavContentType = "application/octet-stream";
 
     public static Kind Detect(ReadOnlySpan<byte> h)
     {
@@ -27,6 +32,8 @@ public static class VideoSignature
         if (h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3) return Kind.Matroska;
         // ZIP: lokální hlavička prvního souboru „PK\x03\x04“ (prázdný archiv PK\x05\x06 ani dělený PK\x07\x08 se nepřijímá).
         if (h[0] == 0x50 && h[1] == 0x4B && h[2] == 0x03 && h[3] == 0x04) return Kind.Zip;
+        // Dahua DAV: soubor začíná rámcem „DHAV“, novější exporty hlavičkou „DAHUA“ (stejně jako sonda dhav v FFmpeg).
+        if (h[..4].SequenceEqual("DHAV"u8) || h[..5].SequenceEqual("DAHUA"u8)) return Kind.Dav;
         return Kind.Unknown;
     }
 
@@ -38,6 +45,7 @@ public static class VideoSignature
         (".avi", Kind.Avi) => "video/x-msvideo",
         (".mkv", Kind.Matroska) => "video/x-matroska",
         (".zip", Kind.Zip) => "application/zip",
+        (".dav", Kind.Dav) => DavContentType,
         _ => null,
     };
 }

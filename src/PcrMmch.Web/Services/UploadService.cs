@@ -152,9 +152,12 @@ public class UploadService(
                         {
                             contentType = VideoSignature.ContentTypeFor(ext, VideoSignature.Detect(header)) ?? "";
                             if (contentType == "")
-                                return await FailAsync(attachment, temp, 415, ext == ".zip"
-                                    ? "Obsah souboru neodpovídá archivu ZIP."
-                                    : $"Obsah souboru neodpovídá videu typu {ext.TrimStart('.').ToUpperInvariant()}.");
+                                return await FailAsync(attachment, temp, 415, ext switch
+                                {
+                                    ".zip" => "Obsah souboru neodpovídá archivu ZIP.",
+                                    ".dav" => "Obsah souboru neodpovídá záznamu Dahua (DAV).",
+                                    _ => $"Obsah souboru neodpovídá videu typu {ext.TrimStart('.').ToUpperInvariant()}.",
+                                });
                         }
                     }
 

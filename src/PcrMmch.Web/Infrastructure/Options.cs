@@ -100,7 +100,7 @@ public class StorageOptions
     /// <summary>Minimální volné místo, které musí po nahrání zůstat (MB).</summary>
     public long MinFreeSpaceMb { get; set; } = 5120;
     /// <summary>Formáty, které aplikace umí ověřit podle obsahu (magické bajty).</summary>
-    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv", ".zip"];
+    public static readonly string[] SupportedExtensions = [".mp4", ".mov", ".avi", ".mkv", ".zip", ".dav"];
 
     /// <summary>
     /// Seznam z konfigurace (Storage:AllowedExtensions:0, :1, …). Je to samostatná vlastnost bez výchozí hodnoty:

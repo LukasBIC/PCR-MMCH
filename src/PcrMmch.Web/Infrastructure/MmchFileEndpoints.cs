@@ -15,7 +15,7 @@ public static class MmchFileEndpoints
     public static string VideoUrl(Guid caseId, Guid attachmentId, bool download = false) =>
         $"/Mmch/Cases/{caseId}/Videos/{attachmentId}" + (download ? "?download=1" : "");
 
-    /// <summary>Typy, které běžné prohlížeče umí přehrát; ostatní (AVI, MKV) jen ke stažení.</summary>
+    /// <summary>Typy, které běžné prohlížeče umí přehrát; ostatní (AVI, MKV, DAV) jen ke stažení.</summary>
     public static bool IsPlayable(Attachment a) => a.ContentType is "video/mp4" or "video/quicktime" && a.Released;
 
     public static IEndpointRouteBuilder MapMmchFileEndpoints(this IEndpointRouteBuilder app)
@@ -50,8 +50,8 @@ public static class MmchFileEndpoints
                 return Results.Problem("Soubor není v úložišti k dispozici.", statusCode: 500);
             }
 
-            // Archiv ZIP se nikdy nezobrazuje v prohlížeči (ani se nerozbaluje) – vždy jen stažení jako příloha.
-            var download = ctx.Request.Query["download"] == "1" || a.IsArchive;
+            // Archiv ZIP ani záznam Dahua DAV se nikdy nezobrazují v prohlížeči – vždy jen stažení jako příloha.
+            var download = ctx.Request.Query["download"] == "1" || a.IsArchive || a.IsDav;
             // Přehrávač stahuje video po částech (Range); audituje se jen začátek přehrávání, ne každý požadavek.
             var range = ctx.Request.Headers.Range.ToString();
             if (download || range.Length == 0 || range.StartsWith("bytes=0-", StringComparison.Ordinal))
