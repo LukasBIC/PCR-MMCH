@@ -92,7 +92,7 @@
         </ol>
         <h4>Krok 2 – Videozáznamy</h4>
         <ol class="help-steps">
-            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Videozáznamy, záznamy z kamerových systémů a DVR Dahua (.dav) i archiv ZIP (např. snímky nebo dokumenty k případu, bez hesla). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.MaxFileSizeMb),
+            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Videozáznamy@(Model.DavAllowed ? ", záznamy z kamerových systémů a DVR Dahua (.dav)" : "") i archiv ZIP (např. snímky nebo dokumenty k případu, bez hesla). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.MaxFileSizeMb),
                 všechny soubory případu dohromady @IndexModel.Size(Model.Storage.MaxCaseSizeMb).</li>
             <li>Během nahrávání nechte stránku otevřenou a sledujte průběh. Přerušené nahrávání se označí jako neúspěšné; soubor odeberte a nahrajte znovu.</li>
             @if (Model.AntivirusEnabled)
@@ -153,8 +153,8 @@
         <ol class="help-steps">
             <li>V detailu jsou údaje od @b.SenderShort (všichni přestupci jako „PŘÍJMENÍ Jméno“ s datem narození; v seznamu případů je první přestupce a „a další N“), druh přestupku, datum skartace a odkaz na <b>Předávací protokol PDF</b>.
                 QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci@(Model.SealEnabled ? "; vpravo dole je elektronická pečeť" : "").</li>
-            <li>Na záložce <b>Soubory</b> video přehrajete (MP4, MOV) nebo stáhnete; archiv ZIP se jen stahuje (aplikace ho nerozbaluje). Záznam Dahua (.dav)
-                prohlížeč přehrát neumí – stáhněte ho a otevřete přehrávačem Dahua (Smart Player).@if (Model.AntivirusEnabled) {<text> Přehrát a stáhnout jde jen soubor, který prošel antivirovou kontrolou (stav <b>Čistý</b>).</text>} Kontrolní součet SHA-256 v protokolu ověří,
+            <li>Na záložce <b>Soubory</b> video přehrajete (MP4, MOV) nebo stáhnete; archiv ZIP se jen stahuje (aplikace ho nerozbaluje).@if (Model.DavAllowed) {<text> Záznam Dahua (.dav)
+                prohlížeč přehrát neumí – stáhněte ho a otevřete přehrávačem Dahua (Smart Player).</text>}@if (Model.AntivirusEnabled) {<text> Přehrát a stáhnout jde jen soubor, který prošel antivirovou kontrolou (stav <b>Čistý</b>).</text>} Kontrolní součet SHA-256 v protokolu ověří,
                 že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
             <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
                 historie a auditu; samostatné PDF potvrzení se nevytváří. Potvrzení vytvořená ve starších verzích najdete ke stažení na záložce <b>Historie</b>.</li>
@@ -285,8 +285,7 @@
             Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>
         <h4>Jaké soubory a jak velké lze nahrát?</h4>
         <p>Formáty @Model.Extensions. Nejvýše @IndexModel.Size(Model.MaxFileSizeMb) na jeden soubor a @IndexModel.Size(Model.Storage.MaxCaseSizeMb) na případ.
-            Aplikace kontroluje skutečný obsah souboru, nejen příponu (přejmenovaný soubor odmítne). V prohlížeči lze přehrát MP4 a MOV; ostatní formáty (AVI, MKV, záznamy Dahua .dav) a archivy ZIP si @b.RecipientShort stáhne –
-            soubor .dav se otevírá přehrávačem Dahua (Smart Player).</p>
+            Aplikace kontroluje skutečný obsah souboru, nejen příponu (přejmenovaný soubor odmítne). V prohlížeči lze přehrát MP4 a MOV; ostatní formáty a archivy ZIP si @b.RecipientShort stáhne@(Model.DavAllowed ? " – záznam Dahua (.dav) se otevírá přehrávačem Dahua (Smart Player)" : "").</p>
         @if (Model.AntivirusEnabled)
         {
             <h4 id="antivir">Co znamenají stavy Kontroluje se, Čistý, Zavirovaný a Chyba kontroly?</h4>

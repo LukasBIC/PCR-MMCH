@@ -68,7 +68,8 @@ public class HelpTests(HelpAppFactory app) : IClassFixture<HelpAppFactory>
         Assert.Contains("href=\"https://intranet.example.invalid/ca.crt\"", html);
         Assert.Contains("AA:BB:CC:DD", html);
         Assert.Contains("https://zaznamy.example.invalid", html);
-        Assert.Contains("MP4, MOV, AVI, MKV", html);
+        Assert.Contains("MP4, MOV, AVI, MKV, ZIP, DAV", html);
+        Assert.Contains("přehrávačem Dahua (Smart Player)", html);
         Assert.Contains("4 GB", html);
         Assert.Contains("16 GB", html);
         Assert.Contains("Po 5 neúspěšných pokusech se účet na 15 minut zablokuje", html);
@@ -191,6 +192,7 @@ public class OtherCityHelpTests(OtherCityHelpFactory app) : IClassFixture<OtherC
         // Seznam přípon z konfigurace výchozí seznam nahrazuje.
         Assert.Contains("Formáty MP4, MOV.", html);
         Assert.DoesNotContain("AVI", html);
+        Assert.DoesNotContain("Dahua", html);   // .dav není v konfigurovaném seznamu
         Assert.Contains("500 MB", html);
         Assert.Contains("1 GB", html);
     }

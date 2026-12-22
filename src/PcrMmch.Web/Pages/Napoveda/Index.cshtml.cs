@@ -48,5 +48,8 @@ public class IndexModel(
 
     public string Extensions => string.Join(", ", Storage.AllowedExtensions.Select(e => e.TrimStart('.').ToUpperInvariant()));
 
+    /// <summary>Záznamy Dahua (.dav) jsou povolené (výchozí od 0.14.0; konfigurace je může vynechat).</summary>
+    public bool DavAllowed => Storage.AllowedExtensions.Contains(".dav", StringComparer.OrdinalIgnoreCase);
+
     public static string RoleAnchor(string role) => HelpGuides.Slugs[role];
 }
