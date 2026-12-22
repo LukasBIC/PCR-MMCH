@@ -13,7 +13,7 @@
     <div class="card form-card">
         <h3>Údaje o případu</h3>
         <p class="form-note">Pole označená hvězdičkou jsou povinná. Případ se uloží jako rozpracovaný; údaje PČR jsou po odeslání neměnné.</p>
-        <form method="post" novalidate>
+        <form method="post" asp-page="/Pcr/Cases/New" novalidate>
             <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
             <partial name="_CaseFields" for="Input" />
             <div class="form-footer">

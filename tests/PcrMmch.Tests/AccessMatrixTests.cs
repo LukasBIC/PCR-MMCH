@@ -104,7 +104,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "puvodni.mp4", FakeVideo.Mp4())).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
 
-        var before = await app.Db(db => db.Cases.Include(x => x.Attachments).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var before = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         var att = before.Attachments.Single();
         var token = await client.GetTokenAsync("/Pcr/Cases/New");
         async Task<HttpResponseMessage> PostAsync(string url, Dictionary<string, string> f)
@@ -116,7 +116,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         // Úprava údajů, smazání případu, odebrání přílohy, opětovné odeslání, nový upload.
         await PostAsync($"/Pcr/Cases/{c.Id}/Edit", new()
         {
-            ["Input.CaseNumber"] = "ZMENENO", ["Input.Title"] = "Změněno", ["Input.OffenderSurname"] = "Změněno", ["Input.Version"] = "0",
+            ["Input.CaseNumber"] = "ZMENENO", ["Input.Title"] = "Změněno", ["Input.Offenders[0].Surname"] = "Změněno", ["Input.Version"] = "0",
         });
         await PostAsync($"/Pcr/Cases/{c.Id}/Edit?handler=Delete", new());
         await PostAsync($"/Pcr/Cases/{c.Id}/Videos?handler=Remove", new() { ["attachmentId"] = att.Id.ToString() });
@@ -131,7 +131,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         var mmchToken = await mmch.GetTokenAsync($"/Mmch/Cases/{c.Id}");
         var r = await mmch.PostAsync($"/Pcr/Cases/{c.Id}/Edit", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["Input.CaseNumber"] = "MMCH", ["Input.Title"] = "x", ["Input.OffenderSurname"] = "x", ["__RequestVerificationToken"] = mmchToken,
+            ["Input.CaseNumber"] = "MMCH", ["Input.Title"] = "x", ["Input.Offenders[0].Surname"] = "x", ["__RequestVerificationToken"] = mmchToken,
         }));
         Assert.True(Denied(r));
         var mmchUpload = new HttpRequestMessage(HttpMethod.Post, $"/Pcr/Cases/{c.Id}/Attachments?name=x.mp4") { Content = new ByteArrayContent(FakeVideo.Mp4()) };
@@ -139,7 +139,7 @@ public class AccessMatrixTests(AppFactory app) : IClassFixture<AppFactory>
         mmchUpload.Headers.Add("RequestVerificationToken", mmchToken);
         Assert.True(Denied(await mmch.SendAsync(mmchUpload)));
 
-        var after = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var after = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         Assert.Equal(before.CaseNumber, after.CaseNumber);
         Assert.Equal(before.Title, after.Title);
         Assert.Equal(before.OffenderName, after.OffenderName);

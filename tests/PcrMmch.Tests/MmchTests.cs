@@ -22,7 +22,7 @@ public class MmchTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "ulice_kamera.mp4", mp4)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "starsi_zaznam.avi", FakeVideo.Avi(100_000))).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
-        var saved = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var saved = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         return new(pcr, client, saved, saved.Attachments.Single(a => a.OriginalFileName.EndsWith(".mp4")), mp4,
             saved.Attachments.Single(a => a.OriginalFileName.EndsWith(".avi")), saved.Handover!.Number);
     }

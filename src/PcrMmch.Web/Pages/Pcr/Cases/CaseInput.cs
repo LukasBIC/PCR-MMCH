@@ -16,6 +16,8 @@ public class CaseInput : IValidatableObject
     {
         if (OffenseKind is { } k && k is not (Domain.OffenseKind.Traffic or Domain.OffenseKind.General))
             yield return new ValidationResult("Zvolte druh přestupku.", [nameof(OffenseKind)]);
+        if (Offenders.Count > CaseRules.OffendersMax)
+            yield return new ValidationResult($"Případ může mít nejvýše {CaseRules.OffendersMax} přestupců.", [nameof(Offenders)]);
     }
 
     [Required(ErrorMessage = "Zadejte číslo jednací.")]
@@ -28,18 +30,8 @@ public class CaseInput : IValidatableObject
     [Display(Name = "Název případu")]
     public string Title { get; set; } = "";
 
-    [Required(ErrorMessage = "Zadejte příjmení přestupce.")]
-    [StringLength(CaseRules.OffenderSurnameMax, ErrorMessage = "Příjmení může mít nejvýše {1} znaků.")]
-    [Display(Name = "Příjmení")]
-    public string OffenderSurname { get; set; } = "";
-
-    [StringLength(CaseRules.OffenderGivenNameMax, ErrorMessage = "Jméno může mít nejvýše {1} znaků.")]
-    [Display(Name = "Jméno")]
-    public string? OffenderGivenName { get; set; }
-
-    [DataType(DataType.Date)]
-    [Display(Name = "Datum narození")]
-    public DateOnly? OffenderBirthDate { get; set; }
+    /// <summary>Přestupci (0.14.0) – alespoň jeden; prázdné řádky (bez příjmení, jména i data) se při uložení vynechají.</summary>
+    public List<OffenderInput> Offenders { get; set; } = [new()];
 
     [StringLength(CaseRules.DescriptionMax, ErrorMessage = "Popis může mít nejvýše {1} znaků.")]
     [Display(Name = "Popis případu")]
@@ -53,9 +45,8 @@ public class CaseInput : IValidatableObject
         CaseNumber = c.CaseNumber,
         OffenseKind = c.OffenseKind == Domain.OffenseKind.Unspecified ? null : c.OffenseKind,
         Title = c.Title,
-        OffenderSurname = c.OffenderSurname,
-        OffenderGivenName = c.OffenderGivenName,
-        OffenderBirthDate = c.OffenderBirthDate,
+        Offenders = c.OrderedOffenders.Count == 0 ? [new()]
+            : c.OrderedOffenders.Select(o => new OffenderInput { Surname = o.Surname, GivenName = o.GivenName, BirthDate = o.BirthDate }).ToList(),
         Description = c.Description,
         Version = version,
     };
@@ -74,12 +65,22 @@ public class CaseInput : IValidatableObject
         }
         Set(nameof(Case.CaseNumber), c.CaseNumber, CaseNumber.Trim(), v => c.CaseNumber = v!);
         Set(nameof(Case.Title), c.Title, Title.Trim(), v => c.Title = v!);
-        Set(nameof(Case.OffenderSurname), c.OffenderSurname, OffenderSurname.Trim(), v => c.OffenderSurname = v!);
-        Set(nameof(Case.OffenderGivenName), c.OffenderGivenName, string.IsNullOrWhiteSpace(OffenderGivenName) ? null : OffenderGivenName.Trim(), v => c.OffenderGivenName = v);
-        if (c.OffenderBirthDate != OffenderBirthDate)
+        // Přestupci: porovnání podle pořadí; do auditu jen „přestupci“ a počty, nikdy jména.
+        var wanted = Normalized();
+        var current = c.OrderedOffenders;
+        var same = wanted.Count == current.Count && wanted.Zip(current).All(p =>
+            p.First.Surname == p.Second.Surname && p.First.GivenName == p.Second.GivenName && p.First.BirthDate == p.Second.BirthDate);
+        if (!same)
         {
-            c.OffenderBirthDate = OffenderBirthDate;
-            changed.Add(nameof(Case.OffenderBirthDate));
+            c.Offenders.Clear();
+            for (var i = 0; i < wanted.Count; i++)
+                c.Offenders.Add(new CaseOffender
+                {
+                    // Id nenastavovat: EF by nového přestupce (klíč s hodnotou) považoval za existující řádek (UPDATE).
+                    CaseId = c.Id, Position = i,
+                    Surname = wanted[i].Surname, GivenName = wanted[i].GivenName, BirthDate = wanted[i].BirthDate,
+                });
+            changed.Add(current.Count == wanted.Count ? "přestupci" : $"přestupci (počet {current.Count} → {wanted.Count})");
         }
         Set(nameof(Case.Description), c.Description, string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(), v => c.Description = v);
         if (OffenseKind is { } kind && c.OffenseKind != kind)
@@ -89,4 +90,48 @@ public class CaseInput : IValidatableObject
         }
         return changed;
     }
+
+    /// <summary>Oříznuté řádky bez úplně prázdných (Surname "" = chybějící příjmení, zachytí validace).</summary>
+    public List<(string Surname, string? GivenName, DateOnly? BirthDate)> Normalized() => Offenders
+        .Select(o => (Surname: (o.Surname ?? "").Trim(), GivenName: string.IsNullOrWhiteSpace(o.GivenName) ? null : o.GivenName.Trim(), o.BirthDate))
+        .Where(o => o.Surname.Length > 0 || o.GivenName is not null || o.BirthDate is not null)
+        .ToList();
+
+    /// <summary>
+    /// Kontrola přestupců (volá stránka – potřebuje dnešní datum): alespoň jeden, u každého vyplněného řádku příjmení,
+    /// datum narození v mezích. Vrací (klíč pole, chyba).
+    /// </summary>
+    public IEnumerable<(string Key, string Error)> ValidateOffenders(DateOnly today, string prefix = "Input")
+    {
+        var any = false;
+        for (var i = 0; i < Offenders.Count; i++)
+        {
+            var o = Offenders[i];
+            var blank = string.IsNullOrWhiteSpace(o.Surname) && string.IsNullOrWhiteSpace(o.GivenName) && o.BirthDate is null;
+            if (blank) continue;
+            any = true;
+            if (string.IsNullOrWhiteSpace(o.Surname))
+                yield return ($"{prefix}.Offenders[{i}].Surname", "Zadejte příjmení přestupce.");
+            if (o.BirthDate is { } bd && CaseRules.ValidateBirthDate(bd, today) is { } err)
+                yield return ($"{prefix}.Offenders[{i}].BirthDate", err);
+        }
+        if (!any)
+            yield return ($"{prefix}.Offenders[0].Surname", "Zadejte příjmení přestupce.");
+    }
+}
+
+/// <summary>Jeden řádek přestupce ve formuláři.</summary>
+public class OffenderInput
+{
+    [StringLength(CaseRules.OffenderSurnameMax, ErrorMessage = "Příjmení může mít nejvýše {1} znaků.")]
+    [Display(Name = "Příjmení")]
+    public string? Surname { get; set; }
+
+    [StringLength(CaseRules.OffenderGivenNameMax, ErrorMessage = "Jméno může mít nejvýše {1} znaků.")]
+    [Display(Name = "Jméno")]
+    public string? GivenName { get; set; }
+
+    [DataType(DataType.Date)]
+    [Display(Name = "Datum narození")]
+    public DateOnly? BirthDate { get; set; }
 }

@@ -43,6 +43,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.Name).HasMaxLength(Services.Admin.UserAdminService.UnitMax).IsRequired();
             e.HasIndex(x => x.Name).IsUnique();
         });
+        b.Entity<CaseOffender>(e =>
+        {
+            e.ToTable("case_offenders");
+            e.Property(x => x.Surname).HasMaxLength(Services.CaseRules.OffenderSurnameColumnMax).IsRequired();
+            e.Property(x => x.GivenName).HasMaxLength(Services.CaseRules.OffenderGivenNameMax);
+            e.HasIndex(x => new { x.CaseId, x.Position }).IsUnique();
+            e.Ignore(x => x.Name);
+        });
         b.Entity<AppSetting>(e =>
         {
             e.ToTable("app_settings");
@@ -62,8 +70,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.ToTable("cases");
             e.Property(x => x.CaseNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.Title).HasMaxLength(300).IsRequired();
-            e.Property(x => x.OffenderSurname).HasMaxLength(Services.CaseRules.OffenderSurnameColumnMax).IsRequired();
-            e.Property(x => x.OffenderGivenName).HasMaxLength(Services.CaseRules.OffenderGivenNameMax);
+            e.HasMany(x => x.Offenders).WithOne().HasForeignKey(o => o.CaseId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.OrderedOffenders);
+            e.Ignore(x => x.PrimaryOffender);
             e.Property(x => x.Description).HasMaxLength(4000);
             e.Property(x => x.RetentionHoldReason).HasMaxLength(1000);
             e.HasIndex(x => x.Status);
@@ -92,6 +101,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(x => x.ScanResult).HasMaxLength(500);
             e.Property(x => x.ScanEngine).HasMaxLength(100);
             e.Ignore(x => x.IsArchive);
+            e.Ignore(x => x.IsDav);
             e.Ignore(x => x.Released);
             e.HasIndex(x => x.ScanStatus);
             e.HasIndex(x => x.StorageKey).IsUnique();

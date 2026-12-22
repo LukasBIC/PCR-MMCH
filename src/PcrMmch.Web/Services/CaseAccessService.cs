@@ -47,7 +47,7 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
 
     public Task<Case?> FindForPcrAsync(ClaimsPrincipal user, Guid id, bool includeAttachments = false, CancellationToken ct = default)
     {
-        var q = VisibleToPcr(user);
+        IQueryable<Case> q = VisibleToPcr(user).Include(c => c.Offenders);
         if (includeAttachments)
             q = q.Include(c => c.Attachments);
         return q.FirstOrDefaultAsync(c => c.Id == id, ct);
@@ -87,7 +87,7 @@ public class CaseAccessService(AppDbContext db, IOptions<AccessOptions> options)
     {
         var q = VisibleToMmch(user);
         if (includeDetails)
-            q = q.Include(c => c.Attachments).Include(c => c.Handover).Include(c => c.MmchInfo);
+            q = q.Include(c => c.Attachments).Include(c => c.Handover).Include(c => c.MmchInfo).Include(c => c.Offenders).AsSplitQuery();
         return q.FirstOrDefaultAsync(c => c.Id == id, ct);
     }
 

@@ -3,6 +3,28 @@
 Formát podle [Keep a Changelog](https://keepachangelog.com/cs/), verze podle sémantického verzování
 (DEPLOYMENT.md → Verzování). Ke každé verzi existuje anotovaný tag `vX.Y.Z` a image `pcr-mmch:git-<revize>`.
 
+## 0.14.0 – 22. 12. 2026
+
+### Přidáno
+- **Záznamy z kamer / DVR Dahua (`.dav`)** ve výchozích povolených příponách: stejný limit, streamovaný upload, SHA-256
+  a antivirová kontrola jako u ostatních souborů. Obsah se ověřuje podle hlavičky (`DHAV` / `DAHUA`), přejmenovaný
+  soubor se odmítne (415). Ukládá a stahuje se jako `application/octet-stream`; MMCH ho nemůže přehrát v prohlížeči,
+  jen stáhnout, s poznámkou, že se otevírá přehrávačem Dahua (Smart Player). Délku záznamu lze zadat ručně.
+- **Více přestupců u jednoho případu:** v kroku 1 průvodce „Přidat dalšího přestupce“ a „Odebrat“ (bez JavaScriptu,
+  alespoň jeden zůstává, nejvýše 20, u každého povinné příjmení). Nová tabulka `case_offenders` s pořadím.
+- Zobrazení všech přestupců v kontrole před odesláním, v detailu PČR i MMCH a v PDF protokolu („Přestupce 1…N“);
+  v přehledech první přestupce a „a další N“; vyhledávání podle kteréhokoli přestupce.
+- Snímek předání ve schématu 5 (seznam přestupců).
+
+### Změněno
+- Migrace `VicePrestupcu` převede stávajícího přestupce každého případu bez ztráty (kontrola počtů) a odstraní sloupce
+  `cases.offender_*`. **Návrat na 0.13.x jen obnovou zálohy** (migrace zpět vrátí jen prvního přestupce).
+- Skartace a `purge-test-cases` mažou i všechny přestupce (grant skartační role na `case_offenders`).
+- Audit úpravy případu uvádí u přestupců jen „přestupci“ / změnu počtu, bez jmen. Avíza beze změny – bez osobních údajů.
+- Nápověda, návody PDF, TESTOVACI_PROTOKOL (B1a, B1b, B3a, C3a, C4a), OPERATIONS, KONFIGURACE, DEPLOYMENT.
+- E2E: PC-02 se dvěma přestupci (přidat / odebrat řádek), PC-09 s `.dav`, MM-01 „a další 1“ a hledání podle druhého
+  přestupce, MM-02A stažení `.dav` bez přehrání, AD-08 bez obou příjmení v avízu.
+
 ## 0.13.0 – 19. 12. 2026
 
 ### Přidáno

@@ -277,7 +277,7 @@ public class ShredJob(AppDbContext db, RetentionService retention, OutboxService
             }
             d = d with { Files = files.Count };
 
-            foreach (var table in new[] { "attachments", "mmch_case_info", "shred_year_changes", "offense_kind_changes", "outbox_emails", "handovers" })
+            foreach (var table in new[] { "case_offenders", "attachments", "mmch_case_info", "shred_year_changes", "offense_kind_changes", "outbox_emails", "handovers" })
                 await Exec($"DELETE FROM {table} WHERE case_id = @id");
             if (await Exec("DELETE FROM cases WHERE id = @id") != 1)
                 throw new InvalidOperationException("Záznam případu se nepodařilo smazat.");

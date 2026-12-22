@@ -9,14 +9,14 @@
     ViewData["Title"] = c.CaseNumber;
     ViewData["Parent"] = "Přijaté případy";
     var tab = Model.Tab is "videa" or "historie" ? Model.Tab : "udaje";
-    var meta = new (string Label, string Value)[]
-    {
+    (string Label, string Value)[] meta =
+    [
         ("Číslo jednací", c.CaseNumber),
         ("Druh přestupku", c.MmchInfo?.OffenseKindOverride is null
             ? CaseDisplay.KindLabel(c.OffenseKind) + (c.OffenseKind == OffenseKind.Unspecified ? " (předáno před zavedením druhu – zařaďte v interní evidenci)" : "")
             : $"{CaseDisplay.KindLabel(c.EffectiveOffenseKind)} (zařazeno {b.RecipientShort}, od {b.SenderShort}: {CaseDisplay.KindLabel(c.OffenseKind)})"),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
-        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
+        ("Název případu", c.Title), 
+        .. CaseDisplay.OffenderRows(c.OrderedOffenders),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Datum skartace", AppTime.FormatDate(c.ShredDate)
             + (c.ShredDate != c.InitialShredDate ? $" (upraveno {b.RecipientShort}, v protokolu {AppTime.FormatDate(c.InitialShredDate)})" : "")
@@ -24,7 +24,7 @@
         ("Předávající organizace", b.SenderName),
         ("Číslo předání", h?.Number ?? "—"), ("Datum a čas předání", AppTime.Format(h?.SubmittedAt)),
         ("Identifikace předávajícího", h?.SubmittedByName ?? "—"),
-    };
+    ];
     string TabUrl(string t) => t == "udaje" ? $"/Mmch/Cases/{c.Id}" : $"/Mmch/Cases/{c.Id}?tab={t}";
 }
 <div class="detail-head">
@@ -81,9 +81,10 @@
                             <div class="fileicon">@Icons.Get(CaseDisplay.FileIcon(a))</div>
                             <div class="meta">
                                 <b>@a.OriginalFileName</b>
-                                <small>@(a.IsArchive ? "archiv ZIP · " : "")@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
+                                <small>@(a.IsArchive ? "archiv ZIP · " : a.IsDav ? "záznam Dahua DAV · " : "")@AppTime.FormatSize(a.SizeBytes) · SHA-256 <span class="mono">@a.Sha256</span></small>
                                 @if (AppTime.AttachmentDetails(a) is { Length: > 0 } d) { <small>@d</small> }
                                 @if (!string.IsNullOrWhiteSpace(a.Note)) { <small>Poznámka: @a.Note</small> }
+                                @if (a.IsDav) { <small class="dav-note">Prohlížeč ho přehrát neumí – stáhněte ho a otevřete přehrávačem Dahua (Smart Player).</small> }
                                 @if (a.ScanStatus is ScanStatus.Infected) { <small class="scan-note">Antivir: @CaseDisplay.ScanFinding(a). Soubor je v karanténě a není přístupný.</small> }
                                 else if (a.ScanStatus is ScanStatus.Error) { <small class="scan-note">Antivirová kontrola se nezdařila – soubor není přístupný. Kontaktujte správce.</small> }
                                 else if (a.ScanStatus is ScanStatus.Pending) { <small data-scan-pending="1">Soubor se kontroluje antivirem, zpřístupní se po dokončení kontroly.</small> }
@@ -101,7 +102,7 @@
                             </div>
                         </div>
                     }
-                    <div class="alertline">@Icons.Get("info") Přehrát v prohlížeči lze MP4 a MOV; AVI, MKV a archivy ZIP stáhněte (ZIP se v aplikaci nerozbaluje). Integritu originálu ověříte porovnáním SHA-256 s předávacím protokolem.</div>
+                    <div class="alertline">@Icons.Get("info") Přehrát v prohlížeči lze MP4 a MOV; AVI, MKV, záznamy Dahua DAV a archivy ZIP stáhněte (ZIP se v aplikaci nerozbaluje, DAV otevřete přehrávačem Dahua Smart Player). Integritu originálu ověříte porovnáním SHA-256 s předávacím protokolem.</div>
                 }
             </div>
         }

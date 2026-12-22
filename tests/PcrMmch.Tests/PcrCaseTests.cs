@@ -16,9 +16,9 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         ["Input.CaseNumber"] = "  KRPU-123456/TČ-2026  ",
         ["Input.OffenseKind"] = "Traffic",
         ["Input.Title"] = "Nedovolené stání vozidla",
-        ["Input.OffenderSurname"] = "  Modelová ",
-        ["Input.OffenderGivenName"] = "Osoba",
-        ["Input.OffenderBirthDate"] = birthDate ?? "1990-02-03",
+        ["Input.Offenders[0].Surname"] = "  Modelová ",
+        ["Input.Offenders[0].GivenName"] = "Osoba",
+        ["Input.Offenders[0].BirthDate"] = birthDate ?? "1990-02-03",
         ["Input.Description"] = "Syntetický popis.",
     };
 
@@ -61,7 +61,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
 
         var res = await client.PostFormAsync("/Pcr/Cases/New", new()
         {
-            ["Input.CaseNumber"] = "", ["Input.Title"] = "", ["Input.OffenderSurname"] = "", ["Input.OffenderGivenName"] = "Jméno bez příjmení",
+            ["Input.CaseNumber"] = "", ["Input.Title"] = "", ["Input.Offenders[0].Surname"] = "", ["Input.Offenders[0].GivenName"] = "Jméno bez příjmení",
         });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var html = await res.Content.ReadAsStringAsync();
@@ -131,8 +131,8 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         var form = new Dictionary<string, string>
         {
             ["Input.CaseNumber"] = c.CaseNumber, ["Input.OffenseKind"] = "General",
-            ["Input.Title"] = "Upravený název", ["Input.OffenderSurname"] = "Vzorová", ["Input.OffenderGivenName"] = "Osoba",
-            ["Input.OffenderBirthDate"] = "1990-01-01",
+            ["Input.Title"] = "Upravený název", ["Input.Offenders[0].Surname"] = "Vzorová", ["Input.Offenders[0].GivenName"] = "Osoba",
+            ["Input.Offenders[0].BirthDate"] = "1990-01-01",
             ["Input.Version"] = System.Text.RegularExpressions.Regex.Match(html, "name=\"Input.Version\" value=\"(\\d+)\"").Groups[1].Value,
         };
         var res = await client.PostFormAsync($"/Pcr/Cases/{c.Id}/Edit", form);
@@ -142,7 +142,7 @@ public class PcrCaseTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal("Upravený název", saved.Title);
         Assert.Equal("VZOROVÁ Osoba", saved.OffenderName);
         var ev = (await app.AuditForCaseAsync(c.Id)).Single(a => a.Action == AuditService.Actions.CaseUpdated);
-        Assert.Equal("změněno: Title, OffenderSurname, OffenseKind", ev.Detail);
+        Assert.Equal("změněno: Title, přestupci, OffenseKind", ev.Detail);
     }
 
     [Fact]
@@ -306,7 +306,7 @@ public class CaseRulesTests
 {
     private static Case Draft(params AttachmentStatus[] atts) => new()
     {
-        CaseNumber = "ČJ-1", Title = "T", OffenderSurname = "O", Status = CaseStatus.Draft, OffenseKind = OffenseKind.Traffic,
+        CaseNumber = "ČJ-1", Title = "T", Offenders = [new CaseOffender { Surname = "O" }], Status = CaseStatus.Draft, OffenseKind = OffenseKind.Traffic,
         Attachments = atts.Select(s => new Attachment { Status = s }).ToList(),
     };
 
@@ -326,7 +326,7 @@ public class CaseRulesTests
     public void Bez_prijmeni_nelze_odeslat()
     {
         var c = Draft(AttachmentStatus.Complete);
-        c.OffenderSurname = " ";
+        c.Offenders[0].Surname = " ";
         Assert.Contains("Doplňte číslo jednací, název případu a příjmení přestupce.", CaseRules.SubmissionProblems(c));
     }
 

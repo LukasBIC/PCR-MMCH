@@ -14,6 +14,7 @@ const WORK = '/tmp/e2e';
 const ADMIN = { user: process.env.E2E_ADMIN_USER, password: process.env.E2E_ADMIN_PASSWORD };
 const VIEWPORT = { width: 1440, height: 860 };
 const SURNAME = 'Zkušebníková';           // syntetický přestupce – nesmí se objevit v avízu
+const SURNAME2 = 'Ukázkovský';            // druhý syntetický přestupce (0.14.0) – také ne v avízu
 const newPassword = () => 'Tajne-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16) + '-Q7';
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
@@ -144,6 +145,10 @@ async function run() {
   await fs.writeFile(v2, await makeVideo('Kamera 2 · E2E (syntetická data)', 3));
   await fs.writeFile(bad, 'Toto není video, jen text s příponou .mp4.\n'.repeat(50));
   const hashes = { 'e2e-kamera-1.mp4': sha256(await fs.readFile(v1)), 'e2e-kamera-2.mp4': sha256(await fs.readFile(v2)) };
+  // Syntetický záznam Dahua (.dav, 0.14.0): hlavička rámce „DHAV“ + náhodná data (aplikace kontroluje jen hlavičku).
+  const dav = path.join(WORK, 'e2e-dahua-kamera.dav');
+  await fs.writeFile(dav, Buffer.concat([Buffer.from('DHAV'), Buffer.from([0xfd, 0, 0, 0, 0x10, 0, 0, 0]), crypto.randomBytes(256 * 1024)]));
+  const davHash = sha256(await fs.readFile(dav));
   const st = {};   // sdílený stav mezi kroky
 
   // ---------- Nepřihlášený ----------
@@ -268,20 +273,33 @@ async function run() {
     await c.shot(pcr);
     return 'přehled s dlaždicemi';
   });
-  await check('PC-02', S, 'Založení případu (krok 1 – údaje)', async c => {
+  await check('PC-02', S, 'Založení případu (krok 1 – údaje, dva přestupci: přidat / odebrat řádek)', async c => {
     await pcr.goto(`${APP}/Pcr/Cases/New`);
     await pcr.locator('input[name="Input.OffenseKind"][value="Traffic"]').check();
     await pcr.getByLabel('Číslo jednací (ČJ)').fill('E2E-1/2026');
     await pcr.getByLabel('Název případu').fill('E2E test – nedovolené stání (syntetické)');
-    await pcr.getByLabel('Příjmení').fill(SURNAME);
-    await pcr.getByLabel('Jméno', { exact: true }).fill('Alena');
-    await pcr.getByLabel('Datum narození').fill('1990-01-01');
+    await pcr.locator('#Input_Offenders_0__Surname').fill(SURNAME);
+    await pcr.locator('#Input_Offenders_0__GivenName').fill('Alena');
+    await pcr.locator('#Input_Offenders_0__BirthDate').fill('1990-01-01');
     await pcr.getByLabel('Popis případu').fill('Syntetický popis pro E2E test.');
+    // Přidat dalšího přestupce (odeslání formuláře bez uložení), vyplnit; přidat třetí řádek a odebrat ho.
+    await pcr.getByRole('button', { name: /Přidat dalšího přestupce/ }).click();
+    await pcr.locator('#Input_Offenders_1__Surname').waitFor();
+    expect(await pcr.locator('#Input_Offenders_0__Surname').inputValue() === SURNAME, 'po přidání řádku zmizel první přestupce');
+    await pcr.locator('#Input_Offenders_1__Surname').fill(SURNAME2);
+    await pcr.locator('#Input_Offenders_1__GivenName').fill('Petr');
+    await pcr.getByRole('button', { name: /Přidat dalšího přestupce/ }).click();
+    await pcr.locator('#Input_Offenders_2__Surname').waitFor();
+    await pcr.getByRole('button', { name: 'Odebrat přestupce 3' }).click();
+    await pcr.locator('#Input_Offenders_1__Surname').waitFor();
+    expect(await pcr.locator('.offender-row').count() === 2, 'po odebrání nezůstaly 2 řádky přestupců');
+    expect(await pcr.locator('#Input_Offenders_1__Surname').inputValue() === SURNAME2, 'druhý přestupce se ztratil');
+    expect(await pcr.getByLabel('Popis případu').inputValue() === 'Syntetický popis pro E2E test.', 'popis se při přidání řádku ztratil');
     await c.shot(pcr);
     await pcr.getByRole('button', { name: /Uložit a pokračovat/ }).click();
     await pcr.waitForURL(/\/Videos/);
     st.pcrCaseUrl = pcr.url().replace(/\/Videos.*$/, '');
-    return `případ uložen: ${st.pcrCaseUrl.replace(APP, '')}`;
+    return `případ se 2 přestupci uložen: ${st.pcrCaseUrl.replace(APP, '')}`;
   });
   await check('PC-03', S, 'Upload: soubor, který není video (magické bajty), je odmítnut', async c => {
     await pcr.locator('#filesInput').setInputFiles(bad);
@@ -370,7 +388,7 @@ async function run() {
     return `Přístup odepřen OK; návod ${d.name} (${d.buf.length.toLocaleString('cs-CZ')} B); návod MMCH → 404`;
   });
   // druhý případ (obecný) pro přehled MMCH
-  await check('PC-09', S, 'Druhý případ (Obecný a ostatní) – celý průvodce', async () => {
+  await check('PC-09', S, 'Druhý případ (Obecný a ostatní) – celý průvodce, video + záznam Dahua .dav', async () => {
     await pcr.goto(`${APP}/Pcr/Cases/New`);
     await pcr.locator('input[name="Input.OffenseKind"][value="General"]').check();
     await pcr.getByLabel('Číslo jednací (ČJ)').fill('E2E-2/2026');
@@ -379,6 +397,8 @@ async function run() {
     await pcr.getByRole('button', { name: /Uložit a pokračovat/ }).click();
     await pcr.waitForURL(/\/Videos/);
     await upload(pcr, v2);
+    await upload(pcr, dav);   // záznam Dahua – stejný upload a antivirová kontrola jako u videa
+    expect((await pcr.locator('main').innerText()).includes('e2e-dahua-kamera.dav'), 'soubor .dav chybí v seznamu příloh');
     await pcr.goto(pcr.url().replace(/\/Videos.*$/, '/Review'));
     await pcr.locator('#Confirm').check();
     await pcr.getByRole('button', { name: `Odeslat na ${R}` }).click();
@@ -396,8 +416,13 @@ async function run() {
     await mmch.goto(`${APP}/Mmch/Cases`);
     const rows = await mmch.locator('tr', { hasText: 'E2E-1/2026' }).count();
     expect(rows === 1, `případ E2E-1/2026 je v seznamu ${rows}×`);
+    const row = await mmch.locator('tr', { hasText: 'E2E-1/2026' }).innerText();
+    expect(row.includes('a další 1'), `v přehledu chybí „a další 1“: ${row}`);
     await c.shot(mmch);
-    return 'E2E-1/2026 v seznamu právě jednou';
+    // Hledání podle druhého přestupce.
+    await mmch.goto(`${APP}/Mmch/Cases?q=${encodeURIComponent(SURNAME2)}`);
+    expect(await mmch.locator('tr', { hasText: 'E2E-1/2026' }).count() === 1, 'hledání podle druhého přestupce nenašlo E2E-1/2026');
+    return 'E2E-1/2026 v seznamu právě jednou, „a další 1“, nalezen i podle druhého přestupce';
   });
   await check('MM-02', R, 'Detail, přehrání a stažení videa (SHA-256 shodné s nahraným)', async c => {
     await mmch.locator('tr', { hasText: 'E2E-1/2026' }).getByRole('link').first().click();
@@ -415,6 +440,26 @@ async function run() {
     expect(ok, 'video se v prohlížeči nenačetlo');
     await c.shot(mmch);
     return `staženo ${d.name}, SHA-256 ${sha256(d.buf).slice(0, 16)}… shodné; přehrání v prohlížeči OK`;
+  });
+  await check('MM-02A', R, 'Detail se všemi přestupci; záznam Dahua .dav jen ke stažení (bez přehrání), SHA-256 shodné', async c => {
+    await mmch.goto(st.mmchDetail);
+    const main = await mmch.locator('main').innerText();
+    expect(main.includes(`${SURNAME.toUpperCase()} Alena`) && main.includes(`${SURNAME2.toUpperCase()} Petr`), 'detail neukazuje oba přestupce');
+    await mmch.goto(`${APP}/Mmch/Cases`);
+    await mmch.locator('tr', { hasText: 'E2E-2/2026' }).getByRole('link').first().click();
+    await mmch.waitForLoadState('networkidle');
+    await mmch.goto(`${mmch.url().split('?')[0]}?tab=videa`);
+    const item = mmch.locator('main li, main .fileitem, main tr', { hasText: 'e2e-dahua-kamera.dav' }).last();
+    const text = await item.innerText();
+    expect(/Smart Player/.test(await mmch.locator('main').innerText()), 'chybí poznámka o přehrávači Dahua Smart Player');
+    expect(await item.getByRole('link', { name: 'Přehrát' }).count() === 0, '.dav nabízí přehrání');
+    const link = item.getByRole('link', { name: 'Stáhnout', exact: true });
+    const r = await rawGet(mmch, new URL(await link.getAttribute('href'), APP).href);
+    expect(r.status === 200 && r.type.startsWith('application/octet-stream'), `stažení .dav: ${r.status} ${r.type}`);
+    const d = await download(mmch, link);
+    expect(sha256(d.buf) === davHash, 'SHA-256 staženého .dav neodpovídá nahranému');
+    await c.shot(mmch);
+    return `${d.name}: application/octet-stream, bez přehrání, SHA-256 ${davHash.slice(0, 16)}… shodné (${text.split('\n')[0]})`;
   });
   await check('MM-03', R, 'Potvrzení převzetí a interní evidence (eSPIS, poznámka)', async c => {
     await mmch.goto(st.mmchDetail);
@@ -563,7 +608,7 @@ async function run() {
     expect(av, `avízo s ${st.handover} nedorazilo (zpráv v Mailpitu: ${msgs.length})`);
     const full = await (await fetch(`${MAIL}/api/v1/message/${av.ID}`)).json();
     const body = `${full.Subject}\n${full.Text}\n${full.HTML}`;
-    expect(!body.includes(SURNAME), 'avízo obsahuje příjmení přestupce');
+    expect(!body.includes(SURNAME) && !body.includes(SURNAME2), 'avízo obsahuje příjmení přestupce');
     expect(!(full.Attachments ?? []).length, 'avízo má přílohu');
     const to = (full.To ?? []).map(x => x.Address).join(', ');
     await admin.goto(`${APP}/Admin/Outbox`);

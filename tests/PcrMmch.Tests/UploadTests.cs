@@ -18,6 +18,9 @@ public static class FakeVideo
     public static byte[] MovLegacy(int size = 64 * 1024) => Make(size, [0, 0, 0, 0x08, .."wide"u8, 0, 0, 0, 0]);
     public static byte[] Avi(int size = 64 * 1024) => Make(size, [.."RIFF"u8, 0, 0, 0, 0, .."AVI "u8]);
     public static byte[] Mkv(int size = 64 * 1024) => Make(size, [0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 1, 0x42, 0xF7, 0x81]);
+    /// <summary>Syntetický záznam Dahua: první rámec „DHAV“ (hlavička rámce), novější export hlavičkou „DAHUA“.</summary>
+    public static byte[] Dav(int size = 64 * 1024) => Make(size, [.."DHAV"u8, 0xFD, 0, 0, 0, 0x10, 0, 0, 0]);
+    public static byte[] DavDahuaHeader(int size = 64 * 1024) => Make(size, [.."DAHUA"u8, 0, 0, 0, 0, 0, 0, 0]);
     public static byte[] Exe(int size = 64 * 1024) => Make(size, [.."MZ"u8, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0]);
 
     private static byte[] Make(int size, byte[] header)
@@ -347,12 +350,19 @@ public class VideoSignatureTests
         Assert.Equal(VideoSignature.Kind.Matroska, VideoSignature.Detect(FakeVideo.Mkv(100)));
         Assert.Equal(VideoSignature.Kind.Unknown, VideoSignature.Detect(FakeVideo.Exe(100)));
         Assert.Equal(VideoSignature.Kind.Unknown, VideoSignature.Detect(new byte[5]));
+        Assert.Equal(VideoSignature.Kind.Dav, VideoSignature.Detect(FakeVideo.Dav(100)));
+        Assert.Equal(VideoSignature.Kind.Dav, VideoSignature.Detect(FakeVideo.DavDahuaHeader(100)));
+        Assert.Equal(VideoSignature.Kind.Unknown, VideoSignature.Detect("DHA"u8.ToArray()));
     }
 
     [Theory]
     [InlineData(".mp4", VideoSignature.Kind.QuickTime, null)]
     [InlineData(".avi", VideoSignature.Kind.Matroska, null)]
     [InlineData(".MKV", VideoSignature.Kind.Matroska, "video/x-matroska")]
+    [InlineData(".dav", VideoSignature.Kind.Dav, "application/octet-stream")]
+    [InlineData(".DAV", VideoSignature.Kind.Dav, "application/octet-stream")]
+    [InlineData(".mp4", VideoSignature.Kind.Dav, null)]
+    [InlineData(".dav", VideoSignature.Kind.IsoBmff, null)]
     public void Kontroluje_shodu_s_priponou(string ext, VideoSignature.Kind kind, string? expected) =>
         Assert.Equal(expected, VideoSignature.ContentTypeFor(ext, kind));
 

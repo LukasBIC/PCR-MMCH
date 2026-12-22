@@ -15,6 +15,7 @@ using PcrMmch.Web.Infrastructure;
 using PcrMmch.Web.Services;
 using PcrMmch.Web.Services.Admin;
 using PcrMmch.Web.Services.Antivirus;
+using PcrMmch.Web.Services.Handovers;
 using UglyToad.PdfPig;
 
 namespace PcrMmch.Tests;
@@ -331,7 +332,7 @@ public class AntivirusTests(AntivirusAppFactory app) : IClassFixture<AntivirusAp
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
         var snapshot = await app.Db(db => db.Handovers.Where(h => h.CaseId == c.Id).Select(h => h.SnapshotJson).SingleAsync());
         var json = JsonDocument.Parse(snapshot).RootElement;
-        Assert.Equal(4, json.GetProperty("schema").GetInt32());
+        Assert.Equal(HandoverSnapshot.CurrentSchema, json.GetProperty("schema").GetInt32());
         Assert.Contains("bez nálezu", json.GetProperty("antivirus").GetString());
     }
 
@@ -380,6 +381,54 @@ public class AntivirusTests(AntivirusAppFactory app) : IClassFixture<AntivirusAp
             Assert.Equal(zip, await res.Content.ReadAsByteArrayAsync());
         }
         Assert.Equal(2, (await app.AuditForCaseAsync(c.Id)).Count(e => e.Action == AuditService.Actions.AttachmentDownloaded && e.Target!.Contains(a.Id.ToString())));
+    }
+
+    [Fact]
+    public async Task DAV_se_zkontroluje_antivirem_odesle_a_MMCH_ho_jen_stahne_jako_octet_stream()
+    {
+        await CleanQueueAsync();
+        var (_, client, c) = await DraftAsync();
+        var dav = FakeVideo.Dav();
+        var scansBefore = app.Clamd.Scans;
+        Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "kamera01_20261201.dav", dav)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "export.DAV", FakeVideo.DavDahuaHeader())).StatusCode);
+        var a = await AttachmentAsync(c.Id, "kamera01_20261201.dav");
+        Assert.Equal("application/octet-stream", a.ContentType);
+        Assert.True(a.IsDav);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(dav)), a.Sha256);
+        Assert.Null(a.DurationSeconds);                   // délku z DAV nečteme – zadává se ručně
+        Assert.Equal(ScanStatus.Pending, a.ScanStatus);   // stejná antivirová kontrola jako u ostatních
+        Assert.Contains("Délka videa", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Videos"));
+
+        await ScanAsync();
+        Assert.Equal(ScanStatus.Clean, (await AttachmentAsync(c.Id, "kamera01_20261201.dav")).ScanStatus);
+        Assert.True(app.Clamd.Scans >= scansBefore + 2);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
+
+        var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
+        using (var doc = PdfDocument.Open(await File.ReadAllBytesAsync(Path.Combine(app.StorageRoot, h.ProtocolStorageKey))))
+        {
+            var text = string.Join("\n", doc.GetPages().Select(p => p.Text));
+            Assert.Contains("kamera01_20261201.dav", text);
+            Assert.Contains(a.Sha256!, Pdf.Flat(text));
+        }
+
+        // MMCH: žádné přehrání, poznámka o přehrávači Dahua, stažení jako application/octet-stream (attachment).
+        var mmch = await MmchAsync();
+        var detail = WebUtility.HtmlDecode(await mmch.GetStringAsync($"/Mmch/Cases/{c.Id}?tab=videa"));
+        Assert.Contains("kamera01_20261201.dav", detail);
+        Assert.Contains("záznam Dahua DAV", detail);
+        Assert.Contains("Smart Player", detail);
+        Assert.DoesNotContain($"prehrat={a.Id}", detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<video", await mmch.GetStringAsync($"/Mmch/Cases/{c.Id}?tab=videa&prehrat={a.Id}"));
+        foreach (var download in new[] { false, true })
+        {
+            var res = await mmch.GetAsync(MmchFileEndpoints.VideoUrl(c.Id, a.Id, download));
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            Assert.Equal("application/octet-stream", res.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("attachment", res.Content.Headers.ContentDisposition!.DispositionType);
+            Assert.Equal(dav, await res.Content.ReadAsByteArrayAsync());
+        }
     }
 
     [Fact]
@@ -451,10 +500,13 @@ public class AntivirusTests(AntivirusAppFactory app) : IClassFixture<AntivirusAp
     [InlineData("video_jako.zip", "mp4")]
     [InlineData("program.zip", "exe")]
     [InlineData("archiv_jako.mp4", "zip")]
+    [InlineData("video_jako.dav", "mp4")]
+    [InlineData("program.dav", "exe")]
+    [InlineData("dahua_jako.mp4", "dav")]
     public async Task Podvrzena_pripona_je_odmitnuta(string name, string content)
     {
         var (_, client, c) = await DraftAsync();
-        var bytes = content switch { "mp4" => FakeVideo.Mp4(), "exe" => FakeVideo.Exe(), _ => TestZip.Clean() };
+        var bytes = content switch { "mp4" => FakeVideo.Mp4(), "exe" => FakeVideo.Exe(), "dav" => FakeVideo.Dav(), _ => TestZip.Clean() };
         var res = await client.UploadAsync(c.Id, name, bytes);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, res.StatusCode);
         var a = await AttachmentAsync(c.Id, name);

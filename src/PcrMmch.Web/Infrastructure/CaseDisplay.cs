@@ -75,6 +75,31 @@ public static class CaseDisplay
         return g.Length == 0 ? s : s.Length == 0 ? g : $"{s} {g}";
     }
 
+    /// <summary>Přestupce včetně data narození: „NOVÁK Jan, nar. 1. 2. 1990“.</summary>
+    public static string OffenderFull(string? surname, string? givenName, DateOnly? born) =>
+        OffenderName(surname, givenName) + (born is { } b ? $", nar. {AppTime.FormatDate(b)}" : "");
+
+    /// <summary>Pro přehledy: první přestupce a „a další N“ (prázdné = „—“).</summary>
+    public static string OffendersShort(IReadOnlyList<CaseOffender> offenders) =>
+        offenders.Count == 0 ? "—" : offenders[0].Name + (offenders.Count > 1 ? $" a další {offenders.Count - 1}" : "");
+
+    /// <summary>„a další N“ (pro přehledy s oddělenou první osobou); prázdné, je-li přestupce jen jeden.</summary>
+    public static string MoreOffenders(int count) => count > 1 ? $"a další {count - 1}" : "";
+
+    /// <summary>Řádky pro detail: jeden přestupce = „Přestupce“ + „Datum narození“ (jako dosud), více = „Přestupce 1…N“.</summary>
+    public static IEnumerable<(string Label, string Value)> OffenderRows(IReadOnlyList<CaseOffender> offenders)
+    {
+        if (offenders.Count <= 1)
+        {
+            var o = offenders.FirstOrDefault();
+            yield return ("Přestupce", o?.Name ?? "—");
+            yield return ("Datum narození", BirthDate(o?.BirthDate));
+            yield break;
+        }
+        for (var i = 0; i < offenders.Count; i++)
+            yield return ($"Přestupce {i + 1}", OffenderFull(offenders[i].Surname, offenders[i].GivenName, offenders[i].BirthDate));
+    }
+
     /// <summary>Hodnota pro URL filtru (dopravni / obecny / neurceno).</summary>
     public static string KindSlug(OffenseKind k) => k switch
     {

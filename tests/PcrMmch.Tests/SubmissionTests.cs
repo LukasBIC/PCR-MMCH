@@ -43,7 +43,7 @@ public class SubmissionTests(MailPickupAppFactory app) : IClassFixture<MailPicku
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         Assert.Equal($"/Pcr/Cases/{c.Id}", res.Headers.Location!.OriginalString);
 
-        var saved = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var saved = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         Assert.Equal(CaseStatus.Submitted, saved.Status);
         var h = saved.Handover!;
         Assert.Matches(@"^PRE-\d{4}-\d{6}$", h.Number);

@@ -19,7 +19,7 @@
     <div class="card form-card">
         <h3>Údaje o případu</h3>
         <p class="form-note">Pole označená hvězdičkou jsou povinná.</p>
-        <form method="post" novalidate>
+        <form method="post" asp-page="/Pcr/Cases/Edit" asp-route-id="@Model.Case.Id" novalidate>
             <div asp-validation-summary="ModelOnly" class="alert alert-error"></div>
             <partial name="_CaseFields" for="Input" />
             <div class="form-footer">

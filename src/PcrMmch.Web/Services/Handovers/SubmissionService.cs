@@ -46,7 +46,7 @@ public class SubmissionService(
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cases WHERE id = {caseId} FOR UPDATE", ct);
             // Po získání zámku vše načíst znovu – souběžný požadavek mohl případ právě odeslat.
             db.ChangeTracker.Clear();
-            var c = await db.Cases.Include(x => x.Attachments).Include(x => x.Handover).FirstAsync(x => x.Id == caseId, ct);
+            var c = await db.Cases.Include(x => x.Attachments).Include(x => x.Handover).Include(x => x.Offenders).AsSplitQuery().FirstAsync(x => x.Id == caseId, ct);
 
             if (c.Status != CaseStatus.Draft || c.Handover is not null)
                 return new(SubmitStatus.AlreadySubmitted, c.Handover?.Number);
@@ -81,8 +81,7 @@ public class SubmissionService(
                 new SnapshotParty(b.RecipientName, b.RecipientShort),
                 new SnapshotUser(submitter.Id, submitter.UserName ?? "", submitter.FullName,
                     submitter.Unit, submitter.ServiceNumber, submitter.PhoneNumber, submitter.Email),
-                new SnapshotCase(c.Id, c.CaseNumber, c.Title, c.OffenderName, c.Description, shredDate.Year, c.CreatedAt, c.OffenseKind,
-                    shredDate, c.OffenderSurname, c.OffenderGivenName, c.OffenderBirthDate),
+                SnapshotCase.Create(c, shredDate),
                 files.Select(a => new SnapshotAttachment(a.Id, a.OriginalFileName, a.SizeBytes, a.Sha256!, a.ContentType,
                     a.CompletedAt ?? a.CreatedAt, a.DurationSeconds, a.DurationManual, a.RecordedAt, a.RecordingSource, a.Note)).ToList(),
                 protocol.Value.EffectivePurpose,

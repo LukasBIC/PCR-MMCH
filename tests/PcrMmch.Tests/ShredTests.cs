@@ -95,7 +95,11 @@ public class ShredJobTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
         var mmchUser = await app.CreateUserAsync("mmch.skart", Roles.Mmch);
         var mmch = UploadClient.Principal(mmchUser, Roles.Mmch);
         await app.WithScopeAsync(sp => sp.GetRequiredService<MmchCaseService>().SaveInfoAsync(mmch, c.Id, "ESPIS-S1", "Syntetická poznámka", 0));
-        var before = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        // Více přestupců (0.14.0): skartace smaže všechny.
+        await app.Db(db => db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO case_offenders (id, case_id, position, surname, given_name) VALUES (gen_random_uuid(), {0}, 1, 'Druhá', 'Osoba')", c.Id));
+        Assert.Equal(2, await app.Db(db => db.Set<CaseOffender>().CountAsync(o => o.CaseId == c.Id)));
+        var before = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         var files = before.Attachments.Select(a => a.StorageKey).Append(before.Handover!.ProtocolStorageKey)
             .Select(k => Path.Combine(app.StorageRoot, k)).ToList();
         Assert.All(files, f => Assert.True(File.Exists(f)));
@@ -114,6 +118,7 @@ public class ShredJobTests(ShredAppFactory app) : IClassFixture<ShredAppFactory>
             Assert.False(await db.Attachments.AnyAsync(a => a.CaseId == c.Id));
             Assert.False(await db.MmchCaseInfos.AnyAsync(i => i.CaseId == c.Id));
             Assert.False(await db.OutboxEmails.AnyAsync(m => m.CaseId == c.Id));
+            Assert.False(await db.Set<CaseOffender>().AnyAsync(o => o.CaseId == c.Id));
             return 0;
         });
         Assert.All(files, f => Assert.False(File.Exists(f)));

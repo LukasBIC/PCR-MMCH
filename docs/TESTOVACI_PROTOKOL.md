@@ -17,7 +17,8 @@ krátká testovací videa bez osob a registračních značek. Testovací přípa
 
 Připravené účty (zakládá správce před testem): `test.pcr1`, `test.pcr2` (PČR), `test.mmch.doprava` (skupina
 Dopravní), `test.mmch.obecne` (skupina Obecné a ostatní), administrátor. Pro testy připravte videa MP4 (~10 MB)
-a jeden textový soubor přejmenovaný na `.mp4`.
+a jeden textový soubor přejmenovaný na `.mp4`; pro test formátu Dahua krátký záznam `.dav` (export z testovacího DVR
+bez osob a registračních značek) a textový soubor přejmenovaný na `.dav`.
 
 ## A. Přihlášení a hesla (všechny role)
 
@@ -37,12 +38,15 @@ a jeden textový soubor přejmenovaný na `.mp4`.
 | # | Krok | Očekávaný výsledek | Výsledek | Podpis |
 |---|---|---|---|---|
 | B1 | Nové předání: druh **Dopravní**, ČJ `TEST-1/2026`, název, příjmení přestupce, popis; Uložit a pokračovat | Krok 2 Videozáznamy; datum skartace „určí se při odeslání“ | | |
+| B1a | V kroku 1 případu `TEST-1/2026` zvolit **Přidat dalšího přestupce**, vyplnit 2. přestupce; přidat 3. řádek a **Odebrat** ho; Uložit | Zůstanou 2 přestupci, ostatní vyplněné údaje se nezměnily; jediný řádek nejde odebrat | | |
+| B1b | Uložit s řádkem přestupce, kde je jen jméno bez příjmení | Chyba „Zadejte příjmení přestupce.“, nic se neuloží | | |
 | B2 | Nahrát textový soubor přejmenovaný na `.mp4` | Odmítnuto: „Obsah souboru neodpovídá videu“ | | |
 | B3 | Nahrát 2 videa MP4 | Průběh nahrávání, stav „Nahráno“, velikost a SHA-256 | | |
+| B3a | Nahrát záznam Dahua `.dav`; pak textový soubor přejmenovaný na `.dav` | `.dav` nahrán (Kontroluje se → Čistý, SHA-256), délku lze zadat ručně; přejmenovaný soubor odmítnut „Obsah souboru neodpovídá záznamu Dahua (DAV)“ | | |
 | B4 | Doplnit u videa datum a čas pořízení a zdroj, uložit | Údaje uložené u videa | | |
 | B5 | Pokračovat na rekapitulaci, bez potvrzení zkusit odeslat | Odeslání vyžaduje potvrzení správnosti | | |
 | B6 | Potvrdit a **Odeslat na MMCH** | Hláška „Případ byl odeslán. Číslo předání PRE-…“; případ jen ke čtení | | |
-| B7 | Stáhnout předávací protokol PDF | Protokol s číslem předání, údaji, seznamem videí, SHA-256, QR kódem (a pečetí, je-li nastavena) | | |
+| B7 | Stáhnout předávací protokol PDF | Protokol s číslem předání, údaji (**oba přestupci** jako „Přestupce 1“, „Přestupce 2“), seznamem souborů včetně `.dav`, SHA-256, QR kódem (a pečetí, je-li nastavena) | | |
 | B8 | Ověřit pečeť v Adobe Acrobat Reader (je-li nastavena) | Panel podpisů: podpis platný, dokument nezměněn | | |
 | B9 | V detailu odeslaného případu zkusit upravit údaje nebo přidat video | Úpravy ani upload nejsou možné; videa nelze přehrát ani stáhnout | | |
 | B10 | Historie předání | Případ s číslem předání a stavem „Odesláno · nepřevzato“ | | |
@@ -53,10 +57,12 @@ a jeden textový soubor přejmenovaný na `.mp4`.
 
 | # | Krok | Očekávaný výsledek | Výsledek | Podpis |
 |---|---|---|---|---|
-| C1 | Zkontrolovat e-mail `test.mmch.doprava` | Avízo „Nové předání videozáznamu PRE-…“ s odkazem; **bez jména přestupce, ČJ a videa** | | |
+| C1 | Zkontrolovat e-mail `test.mmch.doprava` | Avízo „Nové předání videozáznamu PRE-…“ s odkazem; **bez jmen přestupců, ČJ a videa** | | |
 | C2 | Otevřít odkaz z avíza (nepřihlášen) | Přihlášení a poté detail případu | | |
 | C3 | Přehled a seznam případů `test.mmch.doprava` | Vidí `TEST-1/2026` (Dopravní), nevidí `TEST-2/2026` (Obecný) | | |
+| C3a | V seznamu případů řádek `TEST-1/2026`; hledat příjmení **druhého** přestupce | V seznamu první přestupce a „a další 1“; hledání najde `TEST-1/2026`; v detailu oba přestupci s datem narození | | |
 | C4 | Detail případu, záložka Videozáznamy: Přehrát | Video se přehraje v prohlížeči | | |
+| C4a | U souboru `.dav` | Bez tlačítka Přehrát, poznámka „otevřete přehrávačem Dahua (Smart Player)“; Stáhnout uloží soubor `.dav`, SHA-256 shodný s protokolem, otevře se v Dahua Smart Player | | |
 | C5 | Stáhnout video; spočítat SHA-256 (`Get-FileHash`) | Otisk shodný s protokolem | | |
 | C6 | Vyplnit eSPIS a **Potvrdit převzetí MMCH** | Stav „Převzato“ s časem a jménem; PČR vidí stav Převzato | | |
 | C7 | Uložit interní poznámku | Uloženo; uživatel PČR poznámku ani eSPIS nevidí | | |

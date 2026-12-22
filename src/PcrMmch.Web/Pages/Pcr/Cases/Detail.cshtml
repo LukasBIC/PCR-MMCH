@@ -8,11 +8,11 @@
     var c = Model.Case;
     ViewData["Title"] = c.CaseNumber;
     ViewData["Parent"] = "Historie předání";
-    var meta = new (string Label, string Value)[]
-    {
+    (string Label, string Value)[] meta =
+    [
         ("Číslo jednací", c.CaseNumber), ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
-        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
+        ("Název případu", c.Title), 
+        .. CaseDisplay.OffenderRows(c.OrderedOffenders),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         // PČR vidí datum skartace z okamžiku odeslání (snímek předání); případné změny MMCH jsou interní.
         ("Datum skartace", c.InitialShredDate is { } sd ? AppTime.FormatDate(sd) : CaseDisplay.PendingShredDate(Time, ShredOpts.Value)),
@@ -21,7 +21,7 @@
         ("Datum a čas předání", AppTime.Format(Model.Handover?.SubmittedAt)),
         ("Předal", Model.Handover?.SubmittedByName ?? Model.CreatedByName),
         ($"Převzato {b.RecipientShort}", AppTime.Format(c.ReceivedAt)),
-    };
+    ];
 }
 <div class="detail-head">
     <a class="btn btn-secondary btn-sm" asp-page="/Pcr/Cases/Index">@Icons.Get("back") Historie předání</a>

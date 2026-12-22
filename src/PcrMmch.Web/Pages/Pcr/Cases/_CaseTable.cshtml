@@ -23,7 +23,8 @@
             <tr>
                 <td><a class="text-link" href="@href">@c.CaseNumber</a><small>@(draft ? "Upraveno " + AppTime.Format(c.UpdatedAt) : "Odesláno " + AppTime.Format(c.Handover?.SubmittedAt))</small></td>
                 <td><strong>@c.Title</strong></td>
-                <td>@c.OffenderName@if (c.OffenderBirthDate is { } bd) {<small>nar. @AppTime.FormatDate(bd)</small>}</td>
+                @{ var offenders = c.OrderedOffenders; var first = offenders.FirstOrDefault(); }
+                <td>@(first?.Name ?? "—")@if (first?.BirthDate is { } bd) {<small>nar. @AppTime.FormatDate(bd)</small>}@if (offenders.Count > 1) {<small class="more-offenders">@CaseDisplay.MoreOffenders(offenders.Count)</small>}</td>
                 <td class="created-by">@(c.CreatedBy?.FullName ?? "—")@if (c.CreatedById.ToString() == me) {<small>vy</small>}</td>
                 @* PČR vidí datum skartace z okamžiku odeslání – případná změna MMCH je interní evidence MMCH. *@
                 <td>@if (c.InitialShredDate is { } sd) {<span class="nowrap">@AppTime.FormatDate(sd)</span>} else {<span class="nowrap">@AppTime.FormatDate(AppTime.ShredDateAfterYears(Time.GetUtcNow(), ShredOpts.Value.DefaultYears))</span><small>určí se při odeslání</small>}</td>

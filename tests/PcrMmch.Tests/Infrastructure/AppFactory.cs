@@ -151,15 +151,17 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
             CaseNumber = "KRPU-" + Random.Shared.Next(100000, 999999) + "/TČ-2026",
             Title = "Syntetický případ " + Guid.NewGuid().ToString("N")[..6],
             // Jen číslice – „PŘÍJMENÍ Jméno“ v zobrazení je pak jednoznačně dohledatelné.
-            OffenderSurname = "Modelová" + Random.Shared.Next(1000, 9999),
-            OffenderGivenName = "Osoba",
-            OffenderBirthDate = new DateOnly(1990, 1, 1),
             OffenseKind = kind,
             Status = status,
             CreatedById = owner.Id,
             CreatedAt = now,
             UpdatedAt = now,
         };
+        c.Offenders.Add(new CaseOffender
+        {
+            Id = Guid.NewGuid(), CaseId = c.Id, Position = 0,
+            Surname = "Modelová" + Random.Shared.Next(1000, 9999), GivenName = "Osoba", BirthDate = new DateOnly(1990, 1, 1),
+        });
         foreach (var st in attachments)
             c.Attachments.Add(new Attachment
             {
@@ -194,7 +196,7 @@ public class AppFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         using var scope = Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<PcrMmch.Web.Data.AppDbContext>()
-            .Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+            .Cases.Include(c => c.Offenders).AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
     }
 
     public async Task<List<AuditEvent>> AuditForCaseAsync(Guid id)
