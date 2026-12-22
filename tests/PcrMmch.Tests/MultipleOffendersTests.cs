@@ -80,6 +80,37 @@ public class MultipleOffendersTests(MailPickupAppFactory app) : IClassFixture<Ma
         Assert.Equal(before, await app.Db(db => db.Cases.CountAsync()));
     }
 
+    /// <summary>
+    /// Po „Přidat dalšího přestupce“ zůstane prohlížeč na adrese s ?handler=AddOffender – hlavní formulář proto musí mít
+    /// vlastní action (jinak by „Uložit a pokračovat“ jen přidal další řádek). Zjištěno v E2E.
+    /// </summary>
+    [Fact]
+    public async Task Po_pridani_radku_formular_uklada_a_tlacitka_maji_spravnou_adresu()
+    {
+        var (_, client) = await PcrAsync();
+        var res = await client.PostFormAsync("/Pcr/Cases/New?handler=AddOffender", Form(("Vzorová", "", "")), tokenFrom: "/Pcr/Cases/New");
+        var html = await res.Content.ReadAsStringAsync();
+        Assert.Contains("<form method=\"post\" novalidate action=\"/Pcr/Cases/New\">", html);
+        Assert.Contains("formaction=\"/Pcr/Cases/New?handler=AddOffender\"", html);
+        Assert.Contains("formaction=\"/Pcr/Cases/New?index=1&amp;handler=RemoveOffender\"", html);
+
+        // Úprava: tlačítka nesou id případu, přidání řádku na úpravě funguje a hlavní formulář ukládá.
+        res = await client.PostFormAsync("/Pcr/Cases/New", Form(("Vzorová", "", "")));
+        var id = IdFromLocation(res);
+        var edit = await client.GetStringAsync($"/Pcr/Cases/{id}/Edit");
+        Assert.Contains($"formaction=\"/Pcr/Cases/{id}/Edit?handler=AddOffender\"", edit);
+        Assert.Contains($"action=\"/Pcr/Cases/{id}/Edit\"", edit);
+        var version = System.Text.RegularExpressions.Regex.Match(edit, "name=\"Input.Version\" value=\"(\\d+)\"").Groups[1].Value;
+        var form = Form(("Vzorová", "", ""));
+        form["Input.Version"] = version;
+        res = await client.PostFormAsync($"/Pcr/Cases/{id}/Edit?handler=AddOffender", form, tokenFrom: $"/Pcr/Cases/{id}/Edit");
+        html = await res.Content.ReadAsStringAsync();
+        Assert.Contains("name=\"Input.Offenders[1].Surname\"", html);
+        Assert.Contains($"action=\"/Pcr/Cases/{id}/Edit\"", html);
+        Assert.Contains($"formaction=\"/Pcr/Cases/{id}/Edit?index=1&amp;handler=RemoveOffender\"", html);
+        Assert.Single(await OffendersAsync(id));   // přidání řádku nic neuložilo
+    }
+
     [Fact]
     public async Task Validace_vyzaduje_prijmeni_u_kazdeho_vyplneneho_radku_a_aspon_jednoho_prestupce()
     {
