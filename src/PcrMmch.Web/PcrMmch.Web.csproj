@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- Sémantická verze (docs/DEPLOYMENT.md – Verzování). Git revize se přidá při sestavení image. -->
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

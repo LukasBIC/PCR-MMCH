@@ -188,7 +188,19 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   vypnutém odesílání). Výsledek v seznamu na stránce Nastavení a v auditu.
 - Kontrola SQL (bez obsahu): `SELECT status, count(*) FROM outbox_emails WHERE kind = 4 GROUP BY status;`
 
-## Přestupce (od 0.10.0)
+## Přestupce (od 0.10.0) a více přestupců (od 0.14.0)
+
+- Od 0.14.0 může mít případ **více přestupců** (tabulka `case_offenders`, pořadí `position`, nejvýše 20). V průvodci
+  PČR tlačítka „Přidat dalšího přestupce“ / „Odebrat“ (alespoň jeden zůstává, u každého povinné příjmení). Detail PČR
+  i MMCH a PDF protokol ukazují všechny („Přestupce 1…N“ s datem narození), přehledy prvního a „a další N“, hledání
+  prochází všechny. Audit úprav uvádí jen „přestupci“ (případně změnu počtu), nikdy jména. **Avíza ani podatelna
+  v těle e-mailu přestupce neuvádějí** (PDF protokol do podatelny je obsahuje).
+- Migrace `VicePrestupcu` (0.14.0) zkopíruje stávajícího přestupce každého případu jako prvního a teprve pak odstraní
+  sloupce `cases.offender_*`; při nesouhlasu počtů se migrace zruší (transakce). Návrat migrace (`migrate` na starší
+  verzi) vrátí jen prvního přestupce – vracet se proto jen obnovou zálohy.
+- Snímek předání **schématu 5** má seznam `offenders`; pole prvního přestupce a `offenderInfo` (všichni, oddělení „; “)
+  zůstávají pro čtení starším kódem. Starší snímky a protokoly se nemění.
+- Skartace i `purge-test-cases` mažou i všechny přestupce případu (skartační role má na `case_offenders` SELECT, DELETE).
 
 - PČR zadává **Příjmení** (povinné, max. 100 znaků), **Jméno** a **Datum narození** (obě volitelná). Všude se
   zobrazuje jednotně „PŘÍJMENÍ Jméno“ (příjmení velkými), datum narození samostatně. Hledání prochází příjmení i jméno.
@@ -196,7 +208,7 @@ Přehledy a detaily ukazují nejvýš 10 nejnovějších položek a odkaz **Zobr
   právě jedno je VELKÝMI → to je příjmení, druhé jméno; jediné platné datum `d. m. rrrr` (s „nar.“ apod.) → datum
   narození. **Vše ostatní zůstalo celé v příjmení** a případ je zapsán v tabulce `offender_migration_review`.
 - Seznam nejasných záznamů (jen číslo předání, ČJ, id případu a důvod – bez jmen) vypíše `migrate` na konci a kdykoli
-  `dc run --rm app offender-review`. Záznam zmizí ze seznamu, jakmile má případ vyplněné jméno. Rozpracované případy
+  `dc run --rm app offender-review`. Záznam zmizí ze seznamu, jakmile má některý přestupce případu vyplněné jméno. Rozpracované případy
   opraví PČR v průvodci; odeslané se nemění (snímek a protokol jsou neměnné) – v aplikaci zůstanou ve tvaru z migrace.
 - Snímek předání ve **schématu 3** obsahuje navíc příjmení, jméno, datum narození a datum skartace. Starší snímky
   a protokoly zůstávají beze změny (u nich se zobrazuje původní text).
@@ -393,7 +405,7 @@ select action, count(*) from audit_events where at > now() - interval '1 day' gr
 
 Podrobný popis, nález a karanténa, výpadek clamd, aktualizace databáze: **docs/ANTIVIR.md**. Stručně:
 
-- Každý nahraný soubor (videa i ZIP včetně obsahu) kontroluje clamd ze služby `clamav`. Odeslat a stáhnout jde jen
+- Každý nahraný soubor (videa, záznamy Dahua .dav i ZIP včetně obsahu) kontroluje clamd ze služby `clamav`. Odeslat a stáhnout jde jen
   soubor „Čistý“; když clamd neběží, soubory čekají „Kontroluje se“ a nic nezkontrolovaného se neuvolní.
 - Nález = soubor v `DATA_DIR/quarantine/`, audit „Antivir: nález, karanténa“, avízo na `NOTIFY_SECURITY_RECIPIENTS`.
 - „Chyba kontroly“ → přehled správce → „Znovu zkontrolovat soubory s chybou kontroly“.

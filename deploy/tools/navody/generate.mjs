@@ -189,6 +189,11 @@ async function run(browser, info) {
   const tmpVideo = n => path.join(WORK, n);
   await fs.writeFile(tmpVideo('ukazka-kamera-1.mp4'), await makeVideo(browser, 'Kamera 1 · Ukázková ulice (syntetická data)', 6));
   await fs.writeFile(tmpVideo('ukazka-kamera-2.mp4'), await makeVideo(browser, 'Kamera 2 · Vzorové náměstí (syntetická data)', 4));
+  // Syntetický záznam Dahua (.dav): hlavička rámce „DHAV“ + výplň (aplikace kontroluje jen hlavičku).
+  const davBytes = new Uint8Array(128 * 1024);
+  davBytes.set([0x44, 0x48, 0x41, 0x56, 0xfd, 0, 0, 0, 0x10]);
+  for (let i = 12; i < davBytes.length; i++) davBytes[i] = (i * 31) & 0xff;
+  await fs.writeFile(tmpVideo('ukazka-dvr-dahua.dav'), davBytes);
 
   // --- Přihlášení (společné všem návodům) ---
   const anon = await newSession(browser);
@@ -339,15 +344,19 @@ async function run(browser, info) {
   await pcr.locator('input[name="Input.OffenseKind"][value="Traffic"]').check();
   await pcr.getByLabel('Číslo jednací (ČJ)').fill('UKAZKA-1/2026');
   await pcr.getByLabel('Název případu').fill('Nedovolené stání – ukázkový případ');
-  await pcr.getByLabel('Příjmení').fill('Modelová');
-  await pcr.getByLabel('Jméno', { exact: true }).fill('Alena');
-  await pcr.getByLabel('Datum narození').fill('1990-01-01');
+  await pcr.locator('#Input_Offenders_0__Surname').fill('Modelová');
+  await pcr.locator('#Input_Offenders_0__GivenName').fill('Alena');
+  await pcr.locator('#Input_Offenders_0__BirthDate').fill('1990-01-01');
   await pcr.getByLabel('Popis případu').fill('Syntetický popis pro návod.');
+  await pcr.getByRole('button', { name: /Přidat dalšího přestupce/ }).click();
+  await pcr.locator('#Input_Offenders_1__Surname').fill('Ukázkový');
+  await pcr.locator('#Input_Offenders_1__GivenName').fill('Petr');
   s1('Zvolte druh přestupku a vyplňte údaje', `<b>(1) Druh přestupku</b> – Dopravní, nebo Obecný a ostatní – je povinný a nic není předvybráno.
     Podle druhu případ uvidí příslušná skupina ${R}; po odeslání ho nezměníte. Vyplňte <b>(2)</b> číslo jednací a název případu.
     <b>(3) Datum skartace</b> nezadáváte – určí se automaticky při odeslání (datum odeslání + lhůta podle nastavení).
     U <b>(4) přestupce</b> je povinné příjmení, jméno a datum narození jsou volitelné; v aplikaci se zobrazí jako „PŘÍJMENÍ Jméno“.
-    Popis je volitelný. Pokračujte tlačítkem <b>(5) Uložit a pokračovat na videozáznamy</b>.`,
+    Je-li přestupců víc, přidejte další řádek tlačítkem <b>Přidat dalšího přestupce</b>; nadbytečný řádek odstraníte tlačítkem
+    <b>Odebrat</b> (alespoň jeden přestupce zůstává). Přidání a odebrání řádku se uloží až s celým formulářem. Popis je volitelný. Pokračujte tlačítkem <b>(5) Uložit a pokračovat na videozáznamy</b>.`,
     await shot(pcr, { mark: [pcr.locator('.kind-choice'), pcr.getByLabel('Číslo jednací (ČJ)'), pcr.locator('#datum-skartace'), pcr.locator('.offender'), pcr.getByRole('button', { name: /Uložit a pokračovat/ })], area: pcr.locator('main') }));
   await pcr.getByRole('button', { name: /Uložit a pokračovat/ }).click();
   await pcr.waitForURL(/\/Videos/);
@@ -355,8 +364,8 @@ async function run(browser, info) {
 
   const s2 = chapter('pcr', 'Krok 2 – Videozáznamy a přílohy', '');
   s2('Vyberte soubory', `Klikněte do <b>vyznačené oblasti</b> a vyberte jeden nebo více souborů, nebo je sem přetáhněte – videozáznamy
-    nebo archiv ZIP (bez hesla). Povolené formáty a limity velikosti jsou uvedeny přímo v oblasti. Během nahrávání nechte stránku otevřenou.`, await shot(pcr, { mark: [pcr.locator('#dropzone')], area: pcr.locator('main') }));
-  for (const f of ['ukazka-kamera-1.mp4', 'ukazka-kamera-2.mp4']) await upload(pcr, tmpVideo(f));
+    záznamy z kamerových systémů Dahua (.dav) nebo archiv ZIP (bez hesla). Povolené formáty a limity velikosti jsou uvedeny přímo v oblasti. Během nahrávání nechte stránku otevřenou.`, await shot(pcr, { mark: [pcr.locator('#dropzone')], area: pcr.locator('main') }));
+  for (const f of ['ukazka-kamera-1.mp4', 'ukazka-kamera-2.mp4', 'ukazka-dvr-dahua.dav']) await upload(pcr, tmpVideo(f));
   await pcr.waitForLoadState('networkidle');
   const details = pcr.locator('details').first();
   await details.locator('summary').click();
@@ -452,7 +461,7 @@ async function run(browser, info) {
   await mmch.waitForLoadState('networkidle');
   await mmch.locator('video').first().evaluate(v => new Promise(r => { v.muted = true; v.currentTime = 2; v.onseeked = r; setTimeout(r, 3000); }));
   m2('Přehrání a stažení videa', `Video MP4 nebo MOV přehrajete přímo v prohlížeči (<b>Přehrát</b>), každý soubor můžete <b>(1) stáhnout</b>;
-    archiv ZIP se jen stahuje. Přehrát a stáhnout jde jen soubor ve stavu <b>Čistý</b> (po antivirové kontrole).
+    archiv ZIP a záznam Dahua (.dav) se jen stahují – soubor .dav otevřete přehrávačem Dahua (Smart Player). Přehrát a stáhnout jde jen soubor ve stavu <b>Čistý</b> (po antivirové kontrole).
     Kontrolní součet SHA-256 v protokolu ověří, že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.`,
     await shot(mmch, { mark: [mmch.getByRole('link', { name: 'Stáhnout' }).first()] }));
   await mmch.goto(detailUrl);

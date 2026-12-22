@@ -138,7 +138,7 @@ Lze změnit v `docker-compose.override.yml` vedle `docker-compose.yml` (proměnn
 | `Storage:MaxFileSizeMb` | `4096` | max. velikost jednoho souboru (MB); se zapnutým antivirem platí nejvýš `Antivirus:MaxFileSizeMb` (4000) |
 | `Storage:MaxCaseSizeMb` | `16384` | max. velikost všech videí případu (MB) |
 | `Storage:MinFreeSpaceMb` | `5120` | rezerva volného místa; pod ní se upload odmítne (507) a `/health/ready` hlásí `Degraded` |
-| `Storage:AllowedExtensions` | `.mp4 .mov .avi .mkv .zip` | povolené přípony (konfigurace seznam nahrazuje; jiné než těchto pět nelze ověřit podle obsahu) |
+| `Storage:AllowedExtensions` | `.mp4 .mov .avi .mkv .zip .dav` | povolené přípony (konfigurace seznam nahrazuje; jiné než těchto šest nelze ověřit podle obsahu). `.dav` = záznam Dahua (od 0.14.0, hlavička `DHAV`/`DAHUA`, jen ke stažení) |
 | `Antivirus:RetrySeconds` | `60` | jak často zkoušet nedostupný clamd |
 | `Antivirus:MaxTimeouts` | `3` | po kolika vypršeních času je soubor „Chyba kontroly“ |
 | `Antivirus:MaxFileSizeMb` | `4000` | limit souboru pro clamd (musí odpovídat `StreamMaxLength` v `deploy/clamav/clamd.conf`) |

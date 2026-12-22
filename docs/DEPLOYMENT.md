@@ -75,13 +75,14 @@ docs/PECET.md.
 
 - Limity aplikace: `Storage:MaxFileSizeMb` (výchozí 4096 = 4 GB na soubor), `Storage:MaxCaseSizeMb` (16384 = 16 GB
   na případ), `Storage:MinFreeSpaceMb` (5120 – rezerva volného místa, pod ní se upload odmítne s chybou 507).
-- Povolené formáty: `Storage:AllowedExtensions` (výchozí `.mp4 .mov .avi .mkv .zip`; ZIP od 0.12.0, ověřuje se
-  hlavička `PK\x03\x04`, MMCH ho jen stahuje).
+- Povolené formáty: `Storage:AllowedExtensions` (výchozí `.mp4 .mov .avi .mkv .zip .dav`; ZIP od 0.12.0, ověřuje se
+  hlavička `PK\x03\x04`, MMCH ho jen stahuje; `.dav` – záznam kamer/DVR Dahua od 0.14.0, ověřuje se hlavička `DHAV`
+  nebo `DAHUA`, ukládá a stahuje se jako `application/octet-stream`, MMCH ho jen stahuje a otevírá přehrávačem Dahua Smart Player).
 - Antivir (od 0.12.0): každý soubor po uploadu kontroluje clamd (služba `clamav`, docs/ANTIVIR.md); se zapnutým
   antivirem je největší soubor 4000 MB (limit clamd INSTREAM).
 - Seznam přípon z konfigurace výchozí **nahrazuje** (od 0.8.0; dříve se k němu připojoval), např. jen MP4 a MOV
   v `docker-compose.override.yml`: `Storage__AllowedExtensions__0: ".mp4"`, `Storage__AllowedExtensions__1: ".mov"`.
-  Jiné přípony než těchto pět aplikace neumí ověřit podle obsahu – start s nimi skončí chybou validace konfigurace.
+  Jiné přípony než těchto šest aplikace neumí ověřit podle obsahu – start s nimi skončí chybou validace konfigurace.
 - Upload: `POST /Pcr/Cases/{id}/Attachments?name=…`, tělo = obsah souboru (`application/octet-stream`), token
   antiforgery v hlavičce. Aplikace zvedá limit těla jen pro tento endpoint; ostatní požadavky mají 30 MB.
 - Apache: pro upload `LimitRequestBody 0` (Apache neumí limit nad 2 GB, limity vynucuje aplikace), jinde

@@ -83,14 +83,16 @@
             <li>Zvolte <b>Druh přestupku</b>: <b>Dopravní</b>, nebo <b>@CaseDisplay.GeneralLabel</b>. Volba je povinná a nic není předvybráno.
                 Podle druhu případ uvidí příslušná skupina pracovníků @b.RecipientShort. Po odeslání druh nezměníte.</li>
             <li>Vyplňte číslo jednací (ČJ), název případu a přestupce: <b>Příjmení</b> (povinné), <b>Jméno</b> a <b>Datum narození</b> (volitelné).
-                Přestupce se všude zobrazuje jako „PŘÍJMENÍ Jméno“. Popis je volitelný.</li>
+                Přestupce se všude zobrazuje jako „PŘÍJMENÍ Jméno“. Je-li přestupců víc, přidejte řádek tlačítkem <b>Přidat dalšího přestupce</b>
+                (nejvýše 20), nadbytečný odstraníte tlačítkem <b>Odebrat</b>; alespoň jeden přestupce zůstává a u každého je povinné příjmení.
+                Přidání a odebrání řádku se uloží až s celým formulářem. Popis je volitelný.</li>
             <li><b>Datum skartace</b> nezadáváte – určí se automaticky při odeslání: datum odeslání + @Model.ShredYearsText
                 (29. 2. → 28. 2.). Průvodce ukazuje, jaké datum by vyšlo při odeslání dnes.</li>
             <li>Zvolte <b>Uložit a pokračovat na videozáznamy</b>.</li>
         </ol>
         <h4>Krok 2 – Videozáznamy</h4>
         <ol class="help-steps">
-            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Videozáznamy i archiv ZIP (např. snímky nebo dokumenty k případu, bez hesla). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.MaxFileSizeMb),
+            <li>Vyberte jeden nebo více souborů (@Model.Extensions). Videozáznamy, záznamy z kamerových systémů a DVR Dahua (.dav) i archiv ZIP (např. snímky nebo dokumenty k případu, bez hesla). Jeden soubor smí mít nejvýše @IndexModel.Size(Model.MaxFileSizeMb),
                 všechny soubory případu dohromady @IndexModel.Size(Model.Storage.MaxCaseSizeMb).</li>
             <li>Během nahrávání nechte stránku otevřenou a sledujte průběh. Přerušené nahrávání se označí jako neúspěšné; soubor odeberte a nahrajte znovu.</li>
             @if (Model.AntivirusEnabled)
@@ -144,14 +146,15 @@
             <li><b>Přehled @b.RecipientShort</b> má pod nadpisem vaše skupiny a čtyři dlaždice: <b>Nepřevzaté</b>, <b>Převzaté</b>, <b>Celkem případů</b>
                 (pod číslem rozpad podle druhu) a <b>K výmazu do @Model.ShredWarnDays dní</b> (zvýrazní se, když nějaké případy jsou; „z toho po termínu“).
                 Kliknutím na dlaždici se otevře seznam s filtrem, pod dlaždicemi jsou poslední předané případy. Obsazení úložiště je v levém panelu nad číslem verze.</li>
-            <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, přestupce nebo roku data skartace (např. 2029) a filtrujete podle stavu a druhu.</li>
+            <li>V <b>Přijatých případech</b> hledáte podle ČJ, čísla předání, eSPIS, názvu, kteréhokoli z přestupců nebo roku data skartace (např. 2029) a filtrujete podle stavu a druhu.</li>
             <li>Kliknutím na řádek otevřete detail případu.</li>
         </ol>
         <h4>Detail, videa a převzetí</h4>
         <ol class="help-steps">
-            <li>V detailu jsou údaje od @b.SenderShort (přestupce jako „PŘÍJMENÍ Jméno“ a datum narození), druh přestupku, datum skartace a odkaz na <b>Předávací protokol PDF</b>.
+            <li>V detailu jsou údaje od @b.SenderShort (všichni přestupci jako „PŘÍJMENÍ Jméno“ s datem narození; v seznamu případů je první přestupce a „a další N“), druh přestupku, datum skartace a odkaz na <b>Předávací protokol PDF</b>.
                 QR kód vlevo dole na poslední straně protokolu otevře detail předání v aplikaci@(Model.SealEnabled ? "; vpravo dole je elektronická pečeť" : "").</li>
-            <li>Na záložce <b>Soubory</b> video přehrajete (MP4, MOV) nebo stáhnete; archiv ZIP se jen stahuje (aplikace ho nerozbaluje).@if (Model.AntivirusEnabled) {<text> Přehrát a stáhnout jde jen soubor, který prošel antivirovou kontrolou (stav <b>Čistý</b>).</text>} Kontrolní součet SHA-256 v protokolu ověří,
+            <li>Na záložce <b>Soubory</b> video přehrajete (MP4, MOV) nebo stáhnete; archiv ZIP se jen stahuje (aplikace ho nerozbaluje). Záznam Dahua (.dav)
+                prohlížeč přehrát neumí – stáhněte ho a otevřete přehrávačem Dahua (Smart Player).@if (Model.AntivirusEnabled) {<text> Přehrát a stáhnout jde jen soubor, který prošel antivirovou kontrolou (stav <b>Čistý</b>).</text>} Kontrolní součet SHA-256 v protokolu ověří,
                 že soubor je beze změny. Každé zobrazení a stažení se zaznamenává do auditu.</li>
             <li>Převzetí potvrdíte tlačítkem <b>Potvrdit převzetí @b.RecipientShort</b>. Převzetí (čas a jméno přebírajícího) se zapíše do detailu,
                 historie a auditu; samostatné PDF potvrzení se nevytváří. Potvrzení vytvořená ve starších verzích najdete ke stažení na záložce <b>Historie</b>.</li>
@@ -282,7 +285,8 @@
             Pokud je účet po opakovaných pokusech zablokovaný, odblokuje se sám po @s.LockoutMinutes minutách.</p>
         <h4>Jaké soubory a jak velké lze nahrát?</h4>
         <p>Formáty @Model.Extensions. Nejvýše @IndexModel.Size(Model.MaxFileSizeMb) na jeden soubor a @IndexModel.Size(Model.Storage.MaxCaseSizeMb) na případ.
-            Aplikace kontroluje skutečný obsah souboru, nejen příponu (přejmenovaný soubor odmítne). V prohlížeči lze přehrát MP4 a MOV; ostatní formáty a archivy ZIP si @b.RecipientShort stáhne.</p>
+            Aplikace kontroluje skutečný obsah souboru, nejen příponu (přejmenovaný soubor odmítne). V prohlížeči lze přehrát MP4 a MOV; ostatní formáty (AVI, MKV, záznamy Dahua .dav) a archivy ZIP si @b.RecipientShort stáhne –
+            soubor .dav se otevírá přehrávačem Dahua (Smart Player).</p>
         @if (Model.AntivirusEnabled)
         {
             <h4 id="antivir">Co znamenají stavy Kontroluje se, Čistý, Zavirovaný a Chyba kontroly?</h4>
