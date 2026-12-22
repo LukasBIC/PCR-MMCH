@@ -80,7 +80,7 @@ public class UnitVisibilityTests(UnitVisibilityAppFactory app) : IClassFixture<U
         var res = await client.PostFormAsync($"/Pcr/Cases/{draft.Id}/Edit", new()
         {
             ["Input.OffenseKind"] = "Traffic", ["Input.CaseNumber"] = draft.CaseNumber, ["Input.Title"] = "Doplněno kolegou",
-            ["Input.OffenderSurname"] = draft.OffenderSurname, ["Input.Version"] = VersionFrom(edit).ToString(),
+            ["Input.Offenders[0].Surname"] = draft.OffenderSurname, ["Input.Version"] = VersionFrom(edit).ToString(),
         }, tokenFrom: $"/Pcr/Cases/{draft.Id}/Edit");
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         Assert.Equal("Doplněno kolegou", (await app.GetCaseAsync(draft.Id))!.Title);
@@ -124,7 +124,7 @@ public class UnitVisibilityTests(UnitVisibilityAppFactory app) : IClassFixture<U
         var token = await client.GetTokenAsync("/Pcr/Cases/New");
         var edit = await client.PostAsync($"/Pcr/Cases/{draft.Id}/Edit", new FormUrlEncodedContent(new Dictionary<string, string>
         {
-            ["__RequestVerificationToken"] = token, ["Input.CaseNumber"] = "CIZI", ["Input.Title"] = "Cizí", ["Input.OffenderSurname"] = "Cizí", ["Input.Version"] = "0",
+            ["__RequestVerificationToken"] = token, ["Input.CaseNumber"] = "CIZI", ["Input.Title"] = "Cizí", ["Input.Offenders[0].Surname"] = "Cizí", ["Input.Version"] = "0",
         }));
         Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
         var upload = new HttpRequestMessage(HttpMethod.Post, $"/Pcr/Cases/{draft.Id}/Attachments?name=cizi.mp4") { Content = new ByteArrayContent(FakeVideo.Mp4()) };
@@ -208,7 +208,7 @@ public class UnitVisibilityTests(UnitVisibilityAppFactory app) : IClassFixture<U
         var (_, client) = await PcrAsync(unit);
         var res = await client.PostFormAsync("/Pcr/Cases/New", new()
         {
-            ["Input.OffenseKind"] = "Traffic", ["Input.CaseNumber"] = "KRPU-UTVAR/2026", ["Input.Title"] = "Syntetický", ["Input.OffenderSurname"] = "Modelová",
+            ["Input.OffenseKind"] = "Traffic", ["Input.CaseNumber"] = "KRPU-UTVAR/2026", ["Input.Title"] = "Syntetický", ["Input.Offenders[0].Surname"] = "Modelová",
         }, tokenFrom: "/Pcr/Cases/New");
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         var id = Guid.Parse(Regex.Match(res.Headers.Location!.ToString(), "[0-9a-f-]{36}").Value);

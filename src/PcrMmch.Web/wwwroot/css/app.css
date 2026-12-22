@@ -244,6 +244,7 @@ a.mini-stat:focus-visible{outline:3px solid #a3c0fa;outline-offset:2px}
 .field-label{font-size:.9375rem;font-weight:800;color:#2d405c}.field-static{margin:0;min-height:44px;display:flex;align-items:center;padding:0 13px;border:1px dashed #d2deed;border-radius:9px;background:#f8fafd;color:#273e5a}.field-static small{margin-left:6px}
 .offender{border:0;margin:0;padding:0}.offender legend{font-size:.9375rem;font-weight:800;color:#2d405c;margin-bottom:8px;padding:0}.offender-fields{display:grid;grid-template-columns:1.2fr 1fr .8fr;gap:14px}.offender .field label{font-weight:700}
 @media(max-width:620px){.offender-fields{grid-template-columns:1fr}}
+.offender-row+.offender-row{border-top:1px dashed #d5dde8;margin-top:12px;padding-top:12px}.offender-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;color:#2d405c}.more-offenders{color:#5b6b80}.dav-note{color:#5b6b80}
 
 /* Pravidla hesla (ZoKB) s ukazatelem splnění */
 .password-rules { margin: 4px 0 18px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: #f7f9fc; font-size: .875rem; }

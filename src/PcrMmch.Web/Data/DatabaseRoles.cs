@@ -96,7 +96,7 @@ public static partial class DatabaseRoles
             EXECUTE format('REVOKE CREATE ON SCHEMA public FROM %I', r);
             EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', r);
             EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', r);
-            EXECUTE format('GRANT SELECT, DELETE ON cases, attachments, handovers, mmch_case_info, shred_year_changes, offense_kind_changes, outbox_emails TO %I', r);
+            EXECUTE format('GRANT SELECT, DELETE ON cases, case_offenders, attachments, handovers, mmch_case_info, shred_year_changes, offense_kind_changes, outbox_emails TO %I', r);
             -- Zámek řádku (FOR UPDATE) vyžaduje právo UPDATE aspoň na jeden sloupec.
             EXECUTE format('GRANT UPDATE (updated_at) ON cases TO %I', r);
             EXECUTE format('GRANT INSERT ON audit_events TO %I', r);

@@ -110,7 +110,7 @@ public class IndexModel(AppDbContext db, CaseAccessService access, TimeProvider 
             Drafts = counts.Where(x => x.Key == CaseStatus.Draft).Sum(x => x.Count);
             Submitted = counts.Where(x => x.Key == CaseStatus.Submitted).Sum(x => x.Count);
             Received = counts.Where(x => x.Key == CaseStatus.Received).Sum(x => x.Count);
-            RecentCases = await visible.Include(c => c.Handover).Include(c => c.CreatedBy).OrderByDescending(c => c.UpdatedAt).Take(ListPreview.Count).AsNoTracking().ToListAsync();
+            RecentCases = await visible.Include(c => c.Handover).Include(c => c.CreatedBy).Include(c => c.Offenders).AsSplitQuery().OrderByDescending(c => c.UpdatedAt).Take(ListPreview.Count).AsNoTracking().ToListAsync();
         }
         else if (Role == Roles.Mmch)
         {

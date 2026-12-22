@@ -22,8 +22,8 @@ public class EditModel(AppDbContext db, CaseAccessService access, AuditService a
     public async Task<IActionResult> OnPostAsync(Guid id)
     {
         if (await LoadAsync(id, requireEditable: true, includeAttachments: true) is { } stop) return stop;
-        if (Input.OffenderBirthDate is { } bd && CaseRules.ValidateBirthDate(bd, Infrastructure.AppTime.Today(Time)) is { } err)
-            ModelState.AddModelError("Input.OffenderBirthDate", err);
+        foreach (var (key, err) in Input.ValidateOffenders(Infrastructure.AppTime.Today(Time)))
+            ModelState.AddModelError(key, err);
         if (!ModelState.IsValid)
             return Page();
 
@@ -51,6 +51,24 @@ public class EditModel(AppDbContext db, CaseAccessService access, AuditService a
             }
         }
         return RedirectToPage("/Pcr/Cases/Videos", new { id });
+    }
+
+    /// <summary>„Přidat dalšího přestupce“ – nic neukládá (uloží až „Uložit a pokračovat“).</summary>
+    public async Task<IActionResult> OnPostAddOffenderAsync(Guid id)
+    {
+        if (await LoadAsync(id, requireEditable: true, includeAttachments: true) is { } stop) return stop;
+        OffenderRows.Add(Input);
+        ModelState.Clear();
+        return Page();
+    }
+
+    /// <summary>„Odebrat“ u řádku přestupce – nic neukládá; alespoň jeden řádek zůstává.</summary>
+    public async Task<IActionResult> OnPostRemoveOffenderAsync(Guid id, int index)
+    {
+        if (await LoadAsync(id, requireEditable: true, includeAttachments: true) is { } stop) return stop;
+        OffenderRows.Remove(Input, index);
+        ModelState.Clear();
+        return Page();
     }
 
     public async Task<IActionResult> OnPostDeleteAsync(Guid id)

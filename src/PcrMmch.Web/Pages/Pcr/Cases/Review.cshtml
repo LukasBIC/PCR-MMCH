@@ -9,15 +9,15 @@
     ViewData["Title"] = $"Rozpracovaný případ {c.CaseNumber}";
     ViewData["Parent"] = "Nové předání";
     var ready = Model.Problems.Count == 0;
-    var rows = new (string Label, string Value)[]
-    {
+    (string Label, string Value)[] rows =
+    [
         ("Číslo jednací", c.CaseNumber), ("Datum skartace", CaseDisplay.PendingShredDate(Time, ShredOpts.Value)),
         ("Druh přestupku", CaseDisplay.KindLabel(c.OffenseKind)),
-        ("Název případu", c.Title), ("Přestupce", c.OffenderName),
-        ("Datum narození", CaseDisplay.BirthDate(c.OffenderBirthDate)),
+        ("Název případu", c.Title), 
+        .. CaseDisplay.OffenderRows(c.OrderedOffenders),
         ("Popis případu", string.IsNullOrWhiteSpace(c.Description) ? "—" : c.Description!),
         ("Předává", $"{b.SenderName} · {Model.SubmitterName}"),
-    };
+    ];
 }
 <div class="page-title">
     <div>

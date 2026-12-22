@@ -561,21 +561,6 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("initial_shred_date");
 
-                    b.Property<DateOnly?>("OffenderBirthDate")
-                        .HasColumnType("date")
-                        .HasColumnName("offender_birth_date");
-
-                    b.Property<string>("OffenderGivenName")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("offender_given_name");
-
-                    b.Property<string>("OffenderSurname")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("offender_surname");
-
                     b.Property<int>("OffenseKind")
                         .HasColumnType("integer")
                         .HasColumnName("offense_kind");
@@ -658,6 +643,46 @@ namespace PcrMmch.Web.Data.Migrations
                         .HasDatabaseName("ix_cases_status");
 
                     b.ToTable("cases", (string)null);
+                });
+
+            modelBuilder.Entity("PcrMmch.Web.Domain.CaseOffender", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("GivenName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("given_name");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Surname")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("surname");
+
+                    b.HasKey("Id")
+                        .HasName("pk_case_offenders");
+
+                    b.HasIndex("CaseId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_case_offenders_case_id_position");
+
+                    b.ToTable("case_offenders", (string)null);
                 });
 
             modelBuilder.Entity("PcrMmch.Web.Domain.Handover", b =>
@@ -1197,6 +1222,16 @@ namespace PcrMmch.Web.Data.Migrations
                     b.Navigation("ReceivedBy");
                 });
 
+            modelBuilder.Entity("PcrMmch.Web.Domain.CaseOffender", b =>
+                {
+                    b.HasOne("PcrMmch.Web.Domain.Case", null)
+                        .WithMany("Offenders")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_offenders_cases_case_id");
+                });
+
             modelBuilder.Entity("PcrMmch.Web.Domain.Handover", b =>
                 {
                     b.HasOne("PcrMmch.Web.Domain.Case", "Case")
@@ -1284,6 +1319,8 @@ namespace PcrMmch.Web.Data.Migrations
                     b.Navigation("Handover");
 
                     b.Navigation("MmchInfo");
+
+                    b.Navigation("Offenders");
 
                     b.Navigation("OffenseKindChanges");
 

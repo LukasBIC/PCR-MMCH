@@ -12,6 +12,8 @@ public static class CaseRules
     /// Délka sloupce příjmení: migrace 0.10.0 v něm u nejasných starých záznamů ponechala celý původní text (až 1000 znaků).
     /// </summary>
     public const int OffenderSurnameColumnMax = 1000;
+    /// <summary>Nejvíce přestupců u jednoho případu (0.14.0).</summary>
+    public const int OffendersMax = 20;
 
     /// <summary>Horní mez data skartace při změně pracovníkem MMCH (ochrana proti překlepům).</summary>
     public const int MmchMaxYearsAhead = 50;
@@ -34,7 +36,8 @@ public static class CaseRules
         var problems = new List<string>();
         if (c.Status != CaseStatus.Draft)
             problems.Add("Případ už byl odeslán.");
-        if (string.IsNullOrWhiteSpace(c.CaseNumber) || string.IsNullOrWhiteSpace(c.Title) || string.IsNullOrWhiteSpace(c.OffenderSurname))
+        if (string.IsNullOrWhiteSpace(c.CaseNumber) || string.IsNullOrWhiteSpace(c.Title)
+            || c.Offenders.Count == 0 || c.Offenders.Any(o => string.IsNullOrWhiteSpace(o.Surname)))
             problems.Add("Doplňte číslo jednací, název případu a příjmení přestupce.");
         if (c.OffenseKind is not (OffenseKind.Traffic or OffenseKind.General))
             problems.Add($"Zvolte druh přestupku (dopravní / {Infrastructure.CaseDisplay.GeneralLabel.ToLower(Infrastructure.AppTime.Culture)}) v kroku 1.");

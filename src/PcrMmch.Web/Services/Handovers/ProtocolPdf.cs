@@ -58,11 +58,16 @@ public static class ProtocolPdf
         if (s.Case.OffenseKind is { } kind)
             w.KeyValue("Druh přestupku", CaseDisplay.KindLabel(kind));
         w.KeyValue("Název případu", s.Case.Title);
-        if (s.Schema >= 3 && s.Case.OffenderSurname is not null)
+        if (s.Schema >= 3 && s.Case.AllOffenders is { Count: 1 } one)
         {
-            w.KeyValue("Přestupce", CaseDisplay.OffenderName(s.Case.OffenderSurname, s.Case.OffenderGivenName));
-            if (s.Case.OffenderBirthDate is { } born)
+            w.KeyValue("Přestupce", CaseDisplay.OffenderName(one[0].Surname, one[0].GivenName));
+            if (one[0].BirthDate is { } born)
                 w.KeyValue("Datum narození", AppTime.FormatDate(born));
+        }
+        else if (s.Schema >= 3 && s.Case.AllOffenders is { Count: > 1 } many)
+        {
+            for (var i = 0; i < many.Count; i++)
+                w.KeyValue($"Přestupce {i + 1}", CaseDisplay.OffenderFull(many[i].Surname, many[i].GivenName, many[i].BirthDate));
         }
         else
             w.KeyValue("Přestupce", s.Case.OffenderInfo);
@@ -89,7 +94,7 @@ public static class ProtocolPdf
                 string.IsNullOrWhiteSpace(a.Note) ? null : $"Poznámka: {a.Note.Trim()}",
             }.OfType<string>());
             if (extra.Length > 0) name.Add(new(extra, PdfLayout.Small));
-            var duration = a.IsArchive ? "ZIP" : s.Schema < 2 || a.DurationSeconds is null ? "—"
+            var duration = a.IsArchive ? "ZIP" : a.IsDav && a.DurationSeconds is null ? "DAV" : s.Schema < 2 || a.DurationSeconds is null ? "—"
                 : AppTime.FormatDuration(a.DurationSeconds) + (a.DurationManual ? " (ručně)" : "");
             return (IReadOnlyList<IReadOnlyList<PdfLayout.Run>>)
             [

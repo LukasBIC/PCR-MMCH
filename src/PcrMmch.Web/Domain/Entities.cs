@@ -68,6 +68,21 @@ public class AppRole : IdentityRole<Guid>
     public AppRole(string name) : base(name) { }
 }
 
+/// <summary>Přestupce u případu (0.14.0). Případ jich může mít více; pořadí určuje Position (0 = první).</summary>
+public class CaseOffender
+{
+    public Guid Id { get; set; }
+    public Guid CaseId { get; set; }
+    public int Position { get; set; }
+    /// <summary>Příjmení (povinné).</summary>
+    public string Surname { get; set; } = "";
+    public string? GivenName { get; set; }
+    public DateOnly? BirthDate { get; set; }
+
+    /// <summary>„PŘÍJMENÍ Jméno“.</summary>
+    public string Name => Infrastructure.CaseDisplay.OffenderName(Surname, GivenName);
+}
+
 public enum CaseStatus
 {
     /// <summary>Rozpracováno na PČR, MMCH nevidí.</summary>
@@ -84,18 +99,15 @@ public class Case
     /// <summary>Číslo jednací PČR.</summary>
     public string CaseNumber { get; set; } = "";
     public string Title { get; set; } = "";
-    // Přestupce (osobní údaje – nelogovat, neposílat e-mailem). Do 0.9.x jedno pole „offender_info“; migrace 0.10.0
-    // ho rozdělila (nejasné záznamy zůstaly celé v příjmení – seznam v tabulce offender_migration_review).
-    /// <summary>Příjmení přestupce (povinné).</summary>
-    public string OffenderSurname { get; set; } = "";
-    /// <summary>Jméno přestupce (volitelné).</summary>
-    public string? OffenderGivenName { get; set; }
-    /// <summary>Datum narození přestupce (volitelné).</summary>
-    public DateOnly? OffenderBirthDate { get; set; }
+    // Přestupci (osobní údaje – nelogovat, neposílat e-mailem). Do 0.9.x jedno pole „offender_info“, 0.10.0 příjmení /
+    // jméno / datum narození v cases, od 0.14.0 seznam v case_offenders (alespoň jeden, pořadí Position).
+    public List<CaseOffender> Offenders { get; set; } = [];
 
-    /// <summary>Přestupce pro zobrazení: „PŘÍJMENÍ Jméno“.</summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public string OffenderName => Infrastructure.CaseDisplay.OffenderName(OffenderSurname, OffenderGivenName);
+    /// <summary>Přestupci v pořadí zadání (kolekce musí být načtená – Include).</summary>
+    public IReadOnlyList<CaseOffender> OrderedOffenders => Offenders.OrderBy(o => o.Position).ToList();
+
+    /// <summary>První přestupce (pro krátký přehled); null = zatím žádný.</summary>
+    public CaseOffender? PrimaryOffender => Offenders.OrderBy(o => o.Position).FirstOrDefault();
 
     public string? Description { get; set; }
 
@@ -280,6 +292,9 @@ public class Attachment
 
     /// <summary>ZIP archiv (ne video) – jen ke stažení, nikdy se nepřehrává ani nerozbaluje.</summary>
     public bool IsArchive => ContentType == "application/zip";
+
+    /// <summary>Záznam Dahua (.dav, 0.14.0) – jen ke stažení, otevírá se přehrávačem Dahua (Smart Player).</summary>
+    public bool IsDav => ContentType == Services.VideoSignature.DavContentType;
 
     /// <summary>Smí se odeslat a stáhnout: kontrola bez nálezu, nebo antivir vypnutý (NotScanned).</summary>
     public bool Released => Status == AttachmentStatus.Complete && ScanStatus is ScanStatus.Clean or ScanStatus.NotScanned;

@@ -39,7 +39,7 @@ public class IndexModel(CaseAccessService access) : PageModel
             var like = "%" + term.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
             var isYear = int.TryParse(term, out var year);
             q = q.Where(c => EF.Functions.ILike(c.CaseNumber, like) || EF.Functions.ILike(c.Title, like)
-                             || EF.Functions.ILike(c.OffenderSurname, like) || EF.Functions.ILike(c.OffenderGivenName ?? "", like)
+                             || c.Offenders.Any(o => EF.Functions.ILike(o.Surname, like) || EF.Functions.ILike(o.GivenName ?? "", like))
                              || (isYear && c.ShredDate != null && c.ShredDate.Value.Year == year)
                              || (c.Handover != null && EF.Functions.ILike(c.Handover.Number, like))
                              || (c.MmchInfo != null && c.MmchInfo.EspisNumber != null && EF.Functions.ILike(c.MmchInfo.EspisNumber, like)));
@@ -50,6 +50,6 @@ public class IndexModel(CaseAccessService access) : PageModel
 
     /// <summary>Seřazeno od posledního předání, s údaji potřebnými pro tabulku.</summary>
     public static IQueryable<Case> Recent(IQueryable<Case> q) =>
-        q.Include(c => c.Handover).Include(c => c.MmchInfo).Include(c => c.Attachments.Where(a => a.Status == AttachmentStatus.Complete))
+        q.Include(c => c.Handover).Include(c => c.MmchInfo).Include(c => c.Offenders).Include(c => c.Attachments.Where(a => a.Status == AttachmentStatus.Complete))
             .OrderByDescending(c => c.Handover!.SubmittedAt).AsNoTracking().AsSplitQuery();
 }

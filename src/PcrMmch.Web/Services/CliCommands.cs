@@ -383,7 +383,7 @@ public static class CliCommands
         var rows = await db.Database.SqlQueryRaw<OffenderReviewRow>("""
             SELECT r.case_id AS "CaseId", r.case_number AS "CaseNumber", r.handover_number AS "HandoverNumber", r.reason AS "Reason"
             FROM offender_migration_review r JOIN cases c ON c.id = r.case_id
-            WHERE c.offender_given_name IS NULL
+            WHERE NOT EXISTS (SELECT 1 FROM case_offenders o WHERE o.case_id = c.id AND o.given_name IS NOT NULL)
             ORDER BY r.handover_number NULLS FIRST, r.case_number
             """).ToListAsync();
         if (rows.Count == 0)

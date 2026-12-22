@@ -23,7 +23,7 @@ public static class OffenseKindHelpers
         Assert.Equal(HttpStatusCode.Redirect, (await client.SubmitAsync(c.Id)).StatusCode);
         if (kind == OffenseKind.Unspecified)
             await app.Db(db => db.Cases.Where(x => x.Id == c.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.OffenseKind, OffenseKind.Unspecified)));
-        var saved = await app.Db(db => db.Cases.Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var saved = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.Attachments).Include(x => x.Handover).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         return (saved, saved.Attachments.Single(), saved.Handover!.Number);
     }
 
@@ -98,7 +98,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
                     var res = await mmch.PostFormAsync($"{detail}?handler={handler}", form, tokenFrom: "/");
                     Assert.True(res.StatusCode == HttpStatusCode.NotFound, $"POST {handler}: {label} → {res.StatusCode}");
                 }
-                var after = await app.Db(db => db.Cases.Include(x => x.MmchInfo).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+                var after = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.MmchInfo).AsNoTracking().FirstAsync(x => x.Id == c.Id));
                 Assert.Equal(CaseStatus.Submitted, after.Status);
                 Assert.Null(after.MmchInfo);
                 Assert.Equal(kind, after.OffenseKind);
@@ -149,7 +149,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await traffic.GetAsync(detail)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await general.GetAsync(detail)).StatusCode);
 
-        var saved = await app.Db(db => db.Cases.Include(x => x.MmchInfo).Include(x => x.OffenseKindChanges).AsNoTracking().FirstAsync(x => x.Id == c.Id));
+        var saved = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.MmchInfo).Include(x => x.OffenseKindChanges).AsNoTracking().FirstAsync(x => x.Id == c.Id));
         Assert.Equal(OffenseKind.Unspecified, saved.OffenseKind);             // údaj PČR zůstává
         Assert.Equal(OffenseKind.General, saved.EffectiveOffenseKind);
         var ch = Assert.Single(saved.OffenseKindChanges);
@@ -209,7 +209,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
         var fields = new Dictionary<string, string>
         {
             ["Input.CaseNumber"] = "KRPU-DRUH/TČ-2026",
-            ["Input.Title"] = "Syntetický", ["Input.OffenderSurname"] = "Modelová",
+            ["Input.Title"] = "Syntetický", ["Input.Offenders[0].Surname"] = "Modelová",
         };
         var missing = await client.PostFormAsync("/Pcr/Cases/New", new(fields));
         Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
@@ -219,7 +219,7 @@ public class OffenseKindAccessTests(AppFactory app) : IClassFixture<AppFactory>
 
         var ok = await client.PostFormAsync("/Pcr/Cases/New", new(fields) { ["Input.OffenseKind"] = "General" });
         Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
-        var c = await app.Db(db => db.Cases.AsNoTracking().SingleAsync(x => x.CaseNumber == "KRPU-DRUH/TČ-2026"));
+        var c = await app.Db(db => db.Cases.Include(x => x.Offenders).AsNoTracking().SingleAsync(x => x.CaseNumber == "KRPU-DRUH/TČ-2026"));
         Assert.Equal(OffenseKind.General, c.OffenseKind);
         Assert.Equal(HttpStatusCode.Created, (await client.UploadAsync(c.Id, "kamera.mp4", FakeVideo.Mp4(150_000))).StatusCode);
         Assert.Contains("Obecný a ostatní", await client.GetStringAsync($"/Pcr/Cases/{c.Id}/Review"));

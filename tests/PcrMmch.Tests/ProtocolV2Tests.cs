@@ -414,7 +414,7 @@ public class ProtocolV2Tests(ProtocolAppFactory app) : IClassFixture<ProtocolApp
         var res = await mmch.PostFormAsync($"{detail}?handler=Receive", new() { ["ReceiveEspis"] = "ESPIS-SYNT-0042" }, tokenFrom: detail);
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         var h = await app.Db(db => db.Handovers.AsNoTracking().SingleAsync(x => x.CaseId == c.Id));
-        var saved = await app.Db(db => db.Cases.Include(x => x.MmchInfo).AsNoTracking().SingleAsync(x => x.Id == c.Id));
+        var saved = await app.Db(db => db.Cases.Include(x => x.Offenders).Include(x => x.MmchInfo).AsNoTracking().SingleAsync(x => x.Id == c.Id));
         Assert.Equal(CaseStatus.Received, saved.Status);
         Assert.Equal(mmchUser.Id, saved.ReceivedById);
         Assert.Equal("ESPIS-SYNT-0042", saved.MmchInfo!.EspisNumber);

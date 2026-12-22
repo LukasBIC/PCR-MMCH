@@ -16,8 +16,8 @@ public class NewModel(AppDbContext db, CaseAccessService access, AuditService au
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (Input.OffenderBirthDate is { } bd && CaseRules.ValidateBirthDate(bd, Infrastructure.AppTime.Today(Time)) is { } err)
-            ModelState.AddModelError("Input.OffenderBirthDate", err);
+        foreach (var (key, err) in Input.ValidateOffenders(Infrastructure.AppTime.Today(Time)))
+            ModelState.AddModelError(key, err);
         if (!ModelState.IsValid)
             return Page();
 
@@ -38,5 +38,21 @@ public class NewModel(AppDbContext db, CaseAccessService access, AuditService au
         Audit.Add(AuditService.Actions.CaseCreated, caseId: c.Id, target: c.CaseNumber);
         await Db.SaveChangesAsync();
         return RedirectToPage("/Pcr/Cases/Videos", new { id = c.Id });
+    }
+
+    /// <summary>„Přidat dalšího přestupce“ – nic neukládá, jen vrátí formulář s dalším prázdným řádkem.</summary>
+    public IActionResult OnPostAddOffender()
+    {
+        OffenderRows.Add(Input);
+        ModelState.Clear();
+        return Page();
+    }
+
+    /// <summary>„Odebrat“ u řádku přestupce – nic neukládá; alespoň jeden řádek zůstává.</summary>
+    public IActionResult OnPostRemoveOffender(int index)
+    {
+        OffenderRows.Remove(Input, index);
+        ModelState.Clear();
+        return Page();
     }
 }

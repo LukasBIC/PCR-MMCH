@@ -29,26 +29,44 @@
         <input asp-for="Title" placeholder="Stručný název případu" autocomplete="off" maxlength="300" />
         <span asp-validation-for="Title" class="field-validation-error"></span>
     </div>
-    <fieldset class="field full offender">
-        <legend>Přestupce</legend>
-        <div class="offender-fields">
-            <div class="field">
-                <label asp-for="OffenderSurname">@Html.DisplayNameFor(m => m.OffenderSurname) <span class="req">*</span></label>
-                <input asp-for="OffenderSurname" placeholder="Např. Nováková" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderSurnameMax" />
-                <span asp-validation-for="OffenderSurname" class="field-validation-error"></span>
+    <fieldset class="field full offender" id="prestupci">
+        <legend>@(Model.Offenders.Count > 1 ? "Přestupci" : "Přestupce")</legend>
+        <span asp-validation-for="Offenders" class="field-validation-error"></span>
+        @for (var i = 0; i < Model.Offenders.Count; i++)
+        {
+            var n = i + 1;
+            <div class="offender-row" data-offender="@n">
+                @if (Model.Offenders.Count > 1)
+                {
+                    <div class="offender-head"><b>Přestupce @n</b>
+                        <button type="submit" class="btn btn-secondary btn-sm" asp-page-handler="RemoveOffender" asp-route-index="@i" formnovalidate
+                                aria-label="Odebrat přestupce @n">Odebrat</button>
+                    </div>
+                }
+                <div class="offender-fields">
+                    <div class="field">
+                        <label for="Input_Offenders_@(i)__Surname">Příjmení <span class="req">*</span></label>
+                        <input asp-for="Offenders[i].Surname" placeholder="Např. Nováková" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderSurnameMax" />
+                        <span asp-validation-for="Offenders[i].Surname" class="field-validation-error"></span>
+                    </div>
+                    <div class="field">
+                        <label for="Input_Offenders_@(i)__GivenName">Jméno</label>
+                        <input asp-for="Offenders[i].GivenName" placeholder="Např. Jana" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderGivenNameMax" />
+                        <span asp-validation-for="Offenders[i].GivenName" class="field-validation-error"></span>
+                    </div>
+                    <div class="field">
+                        <label for="Input_Offenders_@(i)__BirthDate">Datum narození</label>
+                        <input asp-for="Offenders[i].BirthDate" type="date" min="1900-01-01" max="@today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+                        <span asp-validation-for="Offenders[i].BirthDate" class="field-validation-error"></span>
+                    </div>
+                </div>
             </div>
-            <div class="field">
-                <label asp-for="OffenderGivenName">@Html.DisplayNameFor(m => m.OffenderGivenName)</label>
-                <input asp-for="OffenderGivenName" placeholder="Např. Jana" autocomplete="off" maxlength="@PcrMmch.Web.Services.CaseRules.OffenderGivenNameMax" />
-                <span asp-validation-for="OffenderGivenName" class="field-validation-error"></span>
-            </div>
-            <div class="field">
-                <label asp-for="OffenderBirthDate">@Html.DisplayNameFor(m => m.OffenderBirthDate)</label>
-                <input asp-for="OffenderBirthDate" type="date" min="1900-01-01" max="@today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
-                <span asp-validation-for="OffenderBirthDate" class="field-validation-error"></span>
-            </div>
-        </div>
-        <small>Osobní údaje – zobrazí se jen oprávněným uživatelům (jako „PŘÍJMENÍ Jméno“), neposílají se e-mailem ani do logů. Jméno a datum narození jsou volitelné.</small>
+        }
+        @if (Model.Offenders.Count < PcrMmch.Web.Services.CaseRules.OffendersMax)
+        {
+            <button type="submit" class="btn btn-secondary btn-sm mt-13" id="pridat-prestupce" asp-page-handler="AddOffender" formnovalidate>@Icons.Get("plus") Přidat dalšího přestupce</button>
+        }
+        <small>Osobní údaje – zobrazí se jen oprávněným uživatelům (jako „PŘÍJMENÍ Jméno“), neposílají se e-mailem ani do logů. U každého přestupce je povinné příjmení, jméno a datum narození jsou volitelné. Přidání nebo odebrání řádku se uloží až tlačítkem dole.</small>
     </fieldset>
     <div class="field full">
         <label asp-for="Description">@Html.DisplayNameFor(m => m.Description)</label>
